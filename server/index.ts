@@ -1,0 +1,192 @@
+// FLAGFALL authoritative game server.
+//
+// - Watches Supabase for rooms whose host pressed Start (status = 'starting').
+// - Claims a room atomically, loads its roster, and runs the simulation at 30Hz.
+// - Receives each player's input on their own private channel (RLS: only that
+//   user can publish there) and validates it in setInput().
+// - Broadcasts a per-team snapshot (cloaked enemies / enemy traps stripped) on
+//   a channel only that team can read and nobody but this server can write.
+// - Writes the final result to the database; clients can never write scores.
+//
+// Run:  npm run server   (needs SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY)
+
+import './env';
+import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
+import { DT } from '../src/game/constants';
+import type { ClassId, PlayerSetup, Team } from '../src/game/types';
+import { MatchRunner, type MatchResult } from './match';
+
+const URL = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SECRET_KEY;
+const SNAPSHOT_HZ = Number(process.env.SNAPSHOT_HZ) || 10;
+const SERVER_ID = process.env.SERVER_ID || `flagfall-${Math.random().toString(36).slice(2, 8)}`;
+
+if (!URL || !KEY) {
+  console.error('Missing SUPABASE_URL and/or SUPABASE_SERVICE_ROLE_KEY. See .env.example.');
+  process.exit(1);
+}
+
+const sb: SupabaseClient = createClient(URL, KEY, {
+  auth: { persistSession: false, autoRefreshToken: false },
+  realtime: { params: { eventsPerSecond: 200 } },
+});
+
+interface LiveMatch {
+  roomId: string;
+  code: string;
+  seq: number;
+  runner: MatchRunner;
+  channels: RealtimeChannel[];
+  teamCh: Partial<Record<Team, RealtimeChannel>>;
+}
+
+const live = new Map<string, LiveMatch>();
+const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
+
+async function claimRooms() {
+  const { data, error } = await sb
+    .from('rooms')
+    .select('id, code, match_seq')
+    .eq('status', 'starting')
+    .is('server_id', null)
+    .limit(10);
+  if (error) return log('poll error', error.message);
+  for (const r of data ?? []) {
+    if (live.has(r.id)) continue;
+    const { data: claimed, error: claimErr } = await sb
+      .from('rooms')
+      .update({ server_id: SERVER_ID, status: 'playing', server_heartbeat: new Date().toISOString() })
+      .eq('id', r.id)
+      .eq('status', 'starting')
+      .is('server_id', null)
+      .select('id, code, match_seq, match_map')
+      .maybeSingle();
+    if (claimErr || !claimed) continue; // another server got it
+    await startMatch(claimed.id, claimed.code, claimed.match_seq, (claimed as { match_map?: string | null }).match_map ?? undefined);
+  }
+}
+
+async function startMatch(roomId: string, code: string, seq: number, map?: string) {
+  const { data: roster, error } = await sb
+    .from('room_players')
+    .select('user_id, name, team, class, skin, effect')
+    .eq('room_id', roomId);
+  if (error || !roster || roster.length < 2) {
+    log(`room ${code}: cannot start`, error?.message ?? 'not enough players');
+    await sb.from('rooms').update({ status: 'lobby', server_id: null }).eq('id', roomId);
+    return;
+  }
+  const setups: PlayerSetup[] = roster.map((p) => ({
+    id: p.user_id as string,
+    name: p.name as string,
+    team: p.team as Team,
+    cls: p.class as ClassId,
+    skin: (p.skin as string | null) ?? 'standard',
+    effect: (p.effect as string | null) ?? 'none',
+  }));
+
+  const m: LiveMatch = { roomId, code, seq, channels: [], teamCh: {}, runner: null as unknown as MatchRunner };
+  log(`room ${code}: starting on map ${map ?? 'neon'}`);
+  m.runner = new MatchRunner(
+    setups,
+    {
+      sendTeam: (team, view) => {
+        const ch = m.teamCh[team];
+        if (ch) void ch.send({ type: 'broadcast', event: 's', payload: view });
+      },
+    },
+    (result) => void finishMatch(m, result),
+    { snapshotHz: SNAPSHOT_HZ, map },
+  );
+
+  for (const team of ['red', 'blue'] as Team[]) {
+    const ch = sb.channel(`ff:${code}:${team}`, { config: { private: true, broadcast: { self: false, ack: false } } });
+    ch.subscribe();
+    m.teamCh[team] = ch;
+    m.channels.push(ch);
+  }
+  for (const p of setups) {
+    const ch = sb.channel(`ffin:${code}:${p.id}`, { config: { private: true } });
+    // The topic itself identifies the sender: RLS only lets user <id> publish here.
+    ch.on('broadcast', { event: 'i' }, ({ payload }) => m.runner.handleInput(p.id, payload));
+    ch.subscribe();
+    m.channels.push(ch);
+  }
+  live.set(roomId, m);
+  log(`room ${code}: match #${seq} started with ${setups.length} players`);
+}
+
+async function finishMatch(m: LiveMatch, r: MatchResult) {
+  live.delete(m.roomId);
+  for (const ch of m.channels) void sb.removeChannel(ch);
+  const lastResult = { winner: r.winner, scores: r.scores, aborted: r.aborted };
+  await sb
+    .from('rooms')
+    .update({ status: r.aborted ? 'lobby' : 'finished', server_id: null, last_result: lastResult })
+    .eq('id', m.roomId)
+    .eq('server_id', SERVER_ID);
+  if (r.aborted) await sb.from('room_players').update({ ready: false }).eq('room_id', m.roomId);
+  await sb.from('match_results').insert({
+    room_id: m.roomId,
+    match_seq: m.seq,
+    winner: r.winner,
+    red_score: r.scores.red,
+    blue_score: r.scores.blue,
+    duration_s: r.durationS,
+    aborted: r.aborted,
+    players: r.players,
+  });
+  log(`room ${m.code}: match #${m.seq} ${r.aborted ? 'abandoned' : `won by ${r.winner ?? 'nobody (draw)'}`} ${r.scores.red}-${r.scores.blue}`);
+}
+
+async function heartbeat() {
+  if (!live.size) return;
+  await sb.from('rooms').update({ server_heartbeat: new Date().toISOString() }).in('id', [...live.keys()]);
+}
+
+/** Rooms left 'playing' by a crashed server go back to the lobby. */
+async function recoverStale() {
+  const cutoff = new Date(Date.now() - 20_000).toISOString();
+  const { data } = await sb.from('rooms').select('id, code').eq('status', 'playing').lt('server_heartbeat', cutoff);
+  for (const r of data ?? []) {
+    if (live.has(r.id)) continue;
+    await sb
+      .from('rooms')
+      .update({
+        status: 'lobby',
+        server_id: null,
+        last_result: { winner: null, scores: { red: 0, blue: 0 }, aborted: true },
+      })
+      .eq('id', r.id)
+      .lt('server_heartbeat', cutoff);
+    log(`room ${r.code}: recovered from a stale server`);
+  }
+}
+
+// Fixed-step simulation loop shared by all matches.
+let last = performance.now();
+let acc = 0;
+setInterval(() => {
+  const now = performance.now();
+  acc += Math.min(0.25, (now - last) / 1000);
+  last = now;
+  while (acc >= DT) {
+    acc -= DT;
+    for (const m of live.values()) m.runner.tick();
+  }
+}, 1000 / 60);
+
+setInterval(() => void claimRooms(), 1000);
+setInterval(() => void heartbeat(), 5000);
+setInterval(() => void recoverStale(), 15000);
+void recoverStale();
+
+log(`FLAGFALL game server ${SERVER_ID} online (snapshots ${SNAPSHOT_HZ}Hz)`);
+
+const shutdown = async () => {
+  log('shutting down; aborting live matches');
+  for (const m of [...live.values()]) m.runner.finish(true);
+  setTimeout(() => process.exit(0), 1500);
+};
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

@@ -1,0 +1,1263 @@
+// FLAGFALL authoritative simulation. Pure and deterministic: no Date.now(),
+// no Math.random(), no DOM. The game server runs this; solo mode runs the
+// same code locally; the client also borrows the movement code for prediction.
+
+import {
+  AEGIS_RADIUS,
+  BASE_POS,
+  CORE_SPOTS,
+  MAP_ID,
+  useMap,
+  BASE_RADIUS,
+  CARRY_SPEED_MULT,
+  CLASSES,
+  CLOAK_PROXIMITY_REVEAL,
+  CORE_PICKUP_RANGE,
+  CORE_RETURN_TIME,
+  COUNTDOWN_TIME,
+  DASH_MULT,
+  DASH_TIME,
+  DISCONNECT_TIMEOUT,
+  DT,
+  HALF_D,
+  HALF_W,
+  MATCH_TIME,
+  OVERTIME_TIME,
+  PLAYER_RADIUS,
+  POWERUP_RANGE,
+  POWERUP_RESPAWN,
+  POWERUP_SPAWNS,
+  POWER_SHIELD_TIME,
+  RADAR_RANGE,
+  RESPAWN_INVULN,
+  RESPAWN_TIME,
+  SHIELD_BREAK_INVULN,
+  SPEED_BOOST_MULT,
+  SPEED_BOOST_TIME,
+  TAG_COOLDOWN,
+  TAG_RANGE,
+  TRAP_MAX,
+  TRAP_RADIUS,
+  TRAP_STUN,
+  TURRETS,
+  TURRET_ASSIST_DEG,
+  TURRET_COOL_RATE,
+  TURRET_HEAT_MAX,
+  TURRET_MOUNT_RANGE,
+  TURRET_MUZZLE_FWD,
+  TURRET_MUZZLE_Y,
+  TURRET_OVERHEAT,
+  TURRET_SHOT_GAP,
+  TURRET_TURN_CURVE,
+  TURRET_TURN_DEADZONE,
+  TURRET_TURN_MAX,
+  UPPER_Y,
+  RAMPS,
+  BOLT_HIT_RADIUS,
+  BOLT_RANGE,
+  BOLT_SPEED,
+  BLINK_DIST,
+  DECOY_SPEED,
+  UPPER_SPEED_MULT,
+  WHIFF_COOLDOWN,
+  WIN_SCORE,
+} from './constants';
+import { activeGates, columnHeight, heightAt, layerOf, moveBody, onDeck, onGround, onPlatform, onUpper, pushOut, rampAt, resolveGround, settle } from './levels';
+import { FALL_RESPAWN, ISLANDS, jumpApex, JUMP_PADS, JUMP_PAD_RADIUS, PILLARS, WALLS, WARPS, WARP_COOLDOWN, WARP_RADIUS } from './constants';
+import type {
+  Core,
+  Barrier,
+  Decoy,
+  GameEvent,
+  GameOptions,
+  GameState,
+  GameView,
+  Level,
+  Player,
+  PlayerInput,
+  PlayerSetup,
+  PlayerView,
+  Rect,
+  Team,
+} from './types';
+
+export const other = (t: Team): Team => (t === 'red' ? 'blue' : 'red');
+const dist2 = (ax: number, az: number, bx: number, bz: number) => (ax - bx) ** 2 + (az - bz) ** 2;
+/** Height of a player / core / trap above the ground floor. */
+export const yOf = (o: { x: number; z: number; level: Level }) => heightAt(o.x, o.z, o.level);
+const layer = (o: { x: number; z: number; level: Level }) => layerOf(yOf(o));
+const sameLayer = (a: { x: number; z: number; level: Level }, b: { x: number; z: number; level: Level }) =>
+  layer(a) === layer(b);
+/** 3D distance squared (horizontal + height), for area effects like Aegis and cloak reveal. */
+const dist3 = (a: { x: number; z: number; level: Level }, b: { x: number; z: number; level: Level }) =>
+  dist2(a.x, a.z, b.x, b.z) + (yOf(a) - yOf(b)) ** 2;
+
+export function emptyInput(): PlayerInput {
+  return { mx: 0, mz: 0, tagN: 0, abN: 0, ab2N: 0, useN: 0, seq: 0 };
+}
+
+export function spawnPoint(team: Team, index: number, count: number) {
+  const base = BASE_POS[team];
+  const n = Math.max(count, 1);
+  const angle = (index / n) * Math.PI * 2 + (team === 'red' ? 0 : Math.PI);
+  // bigger teams spread out on a wider ring so nobody spawns inside a teammate
+  const radius = n <= 4 ? 2.4 : 3.3;
+  return { x: base.x + Math.cos(angle) * radius, z: base.z + Math.sin(angle) * radius };
+}
+
+function makePlayer(s: PlayerSetup, index: number, count: number): Player {
+  const sp = spawnPoint(s.team, index, count);
+  return {
+    id: s.id,
+    name: s.name.slice(0, 16),
+    team: s.team,
+    cls: s.cls,
+    skin: s.skin ?? 'standard',
+    effect: s.effect ?? 'none',
+    x: sp.x,
+    z: sp.z,
+    level: 0,
+    fx: s.team === 'red' ? 1 : -1,
+    fz: 0,
+    moving: false,
+    alive: true,
+    respawnAt: 0,
+    invulnUntil: 0,
+    carrying: null,
+    tagReadyAt: 0,
+    abReadyAt: 0,
+    ab2ReadyAt: 0,
+    cloakUntil: 0,
+    shieldUntil: 0,
+    speedUntil: 0,
+    stunUntil: 0,
+    dashUntil: 0,
+    fieldUntil: 0,
+    connected: true,
+    lastInputAt: 0,
+    input: emptyInput(),
+    lastTagN: 0,
+    lastAbN: 0,
+    lastAb2N: 0,
+    lastUseN: 0,
+    turret: null,
+    flight: null,
+    warpReadyAt: 0,
+    stats: { tags: 0, captures: 0, steals: 0, returns: 0, tagged: 0, turretTags: 0, abilities: 0 },
+  };
+}
+
+function homeCore(team: Team, spot: number): Core {
+  const h = CORE_SPOTS[team][spot];
+  return { team, state: 'home', x: h.x, z: h.z, level: h.level, carrier: null, returnAt: 0, spot, hx: h.x, hz: h.z, hlevel: h.level };
+}
+
+/** Spread small/sequential seeds out so the first random draws already differ (xorshift needs mixing). */
+function scrambleSeed(seed: number): number {
+  let h = (seed >>> 0) ^ 0x9e3779b9;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  h ^= h >>> 16;
+  return h >>> 0 || 1;
+}
+
+/** Pick a fresh spawn spot for a core (never the one it just left). */
+function pickSpot(s: GameState, team: Team, current: number): number {
+  if (s.coreSpawn === 'base') return 0;
+  const n = CORE_SPOTS[team].length;
+  if (current < 0) return Math.floor(rand(s) * n) % n;
+  return (current + 1 + (Math.floor(rand(s) * (n - 1)) % (n - 1))) % n;
+}
+
+/** Make sure the active map is this match's map (cheap when it already is). */
+export function ensureMap(s: { mapId: string }) {
+  if (MAP_ID !== s.mapId) useMap(s.mapId);
+}
+
+export function createGame(setups: PlayerSetup[], seed = 1, opts: GameOptions = {}): GameState {
+  const mapId = useMap(opts.map).id;
+  const players: Record<string, Player> = {};
+  for (const team of ['red', 'blue'] as Team[]) {
+    const members = setups.filter((s) => s.team === team);
+    members.forEach((s, i) => {
+      players[s.id] = makePlayer(s, i, members.length);
+    });
+  }
+  const state: GameState = {
+    time: 0,
+    tick: 0,
+    phase: 'countdown',
+    phaseEndsAt: COUNTDOWN_TIME,
+    scores: { red: 0, blue: 0 },
+    winner: undefined,
+    players,
+    cores: { red: homeCore('red', 0), blue: homeCore('blue', 0) },
+    barriers: [],
+    traps: [],
+    powerups: POWERUP_SPAWNS.map((p, i) => ({ id: i + 1, kind: p.kind, x: p.x, z: p.z, level: p.level, active: true, respawnAt: 0 })),
+    turrets: TURRETS.map((t) => ({
+      id: t.id,
+      x: t.x,
+      z: t.z,
+      operator: null,
+      // seats start facing out over the field
+      aimX: 0,
+      aimZ: t.z < 0 ? 1 : -1,
+      heat: 0,
+      readyAt: 0,
+      overheatedUntil: 0,
+    })),
+    bolts: [],
+    decoys: [],
+    winScore: Math.max(1, Math.min(9, Math.round(opts.winScore ?? WIN_SCORE))),
+    matchTime: Math.max(60, Math.min(900, opts.matchTime ?? MATCH_TIME)),
+    revealUntil: { red: 0, blue: 0 },
+    nextId: 100,
+    rng: scrambleSeed(seed),
+    events: [],
+    coreSpawn: opts.coreSpawn === 'base' ? 'base' : 'roam',
+    mapId,
+  };
+  for (const team of ['red', 'blue'] as Team[]) state.cores[team] = homeCore(team, pickSpot(state, team, -1));
+  return state;
+}
+
+/** Validate and store client input. Anything malformed is rejected. */
+export function setInput(state: GameState, id: string, raw: unknown): boolean {
+  const p = state.players[id];
+  if (!p || !raw || typeof raw !== 'object') return false;
+  const r = raw as Record<string, unknown>;
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
+  let mx = num(r.mx);
+  let mz = num(r.mz);
+  const tagN = num(r.tagN);
+  const abN = num(r.abN);
+  const ab2N = num(r.ab2N);
+  const useN = r.useN === undefined ? p.input.useN ?? 0 : num(r.useN);
+  const seq = num(r.seq);
+  if ([mx, mz, tagN, abN, ab2N, useN, seq].some((v) => Number.isNaN(v))) return false;
+  mx = Math.max(-1, Math.min(1, mx));
+  mz = Math.max(-1, Math.min(1, mz));
+  const len = Math.hypot(mx, mz);
+  if (len > 1) {
+    mx /= len;
+    mz /= len;
+  }
+  // Ignore stale/out-of-order packets (seq must not go backwards).
+  if (seq < p.input.seq) return false;
+  p.input = {
+    mx,
+    mz,
+    tagN: Math.floor(tagN),
+    abN: Math.floor(abN),
+    ab2N: Math.floor(ab2N),
+    useN: Math.floor(useN),
+    seq: Math.floor(seq),
+  };
+  // A newer packet with a smaller press counter means the client restarted
+  // (page reload / reconnect): re-baseline so their next press registers.
+  if (p.input.tagN < p.lastTagN) p.lastTagN = p.input.tagN;
+  if (p.input.abN < p.lastAbN) p.lastAbN = p.input.abN;
+  if (p.input.ab2N < p.lastAb2N) p.lastAb2N = p.input.ab2N;
+  if ((p.input.useN ?? 0) < p.lastUseN) p.lastUseN = p.input.useN ?? 0;
+  p.lastInputAt = state.time;
+  if (!p.connected) p.connected = true;
+  return true;
+}
+
+// ---------------------------------------------------------------- movement
+
+export function circleRectOverlap(x: number, z: number, r: number, rect: Rect) {
+  const cx = Math.max(rect.x - rect.hw, Math.min(x, rect.x + rect.hw));
+  const cz = Math.max(rect.z - rect.hd, Math.min(z, rect.z + rect.hd));
+  return dist2(x, z, cx, cz) < r * r;
+}
+
+/** Resolve a circle against rectangles + arena bounds (ground floor). */
+export function resolveCollisions(x: number, z: number, rects: Rect[], r = PLAYER_RADIUS) {
+  return pushOut(x, z, rects, true, r);
+}
+
+export function speedOf(
+  p: Pick<Player, 'cls' | 'carrying'> & { speedy: boolean; dashing: boolean; deck?: boolean },
+): number {
+  let s = CLASSES[p.cls].speed;
+  if (p.deck) s *= UPPER_SPEED_MULT;
+  // boosts don't stack: the power-up and Speed Burst each double your speed, together still double
+  s *= Math.max(p.speedy ? SPEED_BOOST_MULT : 1, p.dashing ? DASH_MULT : 1);
+  if (p.carrying) s *= CARRY_SPEED_MULT;
+  return s;
+}
+
+function playerSpeed(state: GameState, p: Player) {
+  return speedOf({
+    cls: p.cls,
+    carrying: p.carrying,
+    speedy: p.speedUntil > state.time,
+    dashing: p.dashUntil > state.time,
+    deck: onDeck(p.x, p.z, p.level),
+  });
+}
+
+export { moveBody } from './levels';
+
+// ---------------------------------------------------------------- helpers
+
+const onHalfOf = (x: number, team: Team) => (team === 'red' ? x < 0 : x > 0);
+const isCloaked = (s: GameState, p: Player) => p.cloakUntil > s.time;
+const isStunned = (s: GameState, p: Player) => p.stunUntil > s.time;
+const isInvuln = (s: GameState, p: Player) => p.invulnUntil > s.time || p.fieldUntil > s.time;
+
+function emit(s: GameState, e: GameEvent) {
+  s.events.push(e);
+}
+
+function dropCore(s: GameState, p: Player) {
+  if (!p.carrying) return;
+  const core = s.cores[p.carrying];
+  core.state = 'dropped';
+  core.carrier = null;
+  core.x = p.x;
+  core.z = p.z;
+  core.level = p.level;
+  core.returnAt = s.time + CORE_RETURN_TIME;
+  emit(s, { t: 'drop', by: p.id, core: p.carrying });
+  p.carrying = null;
+}
+
+function sendCoreHome(core: Core) {
+  core.state = 'home';
+  core.carrier = null;
+  core.x = core.hx;
+  core.z = core.hz;
+  core.level = core.hlevel;
+  core.returnAt = 0;
+}
+
+function endMatch(s: GameState, winner: Team | null) {
+  s.phase = 'ended';
+  s.winner = winner;
+  s.phaseEndsAt = s.time;
+  emit(s, { t: 'phase', phase: 'ended' });
+  emit(s, { t: 'win', team: winner });
+}
+
+function tagPlayer(s: GameState, attacker: Player, victim: Player, viaTurret = false) {
+  const dropped = victim.carrying;
+  dropCore(s, victim);
+  leaveTurret(s, victim);
+  victim.alive = false;
+  victim.respawnAt = s.time + RESPAWN_TIME;
+  victim.cloakUntil = 0;
+  victim.shieldUntil = 0;
+  victim.dashUntil = 0;
+  victim.fieldUntil = 0;
+  victim.stats.tagged++;
+  if (viaTurret) attacker.stats.turretTags++;
+  victim.stunUntil = 0;
+  attacker.stats.tags++;
+  emit(s, viaTurret ? { t: 'tag', by: attacker.id, victim: victim.id, dropped, turret: true } : { t: 'tag', by: attacker.id, victim: victim.id, dropped });
+}
+
+/** Stepped off an island into the void: the core you carried goes straight back to its spot. */
+function fallOff(s: GameState, p: Player) {
+  const dropped = p.carrying;
+  if (dropped) {
+    sendCoreHome(s.cores[dropped]);
+    p.carrying = null;
+    emit(s, { t: 'autoReturn', core: dropped });
+  }
+  leaveTurret(s, p);
+  p.alive = false;
+  p.fellAt = s.time;
+  p.respawnAt = s.time + FALL_RESPAWN;
+  p.cloakUntil = 0;
+  p.shieldUntil = 0;
+  p.dashUntil = 0;
+  p.fieldUntil = 0;
+  p.stunUntil = 0;
+  emit(s, { t: 'fell', id: p.id, x: round2(p.x), z: round2(p.z), dropped });
+}
+
+// ---------------------------------------------------------------- turrets
+
+function leaveTurret(s: GameState, p: Player) {
+  if (p.turret === null) return;
+  const t = s.turrets.find((x) => x.id === p.turret);
+  if (t && t.operator === p.id) t.operator = null;
+  // step off the seat onto the bridge
+  const def = TURRETS.find((d) => d.id === p.turret);
+  if (def) {
+    const r = settle({ x: def.exit.x, z: def.exit.z, level: 1 }, obstaclesOf(s));
+    p.x = r.x;
+    p.z = r.z;
+    p.level = 1;
+  }
+  emit(s, { t: 'dismount', by: p.id, turret: p.turret });
+  p.turret = null;
+}
+
+/** The free turret this player could mount right now, if any. */
+export function mountableTurret(s: GameState, p: Player) {
+  if (!p.alive || p.level !== 1 || p.carrying || p.turret !== null || isStunned(s, p)) return undefined;
+  return s.turrets.find(
+    (t) => !t.operator && dist2(p.x, p.z, t.x, t.z) <= TURRET_MOUNT_RANGE * TURRET_MOUNT_RANGE && p.level === 1 && yOf(p) > UPPER_Y - 0.1,
+  );
+}
+
+function pressUse(s: GameState, p: Player) {
+  if (p.turret !== null) return leaveTurret(s, p);
+  const t = mountableTurret(s, p);
+  if (!t) {
+    emit(s, { t: 'denied', by: p.id });
+    return;
+  }
+  t.operator = p.id;
+  p.turret = t.id;
+  // sit down in the seat
+  p.x = t.x;
+  p.z = t.z;
+  p.level = 1;
+  p.cloakUntil = Math.min(p.cloakUntil, s.time);
+  p.fx = t.aimX;
+  p.fz = t.aimZ;
+  emit(s, { t: 'mount', by: p.id, turret: t.id });
+}
+
+/** Point where a bolt leaves the barrel. */
+/**
+ * Swing a turret's aim from a stick input (world space, so "sideways" is relative to where the
+ * gun points, which is where the camera looks). The sideways part sets the turn speed on a
+ * curve, so a small push makes a fine adjustment and a full push swings fast. Pushing back
+ * past sideways (behind the gun) turns at full speed toward that side.
+ */
+export function steerAim(aimX: number, aimZ: number, mx: number, mz: number, dt: number): { aimX: number; aimZ: number } {
+  const side = aimX * mz - aimZ * mx; // + means the stick points to the left of the barrel (counter-clockwise)
+  const ahead = aimX * mx + aimZ * mz;
+  let k = Math.abs(side);
+  if (k < TURRET_TURN_DEADZONE && ahead >= 0) return { aimX, aimZ };
+  if (ahead < 0) k = Math.hypot(mx, mz) > 0.3 ? 1 : k; // stick pulled behind the gun: swing round fast
+  k = Math.min(1, (k - TURRET_TURN_DEADZONE * (ahead < 0 ? 0 : 1)) / (1 - TURRET_TURN_DEADZONE));
+  if (k <= 0) return { aimX, aimZ };
+  const a = Math.sign(side || 1) * TURRET_TURN_MAX * Math.pow(k, TURRET_TURN_CURVE) * dt;
+  const c = Math.cos(a);
+  const sn = Math.sin(a);
+  const nx = aimX * c - aimZ * sn;
+  const nz = aimX * sn + aimZ * c;
+  const l = Math.hypot(nx, nz) || 1;
+  return { aimX: nx / l, aimZ: nz / l };
+}
+
+export function muzzleOf(t: { x: number; z: number; aimX: number; aimZ: number }) {
+  return { x: t.x + t.aimX * TURRET_MUZZLE_FWD, y: UPPER_Y + TURRET_MUZZLE_Y, z: t.z + t.aimZ * TURRET_MUZZLE_FWD };
+}
+
+function fireTurret(s: GameState, p: Player) {
+  const t = s.turrets.find((x) => x.id === p.turret);
+  if (!t || s.time < t.readyAt || s.time < t.overheatedUntil) return;
+  const m = muzzleOf(t);
+  // Aim assist: lock onto the best visible enemy in a cone, on either floor.
+  const cos = Math.cos((TURRET_ASSIST_DEG * Math.PI) / 180);
+  let best: Player | null = null;
+  let bestScore = Infinity;
+  for (const e of Object.values(s.players)) {
+    if (e.team === p.team || !e.alive || hiddenFrom(s, e, p.team)) continue;
+    const dx = e.x - m.x;
+    const dz = e.z - m.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.5 || d > BOLT_RANGE) continue;
+    const c = (dx * t.aimX + dz * t.aimZ) / d;
+    if (c < cos) continue;
+    const score = d * (2 - c);
+    if (score < bestScore) {
+      bestScore = score;
+      best = e;
+    }
+  }
+  let vx = t.aimX * BOLT_SPEED;
+  let vz = t.aimZ * BOLT_SPEED;
+  let vy = 0;
+  if (best) {
+    const dx = best.x - m.x;
+    const dz = best.z - m.z;
+    const d = Math.hypot(dx, dz);
+    const time = d / BOLT_SPEED;
+    vx = (dx / d) * BOLT_SPEED;
+    vz = (dz / d) * BOLT_SPEED;
+    vy = (yOf(best) + 1 - m.y) / time;
+  }
+  s.bolts.push({
+    id: s.nextId++,
+    team: p.team,
+    owner: p.id,
+    turret: t.id,
+    x: m.x,
+    y: m.y,
+    z: m.z,
+    vx,
+    vy,
+    vz,
+    expiresAt: s.time + BOLT_RANGE / BOLT_SPEED,
+  });
+  t.readyAt = s.time + TURRET_SHOT_GAP;
+  t.heat += 1;
+  emit(s, { t: 'fire', by: p.id, turret: t.id });
+  if (t.heat >= TURRET_HEAT_MAX) {
+    t.heat = 0;
+    t.overheatedUntil = s.time + TURRET_OVERHEAT;
+    emit(s, { t: 'overheat', turret: t.id });
+  }
+}
+
+// walls stop low shots; support pillars run all the way up to the decks
+let blockersFor: unknown = null;
+let blockersCache: (Rect & { top: number })[] = [];
+/** Things that stop turret bolts on the active map (walls low down, columns up to their deck). */
+function boltBlockers() {
+  if (blockersFor !== WALLS) {
+    blockersFor = WALLS;
+    blockersCache = WALLS.map((w) => ({ ...w, top: 1.5 })).concat(PILLARS.map((p) => ({ ...p, top: columnHeight(p) - 0.2 })));
+  }
+  return blockersCache;
+}
+
+function updateBolts(s: GameState) {
+  for (let i = s.bolts.length - 1; i >= 0; i--) {
+    const b = s.bolts[i];
+    // sub-step so fast bolts can't skip through a player
+    const steps = 3;
+    let gone = false;
+    for (let k = 0; k < steps && !gone; k++) {
+      b.x += (b.vx * DT) / steps;
+      b.y += (b.vy * DT) / steps;
+      b.z += (b.vz * DT) / steps;
+      if (b.y < 0.05 || Math.abs(b.x) > HALF_W + 2 || Math.abs(b.z) > HALF_D + 2) gone = true;
+      else if (boltBlockers().some((w) => b.y < w.top && Math.abs(b.x - w.x) <= w.hw && Math.abs(b.z - w.z) <= w.hd)) gone = true;
+      else {
+        const holo = s.decoys.find(
+          (d) => d.team !== b.team && dist2(b.x, b.z, d.x, d.z) + (b.y - (yOf(d) + 1)) ** 2 <= BOLT_HIT_RADIUS ** 2,
+        );
+        if (holo) {
+          popDecoy(s, holo, b.owner);
+          gone = true;
+          break;
+        }
+        for (const v of Object.values(s.players)) {
+          if (v.team === b.team || !v.alive || v.flight) continue;
+          const d2 = dist2(b.x, b.z, v.x, v.z) + (b.y - (yOf(v) + 1)) ** 2;
+          if (d2 > BOLT_HIT_RADIUS * BOLT_HIT_RADIUS) continue;
+          gone = true;
+          if (isInvuln(s, v)) break;
+          const shooter = s.players[b.owner];
+          if (v.shieldUntil > s.time) {
+            v.shieldUntil = s.time;
+            v.invulnUntil = s.time + SHIELD_BREAK_INVULN;
+            emit(s, { t: 'shieldBlock', by: b.owner, victim: v.id });
+          } else if (shooter) tagPlayer(s, shooter, v, true);
+          break;
+        }
+      }
+    }
+    if (gone || s.time >= b.expiresAt) s.bolts.splice(i, 1);
+  }
+}
+
+/**
+ * A tag is legal on the attacker's half of the map, or anywhere against a core carrier.
+ * Core carriers cannot tag (they need escorts).
+ */
+export function canTag(s: GameState, a: Player, v: Player) {
+  return (
+    !a.carrying &&
+    !a.flight &&
+    !v.flight &&
+    v.team !== a.team &&
+    v.alive &&
+    !isInvuln(s, v) &&
+    sameLayer(a, v) &&
+    dist2(a.x, a.z, v.x, v.z) <= TAG_RANGE * TAG_RANGE &&
+    (onHalfOf(v.x, a.team) || v.carrying !== null || v.turret !== null)
+  );
+}
+
+/** Barriers plus any laser gates that are switched on right now. */
+export function obstaclesOf(s: { barriers: Barrier[]; time: number }) {
+  const g = activeGates(s.time);
+  return g.length ? (s.barriers as (Rect & { level?: Level })[]).concat(g) : s.barriers;
+}
+
+/** Where a jump-pad flight is at time t (parabolic arc). */
+export function flightPos(f: NonNullable<Player['flight']>, t: number) {
+  const k = Math.max(0, Math.min(1, (t - f.t0) / f.dur));
+  const y1 = heightAt(f.x1, f.z1, f.level1);
+  return {
+    x: f.x0 + (f.x1 - f.x0) * k,
+    z: f.z0 + (f.z1 - f.z0) * k,
+    y: f.y0 + (y1 - f.y0) * k + Math.sin(Math.PI * k) * (f.apex ?? jumpApex(Math.hypot(f.x1 - f.x0, f.z1 - f.z0))),
+    done: k >= 1,
+  };
+}
+
+function popDecoy(s: GameState, d: Decoy, by: string | null) {
+  const i = s.decoys.indexOf(d);
+  if (i >= 0) s.decoys.splice(i, 1);
+  emit(s, { t: 'decoyPop', id: d.id, by, x: d.x, z: d.z, y: yOf(d) });
+}
+
+function updateDecoys(s: GameState) {
+  for (let i = s.decoys.length - 1; i >= 0; i--) {
+    const d = s.decoys[i];
+    if (s.time >= d.expiresAt) {
+      popDecoy(s, d, null);
+      continue;
+    }
+    const r = moveBody(d, d.fx, d.fz, DECOY_SPEED, DT, obstaclesOf(s));
+    if (Math.hypot(r.x - d.x, r.z - d.z) < DECOY_SPEED * DT * 0.3) {
+      // blocked: turn 90° (keeps the illusion of a runner dodging)
+      const fx = d.fx;
+      d.fx = -d.fz;
+      d.fz = fx;
+    }
+    d.x = r.x;
+    d.z = r.z;
+    d.level = r.level;
+    if (d.level === 0 && !onGround(d.x, d.z)) popDecoy(s, d, null); // ran off an island
+  }
+}
+
+/** Find a free spot up to `dist` ahead on the player's floor (for teleporting). */
+function blinkTarget(s: GameState, p: Player, dist: number) {
+  for (let d = dist; d >= 1.5; d -= 0.5) {
+    const tx = p.x + p.fx * d;
+    const tz = p.z + p.fz * d;
+    if (p.level > 0) {
+      if (onUpper(tx, tz, p.level)) {
+        const r = settle({ x: tx, z: tz, level: p.level }, obstaclesOf(s));
+        if (Math.hypot(r.x - tx, r.z - tz) < 0.05) return r;
+      }
+    } else {
+      const r = resolveGround(tx, tz, obstaclesOf(s));
+      if (!onGround(tx, tz, 0.8)) continue; // never teleport into the void
+      if (Math.hypot(r.x - tx, r.z - tz) < 0.02 && !RAMPS.some((q) => (q.level ?? 0) === 0 && Math.abs(tx - q.x) <= q.hw && Math.abs(tz - q.z) <= q.hd)) return { x: r.x, z: r.z, level: 0 as Level };
+    }
+  }
+  return null;
+}
+
+function tryTag(s: GameState, p: Player) {
+  if (!p.alive || isStunned(s, p) || s.time < p.tagReadyAt) return;
+  if (isCloaked(s, p)) p.cloakUntil = s.time; // attacking reveals you
+  let best: Player | null = null;
+  let bestD = Infinity;
+  for (const v of Object.values(s.players)) {
+    if (!canTag(s, p, v)) continue;
+    const d = dist2(p.x, p.z, v.x, v.z);
+    if (d < bestD) {
+      bestD = d;
+      best = v;
+    }
+  }
+  // A hologram closer than any real target soaks up the tag.
+  const decoy = s.decoys.find(
+    (d) => d.team !== p.team && d.level === p.level && dist2(p.x, p.z, d.x, d.z) <= Math.min(bestD, TAG_RANGE * TAG_RANGE),
+  );
+  if (decoy) {
+    p.tagReadyAt = s.time + WHIFF_COOLDOWN;
+    popDecoy(s, decoy, p.id);
+    return;
+  }
+  if (!best) {
+    p.tagReadyAt = s.time + WHIFF_COOLDOWN;
+    emit(s, { t: 'whiff', by: p.id });
+    return;
+  }
+  p.tagReadyAt = s.time + TAG_COOLDOWN;
+  if (best.shieldUntil > s.time) {
+    best.shieldUntil = s.time;
+    best.invulnUntil = s.time + SHIELD_BREAK_INVULN;
+    emit(s, { t: 'shieldBlock', by: p.id, victim: best.id });
+    return;
+  }
+  tagPlayer(s, p, best);
+}
+
+function useAbility(s: GameState, p: Player, secondary: boolean) {
+  if (!p.alive || isStunned(s, p)) return;
+  const def = CLASSES[p.cls];
+  const ab = secondary ? def.ability2 : def.ability;
+  if (!ab) return;
+  const readyAt = secondary ? p.ab2ReadyAt : p.abReadyAt;
+  if (s.time < readyAt) return;
+
+  const commit = () => {
+    if (secondary) p.ab2ReadyAt = s.time + ab.cooldown;
+    else p.abReadyAt = s.time + ab.cooldown;
+    p.stats.abilities++;
+    emit(s, { t: 'ability', by: p.id, kind: ab.key, team: p.team });
+  };
+
+  switch (ab.key) {
+    case 'pulse': {
+      s.revealUntil[p.team] = s.time + ab.duration;
+      p.dashUntil = s.time + DASH_TIME;
+      commit();
+      return;
+    }
+    case 'burst': {
+      p.dashUntil = s.time + ab.duration;
+      commit();
+      return;
+    }
+    case 'field': {
+      p.fieldUntil = s.time + ab.duration;
+      commit();
+      return;
+    }
+    case 'phantom': {
+      if (p.carrying) {
+        emit(s, { t: 'denied', by: p.id });
+        return;
+      }
+      const dest = blinkTarget(s, p, BLINK_DIST);
+      if (!dest) {
+        emit(s, { t: 'denied', by: p.id });
+        return;
+      }
+      s.decoys = s.decoys.filter((d) => d.owner !== p.id);
+      s.decoys.push({
+        id: s.nextId++,
+        owner: p.id,
+        team: p.team,
+        cls: p.cls,
+        name: p.name,
+        skin: p.skin,
+        x: p.x,
+        z: p.z,
+        level: p.level,
+        fx: p.fx,
+        fz: p.fz,
+        expiresAt: s.time + ab.duration,
+      });
+      const y = yOf(p);
+      emit(s, { t: 'blink', by: p.id, x1: p.x, z1: p.z, x2: dest.x, z2: dest.z, y });
+      p.x = dest.x;
+      p.z = dest.z;
+      p.level = dest.level;
+      p.cloakUntil = Math.max(p.cloakUntil, s.time + 1.2);
+      commit();
+      return;
+    }
+    case 'cloak': {
+      if (p.carrying) {
+        emit(s, { t: 'denied', by: p.id });
+        return;
+      }
+      p.cloakUntil = s.time + ab.duration;
+      commit();
+      return;
+    }
+    case 'aegis': {
+      for (const m of Object.values(s.players)) {
+        if (m.team === p.team && m.alive && dist3(m, p) <= AEGIS_RADIUS * AEGIS_RADIUS) {
+          m.shieldUntil = Math.max(m.shieldUntil, s.time + ab.duration);
+        }
+      }
+      commit();
+      return;
+    }
+    case 'barrier': {
+      const horizontal = Math.abs(p.fz) > Math.abs(p.fx);
+      const rect: Rect = {
+        x: Math.max(-HALF_W + 1, Math.min(HALF_W - 1, p.x + p.fx * 2.2)),
+        z: Math.max(-HALF_D + 1, Math.min(HALF_D - 1, p.z + p.fz * 2.2)),
+        hw: horizontal ? 2.2 : 0.35,
+        hd: horizontal ? 0.35 : 2.2,
+      };
+      const lvl = p.level;
+      const blocked =
+        (lvl > 0 && (rampAt(p.x, p.z, lvl) !== undefined || !onPlatform(rect.x, rect.z, lvl))) ||
+        Object.values(s.players).some(
+          (o) => o.alive && o.level === lvl && circleRectOverlap(o.x, o.z, PLAYER_RADIUS + 0.05, rect),
+        ) ||
+        (lvl === 0 && (['red', 'blue'] as Team[]).some((t) => circleRectOverlap(BASE_POS[t].x, BASE_POS[t].z, 2.5, rect)));
+      if (blocked) {
+        emit(s, { t: 'denied', by: p.id });
+        return;
+      }
+      const mine = s.barriers.filter((b) => b.team === p.team);
+      if (mine.length >= 4) s.barriers.splice(s.barriers.indexOf(mine[0]), 1);
+      s.barriers.push({ ...rect, id: s.nextId++, team: p.team, level: lvl, expiresAt: s.time + ab.duration });
+      commit();
+      return;
+    }
+    case 'trap': {
+      const mine = s.traps.filter((t) => t.owner === p.id);
+      if (mine.length >= TRAP_MAX) s.traps.splice(s.traps.indexOf(mine[0]), 1);
+      s.traps.push({ id: s.nextId++, team: p.team, owner: p.id, x: p.x, z: p.z, level: p.level, expiresAt: s.time + ab.duration });
+      commit();
+      return;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- step
+
+export function step(s: GameState): GameEvent[] {
+  ensureMap(s);
+  s.time = Math.round((s.time + DT) * 1e6) / 1e6;
+  s.tick++;
+  s.events = [];
+  const players = Object.values(s.players);
+
+  // Phase transitions
+  if (s.phase === 'countdown' && s.time >= s.phaseEndsAt) {
+    s.phase = 'playing';
+    s.phaseEndsAt = s.time + s.matchTime;
+    emit(s, { t: 'phase', phase: 'playing' });
+  } else if (s.phase === 'playing' && s.time >= s.phaseEndsAt) {
+    if (s.scores.red !== s.scores.blue) endMatch(s, s.scores.red > s.scores.blue ? 'red' : 'blue');
+    else {
+      s.phase = 'overtime';
+      s.phaseEndsAt = s.time + OVERTIME_TIME;
+      emit(s, { t: 'phase', phase: 'overtime' });
+    }
+  } else if (s.phase === 'overtime' && s.time >= s.phaseEndsAt) {
+    endMatch(s, null);
+  }
+
+  const live = s.phase === 'playing' || s.phase === 'overtime';
+
+  for (const p of players) {
+    // Connection tracking (server-side truth; clients cannot claim to be connected)
+    if (p.connected && s.time - p.lastInputAt > DISCONNECT_TIMEOUT) {
+      p.connected = false;
+      dropCore(s, p);
+      leaveTurret(s, p);
+    }
+    // Respawn
+    if (!p.alive && s.time >= p.respawnAt) {
+      const team = players.filter((o) => o.team === p.team);
+      const sp = spawnPoint(p.team, team.indexOf(p), team.length);
+      const r = resolveGround(sp.x, sp.z, obstaclesOf(s));
+      p.x = r.x;
+      p.z = r.z;
+      p.level = 0;
+      p.alive = true;
+      p.fellAt = 0;
+      p.invulnUntil = s.time + RESPAWN_INVULN;
+      emit(s, { t: 'respawn', id: p.id });
+    }
+
+    if (!live) {
+      // Swallow button presses during countdown / after the end.
+      p.lastTagN = p.input.tagN;
+      p.lastAbN = p.input.abN;
+      p.lastAb2N = p.input.ab2N;
+      p.lastUseN = p.input.useN ?? 0;
+      p.moving = false;
+      continue;
+    }
+
+    if (p.turret !== null && (!p.alive || isStunned(s, p))) leaveTurret(s, p);
+
+    // In the air after a jump pad: follow the arc, no actions.
+    if (p.flight) {
+      const fp = flightPos(p.flight, s.time);
+      p.x = fp.x;
+      p.z = fp.z;
+      p.moving = true;
+      if (fp.done) {
+        p.level = p.flight.level1;
+        p.flight = null;
+        const r = settle(p, obstaclesOf(s));
+        p.x = r.x;
+        p.z = r.z;
+      }
+      p.lastTagN = p.input.tagN;
+      p.lastAbN = p.input.abN;
+      p.lastAb2N = p.input.ab2N;
+      p.lastUseN = p.input.useN ?? 0;
+      continue;
+    }
+
+    // Movement (or aiming, while on a turret)
+    if (p.turret !== null) {
+      const t = s.turrets.find((x) => x.id === p.turret)!;
+      const { mx, mz } = p.input;
+      const aim = steerAim(t.aimX, t.aimZ, mx, mz, DT);
+      t.aimX = aim.aimX;
+      t.aimZ = aim.aimZ;
+      p.fx = t.aimX;
+      p.fz = t.aimZ;
+      p.moving = false;
+    } else if (p.alive && !isStunned(s, p) && p.connected) {
+      const { mx, mz } = p.input;
+      const mag = Math.hypot(mx, mz);
+      if (mag > 0.05) {
+        const r = moveBody(p, mx, mz, playerSpeed(s, p), DT, obstaclesOf(s));
+        p.x = r.x;
+        p.z = r.z;
+        p.level = r.level;
+        p.fx = mx / mag;
+        p.fz = mz / mag;
+        p.moving = true;
+      } else p.moving = false;
+    } else p.moving = false;
+
+    // Jump pads and warp portals (ground floor)
+    if (p.alive && p.level === 0 && p.turret === null && !isStunned(s, p)) {
+      const pad = JUMP_PADS.find((j) => dist2(p.x, p.z, j.x, j.z) <= JUMP_PAD_RADIUS * JUMP_PAD_RADIUS);
+      if (pad) {
+        p.flight = { x0: p.x, z0: p.z, y0: 0, x1: pad.to.x, z1: pad.to.z, level1: pad.to.level, t0: s.time, dur: pad.dur, apex: pad.apex };
+        p.cloakUntil = Math.min(p.cloakUntil, s.time);
+        p.fx = pad.to.x - p.x;
+        p.fz = pad.to.z - p.z;
+        const l = Math.hypot(p.fx, p.fz) || 1;
+        p.fx /= l;
+        p.fz /= l;
+        emit(s, { t: 'launch', by: p.id, pad: pad.id });
+        continue;
+      }
+      if (!p.carrying && s.time >= p.warpReadyAt) {
+        for (const w of WARPS) {
+          for (const [from, to] of [
+            [w.a, w.b],
+            [w.b, w.a],
+          ] as const) {
+            if (dist2(p.x, p.z, from.x, from.z) > WARP_RADIUS * WARP_RADIUS) continue;
+            // come out a step away from the exit portal, toward mid-field
+            const d = Math.hypot(to.x, to.z) || 1;
+            const r = resolveGround(to.x - (to.x / d) * 1.7, to.z - (to.z / d) * 1.7, obstaclesOf(s));
+            emit(s, { t: 'warp', by: p.id, x1: p.x, z1: p.z, x2: r.x, z2: r.z });
+            p.x = r.x;
+            p.z = r.z;
+            p.warpReadyAt = s.time + WARP_COOLDOWN;
+            break;
+          }
+          if (s.time < p.warpReadyAt) break;
+        }
+      }
+    }
+
+    // Actions (edge-triggered via counters)
+    if ((p.input.useN ?? 0) > p.lastUseN) {
+      p.lastUseN = p.input.useN ?? 0;
+      pressUse(s, p);
+    }
+    if (p.input.tagN > p.lastTagN) {
+      p.lastTagN = p.input.tagN;
+      if (p.turret !== null) fireTurret(s, p);
+      else tryTag(s, p);
+    }
+    if (p.input.abN > p.lastAbN) {
+      p.lastAbN = p.input.abN;
+      if (p.turret === null) useAbility(s, p, false);
+    }
+    if (p.input.ab2N > p.lastAb2N) {
+      p.lastAb2N = p.input.ab2N;
+      if (p.turret === null) useAbility(s, p, true);
+    }
+  }
+
+  // Anyone standing on the ground floor outside every island falls.
+  if (live && ISLANDS.length) {
+    for (const p of players) {
+      if (p.alive && !p.flight && p.level === 0 && p.turret === null && !onGround(p.x, p.z)) fallOff(s, p);
+    }
+  }
+
+  if (live) {
+    // Traps
+    for (let i = s.traps.length - 1; i >= 0; i--) {
+      const tr = s.traps[i];
+      const victim = players.find(
+        (p) =>
+          p.team !== tr.team &&
+          p.alive &&
+          !p.flight &&
+          !isInvuln(s, p) &&
+          sameLayer(p, tr) &&
+          dist2(p.x, p.z, tr.x, tr.z) <= (TRAP_RADIUS + PLAYER_RADIUS) ** 2,
+      );
+      if (victim) {
+        victim.stunUntil = s.time + TRAP_STUN;
+        victim.cloakUntil = 0;
+        dropCore(s, victim);
+        leaveTurret(s, victim);
+        s.traps.splice(i, 1);
+        emit(s, { t: 'trapped', victim: victim.id, trapTeam: tr.team });
+      }
+    }
+
+    // Cores
+    for (const team of ['red', 'blue'] as Team[]) {
+      const core = s.cores[team];
+      if (core.state === 'carried') {
+        const c = core.carrier ? s.players[core.carrier] : undefined;
+        if (!c || c.carrying !== team) {
+          // Safety net: carrier vanished
+          core.state = 'dropped';
+          core.carrier = null;
+          core.returnAt = s.time + CORE_RETURN_TIME;
+        } else {
+          core.x = c.x;
+          core.z = c.z;
+          core.level = c.level;
+          const home = BASE_POS[c.team];
+          if (c.level === 0 && dist2(c.x, c.z, home.x, home.z) <= BASE_RADIUS * BASE_RADIUS) {
+            c.carrying = null;
+            c.stats.captures++;
+            s.scores[c.team]++;
+            // the captured core reappears somewhere new on its own half
+            const spot = pickSpot(s, team, core.spot);
+            const h = CORE_SPOTS[team][spot];
+            core.spot = spot;
+            core.hx = h.x;
+            core.hz = h.z;
+            core.hlevel = h.level;
+            sendCoreHome(core);
+            emit(s, { t: 'capture', by: c.id, team: c.team });
+            if (s.scores[c.team] >= s.winScore || s.phase === 'overtime') {
+              endMatch(s, c.team);
+              return s.events;
+            }
+          }
+        }
+        continue;
+      }
+      if (core.state === 'dropped' && s.time >= core.returnAt) {
+        sendCoreHome(core);
+        emit(s, { t: 'autoReturn', core: team });
+        continue;
+      }
+      // Home or dropped: look for someone touching it
+      for (const p of players) {
+        if (!p.alive || isStunned(s, p) || !p.connected || p.turret !== null || p.flight) continue;
+        if (!sameLayer(p, core) || dist2(p.x, p.z, core.x, core.z) > CORE_PICKUP_RANGE * CORE_PICKUP_RANGE) continue;
+        if (p.team === team) {
+          if (core.state === 'dropped') {
+            sendCoreHome(core);
+            p.stats.returns++;
+            emit(s, { t: 'return', by: p.id, core: team });
+            break;
+          }
+        } else if (!p.carrying) {
+          const wasHome = core.state === 'home';
+          core.state = 'carried';
+          core.carrier = p.id;
+          p.carrying = team;
+          p.cloakUntil = Math.min(p.cloakUntil, s.time);
+          if (wasHome) p.stats.steals++;
+          emit(s, wasHome ? { t: 'steal', by: p.id, core: team } : { t: 'pickup', by: p.id, core: team });
+          break;
+        }
+      }
+    }
+
+    // Turrets cool down; bolts fly
+    // Heat only bleeds off after a short pause in firing, so sustained fire overheats.
+    for (const t of s.turrets) if (s.time > t.readyAt + 0.6) t.heat = Math.max(0, t.heat - TURRET_COOL_RATE * DT);
+    updateBolts(s);
+    updateDecoys(s);
+
+    // Power-ups
+    for (const pu of s.powerups) {
+      if (!pu.active) {
+        if (s.time >= pu.respawnAt) pu.active = true;
+        continue;
+      }
+      const p = players.find(
+        (q) => q.alive && !q.flight && sameLayer(q, pu) && dist2(q.x, q.z, pu.x, pu.z) <= (POWERUP_RANGE + PLAYER_RADIUS) ** 2,
+      );
+      if (!p) continue;
+      pu.active = false;
+      pu.respawnAt = s.time + POWERUP_RESPAWN;
+      if (pu.kind === 'speed') p.speedUntil = s.time + SPEED_BOOST_TIME;
+      else if (pu.kind === 'shield') p.shieldUntil = Math.max(p.shieldUntil, s.time + POWER_SHIELD_TIME);
+      else {
+        p.abReadyAt = s.time;
+        p.ab2ReadyAt = s.time;
+      }
+      emit(s, { t: 'powerup', by: p.id, kind: pu.kind });
+    }
+  }
+
+  // Expiry
+  s.barriers = s.barriers.filter((b) => b.expiresAt > s.time);
+  s.traps = s.traps.filter((t) => t.expiresAt > s.time);
+  if (live) {
+    // A barrier that expires/appears may overlap someone: keep everyone out of walls.
+    for (const p of players) {
+      if (!p.alive) continue;
+      if (p.flight || p.turret !== null) continue;
+      const r = settle(p, obstaclesOf(s));
+      p.x = r.x;
+      p.z = r.z;
+      p.level = r.level;
+    }
+  }
+  return s.events;
+}
+
+// ---------------------------------------------------------------- views
+
+
+/** Is enemy `p` hidden from team `viewer` (cloaked, not revealed, nobody close)? */
+export function hiddenFrom(s: GameState, p: Player, viewer: Team) {
+  if (p.team === viewer || !isCloaked(s, p) || !p.alive) return false;
+  if (s.revealUntil[viewer] > s.time) return false;
+  return !Object.values(s.players).some(
+    (o) => o.team === viewer && o.alive && dist3(o, p) <= CLOAK_PROXIMITY_REVEAL ** 2,
+  );
+}
+
+export function eventVisible(s: GameState, e: GameEvent, viewer: Team) {
+  if (e.t === 'ability' && (e.kind === 'trap' || e.kind === 'phantom')) return e.team === viewer;
+  if (e.t === 'blink') return s.players[e.by]?.team === viewer;
+  if (e.t === 'denied' || e.t === 'whiff') return s.players[e.by]?.team === viewer;
+  return true;
+}
+
+/**
+ * The per-team snapshot. The server never sends a team data it shouldn't have:
+ * cloaked enemies have no position, enemy traps are omitted, enemy cooldowns are zeroed.
+ */
+export function toView(s: GameState, viewer: Team, events: GameEvent[] = s.events): GameView {
+  ensureMap(s);
+  const revealActive = s.revealUntil[viewer] > s.time;
+  const mates = Object.values(s.players).filter((o) => o.team === viewer && o.alive);
+  const players: PlayerView[] = Object.values(s.players).map((p) => {
+    const friendly = p.team === viewer;
+    const hidden = hiddenFrom(s, p, viewer);
+    const onRadar =
+      friendly || revealActive || mates.some((m) => dist2(m.x, m.z, p.x, p.z) <= RADAR_RANGE * RADAR_RANGE);
+    return {
+      id: p.id,
+      name: p.name,
+      team: p.team,
+      cls: p.cls,
+      skin: p.skin,
+      effect: p.effect,
+      x: hidden ? 0 : round2(p.x),
+      z: hidden ? 0 : round2(p.z),
+      level: hidden ? 0 : p.level,
+      y: hidden ? 0 : round2(p.flight ? flightPos(p.flight, s.time).y : p.fellAt ? fallY(s.time - p.fellAt) : yOf(p)),
+      fx: round2(p.fx),
+      fz: round2(p.fz),
+      moving: p.moving,
+      alive: p.alive,
+      respawnAt: p.respawnAt,
+      invuln: isInvuln(s, p),
+      carrying: p.carrying,
+      cloaked: isCloaked(s, p),
+      hidden,
+      shielded: p.shieldUntil > s.time,
+      speedy: p.speedUntil > s.time,
+      stunned: isStunned(s, p),
+      dashing: p.dashUntil > s.time,
+      field: p.fieldUntil > s.time,
+      airborne: !!p.flight,
+      flight: p.flight && !hidden ? { ...p.flight } : undefined,
+      revealed: !hidden && onRadar,
+      connected: p.connected,
+      tagReadyAt: friendly ? p.tagReadyAt : 0,
+      abReadyAt: friendly ? p.abReadyAt : 0,
+      ab2ReadyAt: friendly ? p.ab2ReadyAt : 0,
+      seq: friendly ? p.input.seq : 0,
+      turret: p.turret,
+      stats: { ...p.stats },
+    };
+  });
+  return {
+    time: s.time,
+    tick: s.tick,
+    phase: s.phase,
+    phaseEndsAt: s.phaseEndsAt,
+    scores: { ...s.scores },
+    winner: s.winner,
+    viewer,
+    players,
+    cores: (['red', 'blue'] as Team[]).map((t) => {
+      const c = s.cores[t];
+      // A carried core follows its carrier; if that carrier is hidden, hide the core position too.
+      const carrier = c.carrier ? s.players[c.carrier] : undefined;
+      if (carrier && hiddenFrom(s, carrier, viewer)) return { ...c, x: 0, z: 0, level: 0 as Level };
+      return { ...c, x: round2(c.x), z: round2(c.z) };
+    }),
+    barriers: s.barriers.map((b) => ({ ...b })),
+    traps: s.traps.filter((t) => t.team === viewer || revealActive).map((t) => ({ ...t })),
+    powerups: s.powerups.map((p) => ({ ...p })),
+    turrets: s.turrets.map((t) => ({ ...t })),
+    bolts: s.bolts.map((b) => ({ ...b, x: round2(b.x), y: round2(b.y), z: round2(b.z) })),
+    decoys: s.decoys.map((d) => decoyView(s, d, viewer)),
+    winScore: s.winScore,
+    coreSpawn: s.coreSpawn,
+    mapId: s.mapId,
+    revealActive,
+    events: events.filter((e) => eventVisible(s, e, viewer)),
+  };
+}
+
+/** A hologram presented exactly like a running player; only its own team learns it's fake. */
+function decoyView(s: GameState, d: Decoy, viewer: Team): PlayerView {
+  const owner = s.players[d.owner];
+  const friendly = d.team === viewer;
+  const mates = Object.values(s.players).filter((o) => o.team === viewer && o.alive);
+  const onRadar =
+    friendly || s.revealUntil[viewer] > s.time || mates.some((m) => dist2(m.x, m.z, d.x, d.z) <= RADAR_RANGE * RADAR_RANGE);
+  return {
+    id: `decoy-${d.id}`,
+    name: d.name,
+    team: d.team,
+    cls: d.cls,
+    skin: d.skin,
+    effect: owner?.effect ?? 'none',
+    x: round2(d.x),
+    z: round2(d.z),
+    level: d.level,
+    y: round2(yOf(d)),
+    fx: round2(d.fx),
+    fz: round2(d.fz),
+    moving: true,
+    alive: true,
+    respawnAt: 0,
+    invuln: false,
+    carrying: null,
+    cloaked: false,
+    hidden: false,
+    shielded: false,
+    speedy: false,
+    stunned: false,
+    dashing: false,
+    field: false,
+    airborne: false,
+    decoy: friendly,
+    revealed: onRadar,
+    connected: true,
+    tagReadyAt: 0,
+    abReadyAt: 0,
+    ab2ReadyAt: 0,
+    seq: 0,
+    turret: null,
+    stats: owner ? { ...owner.stats } : { tags: 0, captures: 0, steals: 0, returns: 0, tagged: 0, turretTags: 0, abilities: 0 },
+  };
+}
+
+/** Height while tumbling into the clouds after falling off an island. */
+export function fallY(t: number) {
+  return -Math.min(80, 9 * t * t);
+}
+
+function round2(v: number) {
+  return Math.round(v * 100) / 100;
+}
+
+/** Deterministic RNG for bots (xorshift32). */
+export function rand(s: GameState) {
+  let x = s.rng;
+  x ^= x << 13;
+  x ^= x >>> 17;
+  x ^= x << 5;
+  s.rng = x >>> 0;
+  return s.rng / 4294967296;
+}

@@ -1,0 +1,162 @@
+'use client';
+
+// Class select as four character cards, painted in the FLAGFALL art style: each card shows the
+// character portrait with its name, a one-line description and both abilities over the art.
+// Every card is a real radio button (tap, click or keyboard).
+
+import type { ReactNode } from 'react';
+import scoutArt from '../assets/classes/scout.webp';
+import engineerArt from '../assets/classes/engineer.webp';
+import guardianArt from '../assets/classes/guardian.webp';
+import shadowArt from '../assets/classes/shadow.webp';
+import { CLASSES, CLASS_IDS } from '../game/constants';
+import type { ClassId, Team } from '../game/types';
+
+const src = (a: unknown): string => (typeof a === 'string' ? a : (a as { src: string }).src);
+
+/** Card colours, matched to the painted art. */
+const THEME: Record<ClassId, { edge: string; glow: string; name: string; art: string }> = {
+  scout: { edge: '#ff5a1f', glow: 'rgba(255, 90, 31, 0.6)', name: '#ffd23f', art: src(scoutArt) },
+  engineer: { edge: '#2f8cff', glow: 'rgba(47, 140, 255, 0.6)', name: '#4cc9f0', art: src(engineerArt) },
+  guardian: { edge: '#33e06a', glow: 'rgba(51, 224, 106, 0.6)', name: '#5cff8a', art: src(guardianArt) },
+  shadow: { edge: '#a64dff', glow: 'rgba(166, 77, 255, 0.6)', name: '#d38cff', art: src(shadowArt) },
+};
+
+const Svg = ({ children, vb = '0 0 32 32' }: { children: ReactNode; vb?: string }) => (
+  <svg viewBox={vb} aria-hidden="true" className="cc-svg">
+    {children}
+  </svg>
+);
+
+/** Class emblem shown next to the name. */
+const EMBLEM: Record<ClassId, ReactNode> = {
+  scout: (
+    <Svg>
+      <path d="M19 2 6 18h8l-3 12 15-18h-9l4-10z" fill="#ffd23f" stroke="#a35a00" strokeWidth="1.2" strokeLinejoin="round" />
+    </Svg>
+  ),
+  engineer: (
+    <Svg>
+      <path d="M21.5 3.5a7 7 0 0 0-8.3 9.2L4 21.9 10.1 28l9.2-9.2a7 7 0 0 0 9.2-8.3l-4.4 4.4-4.2-1.2-1.2-4.2z" fill="#cfe6ff" stroke="#2f6bd0" strokeWidth="1.4" strokeLinejoin="round" />
+    </Svg>
+  ),
+  guardian: (
+    <Svg>
+      <path d="M16 2 4 6.5v8.2C4 22 9.2 27.6 16 30c6.8-2.4 12-8 12-15.3V6.5z" fill="#1d6b3a" stroke="#5cff8a" strokeWidth="1.6" />
+      <path d="m16 9 2 4.3 4.6.5-3.4 3.1 1 4.6L16 19.2l-4.2 2.3 1-4.6-3.4-3.1 4.6-.5z" fill="#d8ffe6" />
+    </Svg>
+  ),
+  shadow: (
+    <Svg>
+      <path d="M2 16s5.4-8.5 14-8.5S30 16 30 16s-5.4 8.5-14 8.5S2 16 2 16z" fill="#2a1240" stroke="#d38cff" strokeWidth="1.6" />
+      <circle cx="16" cy="16" r="5" fill="#d38cff" />
+      <circle cx="16" cy="16" r="2" fill="#12061f" />
+    </Svg>
+  ),
+};
+
+/** Ability icons, in the order of CLASSES[cls].ability / ability2. */
+const ABILITY_ICONS: Record<ClassId, [ReactNode, ReactNode]> = {
+  scout: [
+    <Svg key="radar">
+      <circle cx="16" cy="16" r="13" fill="none" stroke="#4cc9f0" strokeWidth="1.6" />
+      <circle cx="16" cy="16" r="8" fill="none" stroke="#4cc9f0" strokeWidth="1.3" opacity="0.8" />
+      <circle cx="16" cy="16" r="3" fill="#4cc9f0" />
+      <path d="M16 16 26 7" stroke="#bff3ff" strokeWidth="1.8" strokeLinecap="round" />
+    </Svg>,
+    <Svg key="burst">
+      <path d="M19 2 6 18h8l-3 12 15-18h-9l4-10z" fill="#ffd23f" stroke="#a35a00" strokeWidth="1.2" strokeLinejoin="round" />
+    </Svg>,
+  ],
+  engineer: [
+    <Svg key="barrier">
+      <rect x="3" y="9" width="7" height="19" rx="1" fill="#2f8cff" stroke="#bfe0ff" strokeWidth="1.2" />
+      <rect x="12.5" y="5" width="7" height="23" rx="1" fill="#4ea6ff" stroke="#bfe0ff" strokeWidth="1.2" />
+      <rect x="22" y="9" width="7" height="19" rx="1" fill="#2f8cff" stroke="#bfe0ff" strokeWidth="1.2" />
+    </Svg>,
+    <Svg key="trap">
+      <ellipse cx="16" cy="19" rx="13" ry="6" fill="#3a3f55" stroke="#9aa6c8" strokeWidth="1.2" />
+      <ellipse cx="16" cy="16" rx="13" ry="6" fill="#5a6280" stroke="#c9d2ec" strokeWidth="1.2" />
+      <ellipse cx="16" cy="16" rx="5" ry="2.4" fill="#6ef3ff" />
+    </Svg>,
+  ],
+  guardian: [
+    <Svg key="aegis">
+      <path d="M16 3 5 7v7.5C5 21.3 9.8 26.5 16 29c6.2-2.5 11-7.7 11-14.5V7z" fill="#1e4f9a" stroke="#9fd0ff" strokeWidth="1.6" />
+      <path d="m16 10 1.8 3.8 4.2.5-3.1 2.8.9 4.1-3.8-2.1-3.8 2.1.9-4.1-3.1-2.8 4.2-.5z" fill="#e6f3ff" />
+    </Svg>,
+    <Svg key="field">
+      <path d="M16 3 28 9.5v13L16 29 4 22.5v-13z" fill="rgba(76,201,240,0.25)" stroke="#6ef3ff" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M4 9.5 16 16l12-6.5M16 16v13" fill="none" stroke="#6ef3ff" strokeWidth="1.2" opacity="0.8" />
+    </Svg>,
+  ],
+  shadow: [
+    <Svg key="cloak">
+      <path d="M16 3c-4 0-6.5 3.2-6.5 7 0 2-1 3-3 5 3 .6 4.2 2.5 3.5 6l-3 7h18l-3-7c-.7-3.5.5-5.4 3.5-6-2-2-3-3-3-5 0-3.8-2.5-7-6.5-7z" fill="#c78cff" opacity="0.9" />
+      <path d="M12.5 11.5h7" stroke="#2a1240" strokeWidth="2" strokeLinecap="round" />
+    </Svg>,
+    <Svg key="phantom">
+      <circle cx="16" cy="7" r="4" fill="#e3c4ff" />
+      <path d="M10 13h12l-2 7 3 9h-4l-3-6-3 6H9l3-9z" fill="#e3c4ff" />
+      <path d="M7 13h4l-2 7 2 9H7l-1.5-9z" fill="#c78cff" opacity="0.5" />
+    </Svg>,
+  ],
+};
+
+export default function ClassPicker({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: ClassId;
+  onChange: (c: ClassId) => void;
+  disabled?: boolean;
+  /** Kept for callers; the painted cards don't change with team or skin. */
+  team?: Team;
+  skins?: Partial<Record<ClassId, string>>;
+}) {
+  return (
+    <div className="ccards" role="radiogroup" aria-label="Choose your class">
+      {CLASS_IDS.map((id) => {
+        const c = CLASSES[id];
+        const th = THEME[id];
+        const on = id === value;
+        const abs = [c.ability, c.ability2].filter(Boolean) as { name: string; cooldown: number }[];
+        return (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            aria-label={`${c.name}: ${c.tagline}`}
+            disabled={disabled}
+            className={`ccard ${on ? 'on' : ''}`}
+            style={{ '--edge': th.edge, '--glow': th.glow, '--name': th.name } as React.CSSProperties}
+            onClick={() => onChange(id)}
+          >
+            <span className="cc-frame">
+              <img className="cc-art" src={th.art} alt="" draggable={false} />
+              <span className="cc-head">
+                <span className="cc-emblem">{EMBLEM[id]}</span>
+                <span className="cc-name">{c.name}</span>
+              </span>
+              <span className="cc-desc">{c.tagline}</span>
+              <span className="cc-abs">
+                {abs.map((a, i) => (
+                  <span key={a.name} className="cc-ab">
+                    <span className="cc-ab-icon">{ABILITY_ICONS[id][i]}</span>
+                    <span className="cc-ab-text">
+                      <b>{a.name}</b>
+                      <i>{a.cooldown}s</i>
+                    </span>
+                  </span>
+                ))}
+              </span>
+              {on && <span className="cc-check" aria-hidden="true">✓</span>}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

@@ -1,0 +1,1177 @@
+// Run: npm run test:sim   (uses tsx; no browser or Supabase needed)
+import assert from 'node:assert/strict';
+import { BotBrain, findPath } from '../src/game/bots';
+import {
+  BASE_POS,
+  CLASSES,
+  CORE_SPOTS,
+  COUNTDOWN_TIME,
+  DT,
+  PILLARS,
+  PLATFORMS,
+  RAMPS,
+  TURRET_HEAT_MAX,
+  TURRET_TURN_MAX,
+  UPPER_Y,
+  TOP_Y,
+  WALLS,
+  JUMP_PADS,
+  LASER_GATES,
+  TOWERS,
+  WARPS,
+} from '../src/game/constants';
+import { activeGates, columnHeight, gateState, heightAt, inRect, onPlatform, onUpper } from '../src/game/levels';
+import { circleRectOverlap, createGame as createGameRaw, setInput, step, toView, yOf } from '../src/game/sim';
+import type { GameOptions, GameState, PlayerInput, PlayerSetup } from '../src/game/types';
+
+// Most rule tests use classic cores that sit on the base pad; the roaming spawns have their own tests.
+const createGame = (setups: PlayerSetup[], seed?: number, opts: GameOptions = {}) =>
+  createGameRaw(setups, seed, { coreSpawn: 'base', ...opts });
+
+let passed = 0;
+const failed: string[] = [];
+function test(name: string, fn: () => void) {
+  try {
+    fn();
+    passed++;
+    console.log(`  ✓ ${name}`);
+  } catch (e) {
+    failed.push(name);
+    console.error(`  ✗ ${name}\n      ${(e as Error).message.split('\n')[0]}`);
+  }
+}
+
+const inputs = new Map<string, PlayerInput>();
+function press(s: GameState, id: string, patch: Partial<PlayerInput>) {
+  const cur = inputs.get(id) ?? { mx: 0, mz: 0, tagN: 0, abN: 0, ab2N: 0, seq: 0 };
+  const next = { ...cur, ...patch, seq: cur.seq + 1 };
+  inputs.set(id, next);
+  assert.ok(setInput(s, id, next));
+}
+function run(s: GameState, seconds: number, keepAlive = true) {
+  const n = Math.round(seconds / DT);
+  for (let i = 0; i < n; i++) {
+    if (keepAlive) for (const id of Object.keys(s.players)) press(s, id, {});
+    step(s);
+  }
+}
+function s0() {
+  return createGame([
+    { id: 'r', name: 'R', team: 'red', cls: 'scout' },
+    { id: 'b', name: 'B', team: 'blue', cls: 'scout' },
+  ]);
+}
+function duel() {
+  inputs.clear();
+  const s = createGame([
+    { id: 'r', name: 'Red', team: 'red', cls: 'scout' },
+    { id: 'b', name: 'Blue', team: 'blue', cls: 'guardian' },
+  ]);
+  run(s, COUNTDOWN_TIME + 0.1);
+  assert.equal(s.phase, 'playing');
+  return s;
+}
+function teleport(s: GameState, id: string, x: number, z: number, level: 0 | 1 | 2 = 0) {
+  s.players[id].x = x;
+  s.players[id].z = z;
+  s.players[id].level = level;
+}
+
+console.log('FLAGFALL simulation tests');
+
+test('countdown freezes movement, then match starts', () => {
+  inputs.clear();
+  const s = createGame([
+    { id: 'r', name: 'R', team: 'red', cls: 'scout' },
+    { id: 'b', name: 'B', team: 'blue', cls: 'scout' },
+  ]);
+  const x0 = s.players.r.x;
+  press(s, 'r', { mx: 1 });
+  run(s, 1);
+  assert.equal(s.players.r.x, x0);
+  run(s, COUNTDOWN_TIME);
+  assert.equal(s.phase, 'playing');
+});
+
+test('malformed and oversized input is rejected or clamped', () => {
+  const s = duel();
+  assert.equal(setInput(s, 'r', { mx: 'fast' }), false);
+  assert.equal(setInput(s, 'r', null), false);
+  assert.equal(setInput(s, 'nobody', { mx: 1, mz: 0, tagN: 0, abN: 0, ab2N: 0, seq: 999 }), false);
+  assert.ok(setInput(s, 'r', { mx: 50, mz: 50, tagN: 0, abN: 0, ab2N: 0, seq: 1000 }));
+  assert.ok(Math.hypot(s.players.r.input.mx, s.players.r.input.mz) <= 1.0001);
+  // out-of-order packet ignored
+  assert.equal(setInput(s, 'r', { mx: 0, mz: 0, tagN: 0, abN: 0, ab2N: 0, seq: 5 }), false);
+});
+
+test('speed is capped by the server no matter what the client sends', () => {
+  const s = duel();
+  teleport(s, 'r', -10, -25.5);
+  const x0 = s.players.r.x;
+  for (let i = 0; i < 30; i++) {
+    setInput(s, 'r', { mx: 1e9, mz: 0, tagN: 0, abN: 0, ab2N: 0, seq: 2000 + i });
+    setInput(s, 'b', { mx: 0, mz: 0, tagN: 0, abN: 0, ab2N: 0, seq: 2000 + i });
+    step(s);
+  }
+  const travelled = s.players.r.x - x0;
+  const max = CLASSES.scout.speed;
+  assert.ok(travelled <= max + 0.01, `travelled ${travelled}`);
+  assert.ok(travelled > max - 0.5);
+});
+
+test('players cannot walk through walls', () => {
+  const s = duel();
+  const wall = WALLS.find((w) => w.hw > 3 && w.x > 0 && w.z > 0 && w.z < 20)!; // a long mid-field wall
+  teleport(s, 'r', wall.x - wall.hw - 1.5, wall.z);
+  press(s, 'r', { mx: 1 });
+  run(s, 2);
+  for (const w of [...WALLS, ...PILLARS]) assert.ok(!circleRectOverlap(s.players.r.x, s.players.r.z, 0.59, w));
+  assert.ok(s.players.r.x <= wall.x - wall.hw - 0.59, `stopped at ${s.players.r.x.toFixed(2)}`);
+});
+
+test('steal enemy core and capture it at home base', () => {
+  const s = duel();
+  teleport(s, 'r', BASE_POS.blue.x - 0.5, 0);
+  run(s, DT * 2);
+  assert.equal(s.players.r.carrying, 'blue');
+  assert.equal(s.cores.blue.state, 'carried');
+  teleport(s, 'r', BASE_POS.red.x + 1, 0);
+  run(s, DT * 2);
+  assert.equal(s.scores.red, 1);
+  assert.equal(s.cores.blue.state, 'home');
+  assert.equal(s.players.r.carrying, null);
+  assert.equal(s.players.r.stats.captures, 1);
+});
+
+test('tagging a carrier drops the core; owner touching it returns it', () => {
+  const s = duel();
+  teleport(s, 'r', BASE_POS.blue.x, 0);
+  run(s, DT * 2);
+  assert.equal(s.players.r.carrying, 'blue');
+  teleport(s, 'r', 10, 5);
+  teleport(s, 'b', 11.7, 5); // in tag range (1.9) but outside touch-return range (1.3)
+  press(s, 'b', { tagN: 1 });
+  run(s, DT * 2);
+  assert.equal(s.players.r.alive, false);
+  assert.equal(s.cores.blue.state, 'dropped');
+  teleport(s, 'b', s.cores.blue.x, s.cores.blue.z);
+  run(s, DT * 2);
+  assert.equal(s.cores.blue.state, 'home');
+  assert.equal(s.players.b.stats.returns, 1);
+});
+
+test('cannot tag a non-carrier on their own half; can on yours', () => {
+  const s = duel();
+  teleport(s, 'r', 10, 5); // red player on blue's half
+  teleport(s, 'b', 11, 5);
+  press(s, 'r', { tagN: 1 }); // red tries to tag blue on blue's half: illegal
+  run(s, DT * 2);
+  assert.equal(s.players.b.alive, true);
+  press(s, 'b', { tagN: 1 }); // blue tags red on blue's half: legal
+  run(s, DT * 2);
+  assert.equal(s.players.r.alive, false);
+});
+
+test('out-of-range tag is a whiff with a short cooldown', () => {
+  const s = duel();
+  teleport(s, 'r', 10, 5);
+  teleport(s, 'b', 15, 5);
+  press(s, 'b', { tagN: 1 });
+  run(s, DT * 2);
+  assert.equal(s.players.r.alive, true);
+  assert.ok(s.players.b.tagReadyAt > s.time);
+});
+
+test('respawn after 3s with brief invulnerability', () => {
+  const s = duel();
+  teleport(s, 'r', 10, 5);
+  teleport(s, 'b', 11, 5);
+  press(s, 'b', { tagN: 1 });
+  run(s, DT * 2);
+  assert.equal(s.players.r.alive, false);
+  run(s, 3.1);
+  assert.equal(s.players.r.alive, true);
+  assert.ok(s.players.r.x < -20);
+  assert.ok(s.players.r.invulnUntil > s.time);
+});
+
+test('Guardian aegis blocks one tag', () => {
+  const s = duel();
+  teleport(s, 'b', -10, 5); // blue guardian on red half
+  teleport(s, 'r', -11, 5);
+  press(s, 'b', { abN: 1 });
+  run(s, DT * 2);
+  assert.ok(s.players.b.shieldUntil > s.time);
+  press(s, 'r', { tagN: 1 });
+  run(s, DT * 2);
+  assert.equal(s.players.b.alive, true);
+  run(s, 1.0);
+  press(s, 'r', { tagN: 2 });
+  run(s, DT * 2);
+  assert.equal(s.players.b.alive, false);
+});
+
+test('Shadow cloak hides position from enemies but not teammates; carrying breaks it', () => {
+  inputs.clear();
+  const s = createGame([
+    { id: 'sh', name: 'S', team: 'red', cls: 'shadow' },
+    { id: 'b', name: 'B', team: 'blue', cls: 'scout' },
+  ]);
+  run(s, COUNTDOWN_TIME + 0.1);
+  teleport(s, 'sh', 5, 10);
+  teleport(s, 'b', 20, -10);
+  press(s, 'sh', { abN: 1 });
+  run(s, DT * 2);
+  const blueView = toView(s, 'blue').players.find((p) => p.id === 'sh')!;
+  assert.equal(blueView.hidden, true);
+  assert.equal(blueView.x, 0);
+  const redView = toView(s, 'red').players.find((p) => p.id === 'sh')!;
+  assert.equal(redView.hidden, false);
+  assert.equal(redView.x, 5);
+  // Scout pulse reveals the cloaked shadow
+  press(s, 'b', { abN: 1 });
+  run(s, DT * 2);
+  assert.equal(toView(s, 'blue').players.find((p) => p.id === 'sh')!.hidden, false);
+});
+
+test('Engineer trap stuns, drops the core, and is invisible to the enemy', () => {
+  inputs.clear();
+  const s = createGame([
+    { id: 'e', name: 'E', team: 'red', cls: 'engineer' },
+    { id: 'b', name: 'B', team: 'blue', cls: 'scout' },
+  ]);
+  run(s, COUNTDOWN_TIME + 0.1);
+  teleport(s, 'e', -15, 10);
+  press(s, 'e', { ab2N: 1 });
+  run(s, DT * 2);
+  assert.equal(s.traps.length, 1);
+  assert.equal(toView(s, 'blue').traps.length, 0);
+  assert.equal(toView(s, 'red').traps.length, 1);
+  teleport(s, 'e', -25, 15);
+  s.players.b.carrying = 'red';
+  s.cores.red.state = 'carried';
+  s.cores.red.carrier = 'b';
+  teleport(s, 'b', -15, 10);
+  run(s, DT * 2);
+  assert.ok(s.players.b.stunUntil > s.time);
+  assert.equal(s.players.b.carrying, null);
+  assert.equal(s.cores.red.state, 'dropped');
+});
+
+test('Engineer barrier blocks movement and expires', () => {
+  inputs.clear();
+  const s = createGame([
+    { id: 'e', name: 'E', team: 'red', cls: 'engineer' },
+    { id: 'b', name: 'B', team: 'blue', cls: 'scout' },
+  ]);
+  run(s, COUNTDOWN_TIME + 0.1);
+  teleport(s, 'e', -10, -15);
+  s.players.e.fx = 1;
+  s.players.e.fz = 0;
+  press(s, 'e', { abN: 1 });
+  run(s, DT * 2);
+  assert.equal(s.barriers.length, 1);
+  press(s, 'e', { mx: 1 });
+  run(s, 1);
+  assert.ok(s.players.e.x < s.barriers[0].x - s.barriers[0].hw);
+  press(s, 'e', { mx: 0 });
+  run(s, 8);
+  assert.equal(s.barriers.length, 0);
+});
+
+test('disconnect drops the core; input resumes connection', () => {
+  const s = duel();
+  teleport(s, 'r', BASE_POS.blue.x, 0);
+  run(s, DT * 2);
+  assert.equal(s.players.r.carrying, 'blue');
+  for (let i = 0; i < 5 * 30; i++) {
+    press(s, 'b', {});
+    step(s);
+  }
+  assert.equal(s.players.r.connected, false);
+  assert.equal(s.cores.blue.state, 'dropped');
+  press(s, 'r', {});
+  assert.equal(s.players.r.connected, true);
+});
+
+test('first to 3 wins; overtime and draw on time-out', () => {
+  const s = duel();
+  for (let i = 0; i < 3; i++) {
+    teleport(s, 'r', BASE_POS.blue.x, 0);
+    run(s, DT * 2);
+    teleport(s, 'r', BASE_POS.red.x, 0);
+    run(s, DT * 2);
+  }
+  assert.equal(s.phase, 'ended');
+  assert.equal(s.winner, 'red');
+
+  const t = duel();
+  t.phaseEndsAt = t.time + DT;
+  run(t, DT * 2);
+  assert.equal(t.phase, 'overtime');
+  t.phaseEndsAt = t.time + DT;
+  run(t, DT * 2);
+  assert.equal(t.phase, 'ended');
+  assert.equal(t.winner, null);
+});
+
+test('power-ups apply and respawn', () => {
+  const s = duel();
+  const pu = s.powerups.find((p) => p.kind === 'speed')!;
+  teleport(s, 'r', pu.x, pu.z);
+  run(s, DT * 2);
+  assert.equal(pu.active, false);
+  assert.ok(s.players.r.speedUntil > s.time);
+  teleport(s, 'r', -20, -18);
+  run(s, 15.1);
+  assert.equal(pu.active, true);
+});
+
+test('map: obstacles never overlap ramps, bases or each other’s openings', () => {
+  for (const r of RAMPS) {
+    const low = r.level ?? 0;
+    if (low === 0) {
+      for (const w of [...WALLS, ...PILLARS]) {
+        const overlap = Math.abs(w.x - r.x) < w.hw + r.hw && Math.abs(w.z - r.z) < w.hd + r.hd;
+        assert.ok(!overlap, `ramp at ${r.x},${r.z} overlaps an obstacle`);
+      }
+    } else {
+      // a ramp that starts upstairs begins on a deck of that floor
+      const lowX = r.axis === 'x' ? r.x + r.dir * (r.hw + 1) : r.x;
+      const lowZ = r.axis === 'z' ? r.z + r.dir * (r.hd + 1) : r.z;
+      assert.ok(onPlatform(lowX, lowZ, low), `upper ramp at ${r.x},${r.z} starts on a floor-${low} deck`);
+    }
+    // every ramp touches a deck of the floor above at its top end
+    const topX = r.axis === 'x' ? r.x - r.dir * (r.hw - 0.25) : r.x;
+    const topZ = r.axis === 'z' ? r.z - r.dir * (r.hd - 0.25) : r.z;
+    assert.ok(onPlatform(topX, topZ, (low + 1) as 1 | 2), `ramp at ${r.x},${r.z} reaches the floor above`);
+  }
+  // columns never poke through a walkway they don't hold up
+  for (const pl of PILLARS) {
+    for (let lvl = 1; lvl < (pl.top ?? 1); lvl++)
+      for (const [dx, dz] of [[0, 0], [pl.hw, pl.hd], [-pl.hw, -pl.hd], [pl.hw, -pl.hd], [-pl.hw, pl.hd]])
+        assert.ok(!onUpper(pl.x + dx, pl.z + dz, lvl as 1), `column at ${pl.x},${pl.z} pokes through floor ${lvl}`);
+  }
+  // ...and every column actually holds something up, ending under that deck or ramp
+  for (const pl of PILLARS) {
+    const top = (pl.top ?? 1) as 1 | 2;
+    assert.ok(onUpper(pl.x, pl.z, top) || (top === 2 && onUpper(pl.x, pl.z, 1)), `column at ${pl.x},${pl.z} holds up a walkway`);
+    const h = columnHeight(pl);
+    for (const lvl of [1, 2] as const) {
+      if (!onUpper(pl.x, pl.z, lvl)) continue;
+      assert.ok(h <= heightAt(pl.x, pl.z, lvl) + 1e-6, `column at ${pl.x},${pl.z} stays under the floor-${lvl} walkway`);
+    }
+  }
+  for (const t of ['red', 'blue'] as const) assert.ok(!RAMPS.some((r) => inRect(BASE_POS[t].x, BASE_POS[t].z, r)), 'base pad is clear ground');
+});
+
+test('walk up a ramp onto the skybridge, along it, and back down', () => {
+  const s = duel();
+  const r = RAMPS[0]; // blue rear bridge ramp, low end toward mid-field (-x)
+  assert.equal(r.axis, 'x');
+  const k = 8.2 / CLASSES[s.players.r.cls].speed; // timings below were set for an 8.2 m/s runner
+  const low = r.x + r.dir * r.hw;
+  teleport(s, 'r', low + r.dir * 4, r.z);
+  press(s, 'r', { mx: -r.dir, mz: 0 });
+  run(s, 0.3 * k);
+  assert.equal(s.players.r.level, 0, 'still on the ground before the ramp');
+  run(s, 1.2 * k);
+  assert.equal(s.players.r.level, 1, 'climbed the ramp');
+  assert.ok(yOf(s.players.r) > 0 && yOf(s.players.r) < UPPER_Y, 'part-way up');
+  run(s, 2.5 * k);
+  assert.equal(yOf(s.players.r), UPPER_Y, 'on the rear bridge deck');
+  assert.ok(Math.abs(s.players.r.x - PLATFORMS[3].x) <= PLATFORMS[3].hw, 'standing on the rear bridge above the base');
+  // turn round and come back down
+  press(s, 'r', { mx: r.dir, mz: 0 });
+  run(s, 4);
+  assert.equal(s.players.r.level, 0, 'walked off the low end');
+  assert.ok((s.players.r.x - low) * r.dir > 0);
+});
+
+test('third story: climb from a terrace up onto the sky spine, cross it, and come back down', () => {
+  const s = duel();
+  const r = RAMPS.find((q) => q.level === 1 && q.x < 0)!; // red terrace -> sky spine
+  const low = r.x + r.dir * r.hw;
+  // start on the red terrace (floor 1) just past the ramp's low end
+  teleport(s, 'r', low + r.dir * 3, r.z, 1);
+  assert.equal(yOf(s.players.r), UPPER_Y, 'on the terrace');
+  press(s, 'r', { mx: -r.dir, mz: 0 });
+  run(s, 0.6);
+  assert.equal(s.players.r.level, 2, 'stepped onto the ramp to the third story');
+  assert.ok(yOf(s.players.r) > UPPER_Y && yOf(s.players.r) < TOP_Y, 'part-way up');
+  run(s, 2.2);
+  assert.equal(yOf(s.players.r), TOP_Y, 'on the sky spine');
+  // ground and second-story players can't tag (or be tagged by) someone up here
+  teleport(s, 'b', s.players.r.x, s.players.r.z + 0.5, 1);
+  s.players.b.invulnUntil = 0;
+  press(s, 'b', { tagN: 1 });
+  run(s, DT * 2);
+  assert.equal(s.players.r.alive, true, 'no tags between floors 1 and 2');
+  // you can't step off the side of the spine (on a stretch with no wing joining it)
+  teleport(s, 'r', -32, 0, 2);
+  press(s, 'r', { mx: 0, mz: 1 });
+  run(s, 1.5);
+  assert.equal(s.players.r.level, 2);
+  assert.ok(Math.abs(s.players.r.z) <= 2.2, 'railings keep you on the spine');
+  // back down to the terrace
+  press(s, 'r', { mx: r.dir, mz: 0 });
+  run(s, 3);
+  assert.equal(s.players.r.level, 1, 'walked off the low end onto the terrace');
+  assert.equal(yOf(s.players.r), UPPER_Y);
+});
+
+test('every ramp can be walked up to the top and back down', () => {
+  for (const r of RAMPS) {
+    const s = duel();
+    const low = (r.level ?? 0) as 0 | 1;
+    const ax = r.axis === 'x';
+    const lowE = (ax ? r.x : r.z) + r.dir * (ax ? r.hw : r.hd);
+    const sx = ax ? lowE + r.dir * 1.5 : r.x;
+    const sz = ax ? r.z : lowE + r.dir * 1.5;
+    teleport(s, 'r', sx, sz, low);
+    press(s, 'r', { mx: ax ? -r.dir : 0, mz: ax ? 0 : -r.dir });
+    const k = 8.2 / CLASSES[s.players.r.cls].speed; // timings were set for an 8.2 m/s runner
+    run(s, 2.6 * k);
+    const where = `ramp at ${r.x},${r.z}`;
+    assert.equal(s.players.r.level, low + 1, `${where}: climbed to floor ${low + 1}`);
+    assert.ok(Math.abs(yOf(s.players.r) - (low ? TOP_Y : UPPER_Y)) < 1e-6, `${where}: reached the deck at the top`);
+    press(s, 'r', { mx: ax ? r.dir : 0, mz: ax ? 0 : r.dir });
+    run(s, 2.6 * k);
+    assert.equal(s.players.r.level, low, `${where}: walked back down`);
+  }
+});
+
+test('sky launcher: jump pad arcs straight up onto the sky spine', () => {
+  const s = duel();
+  const pad = JUMP_PADS.find((j) => j.to.level === 2)!;
+  teleport(s, 'r', pad.x, pad.z, 0);
+  run(s, pad.dur + 0.3);
+  assert.equal(s.players.r.level, 2);
+  assert.equal(yOf(s.players.r), TOP_Y);
+});
+
+test('skybridge decks are a boost lane (+15%) on the server', () => {
+  const s = duel();
+  const B = PLATFORMS[0];
+  teleport(s, 'r', 12, B.z, 1); // clear stretch of deck, past the turret
+  press(s, 'r', { mx: 1, mz: 0 });
+  const x0 = s.players.r.x;
+  run(s, 1);
+  const d = s.players.r.x - x0;
+  assert.ok(Math.abs(d - CLASSES.scout.speed * 1.15) < 0.4, `deck speed ${d.toFixed(2)}`);
+});
+
+test('railings: you cannot fall off the bridge sideways, and ground players pass underneath', () => {
+  const s = duel();
+  const B = PLATFORMS[0]; // north skybridge
+  teleport(s, 'r', 5, B.z, 1);
+  press(s, 'r', { mx: 0, mz: 1 });
+  run(s, 2);
+  assert.equal(s.players.r.level, 1);
+  assert.ok(Math.abs(s.players.r.z - (B.z + B.hd)) < 0.35, `held by the railing at z=${s.players.r.z.toFixed(2)}`);
+  teleport(s, 'b', 8, B.z - B.hd - 6);
+  press(s, 'b', { mx: 0, mz: 1 });
+  run(s, 2);
+  assert.equal(s.players.b.level, 0);
+  assert.ok(s.players.b.z > B.z + B.hd + 2, 'walked straight under the bridge');
+  // you can't climb onto a ramp from its side
+  const ramp = RAMPS[0];
+  teleport(s, 'b', ramp.x, ramp.z + ramp.hd + 1.5);
+  press(s, 'b', { mx: 0, mz: -1 });
+  run(s, 1.5);
+  assert.equal(s.players.b.level, 0);
+  assert.ok(s.players.b.z >= ramp.z + ramp.hd + 0.55);
+});
+
+test('no tagging between floors; cores dropped upstairs stay upstairs', () => {
+  const s = duel();
+  // blue carrier on the north bridge over red's half, red defender directly below
+  s.players.b.carrying = 'red';
+  s.cores.red.state = 'carried';
+  s.cores.red.carrier = 'b';
+  teleport(s, 'b', -8, -17, 1);
+  teleport(s, 'r', -8, -17.0 + 1.0);
+  press(s, 'r', { tagN: 1 });
+  run(s, DT * 2);
+  assert.equal(s.players.b.alive, true, 'cannot tag someone on the floor above');
+  teleport(s, 'r', -8, -15.3, 1); // in tag range (1.9) but outside touch-return range (1.3)
+  run(s, 1);
+  press(s, 'r', { tagN: 2 });
+  run(s, DT * 2);
+  assert.equal(s.players.b.alive, false, 'same floor: tagged');
+  assert.equal(s.cores.red.state, 'dropped');
+  assert.equal(s.cores.red.level, 1, 'core dropped on the bridge');
+  // a ground player standing right under it can't grab it
+  s.players.r.alive = false;
+  s.players.r.respawnAt = s.time + 100;
+  s.players.b.alive = true;
+  s.players.b.invulnUntil = 0;
+  teleport(s, 'b', -8, -16.2);
+  run(s, DT * 3);
+  assert.equal(s.cores.red.state, 'dropped');
+});
+
+test('power-ups upstairs can only be collected upstairs', () => {
+  const s = duel();
+  const pu = s.powerups.find((p) => p.level === 1 && p.z === PLATFORMS[0].z)!;
+  teleport(s, 'r', pu.x + 0.3, pu.z + 1.3); // ground, beneath the bridge
+  run(s, DT * 2);
+  assert.equal(pu.active, true);
+  teleport(s, 'r', pu.x + 0.3, pu.z, 1);
+  run(s, DT * 2);
+  assert.equal(pu.active, false);
+});
+
+// ---- turrets
+function mount(s: GameState, id: string, turretId = 1) {
+  const t = s.turrets.find((x) => x.id === turretId)!;
+  teleport(s, id, t.x - 1.2, t.z, 1);
+  const cur = inputs.get(id)!;
+  press(s, id, { useN: (cur?.useN ?? 0) + 1 });
+  run(s, DT * 2);
+  return t;
+}
+/** Swing the gunner's turret onto a direction the way a player would: push the stick sideways until lined up. */
+function steerTo(s: GameState, id: string, aimX: number, aimZ: number, maxSecs = 4) {
+  const t = s.turrets.find((x) => x.id === s.players[id].turret)!;
+  const l = Math.hypot(aimX, aimZ) || 1;
+  for (let i = 0; i < maxSecs / DT; i++) {
+    const off = Math.atan2(t.aimX * (aimZ / l) - t.aimZ * (aimX / l), t.aimX * (aimX / l) + t.aimZ * (aimZ / l));
+    if (Math.abs(off) < 0.01) break;
+    const push = Math.min(1, 0.25 + Math.abs(off) * 2) * Math.sign(off);
+    press(s, id, { mx: -t.aimZ * push, mz: t.aimX * push });
+    run(s, DT);
+  }
+  press(s, id, { mx: 0, mz: 0 });
+}
+function fire(s: GameState, id: string, aimX: number, aimZ: number) {
+  steerTo(s, id, aimX, aimZ);
+  press(s, id, { tagN: (inputs.get(id)!.tagN ?? 0) + 1, mx: 0, mz: 0 });
+  run(s, 1.2);
+}
+
+test('turret steering: swings at a speed set by how far you push, never snaps', () => {
+  const s = duel();
+  const t = s.turrets[0];
+  mount(s, 'r', t.id);
+  const heading = () => Math.atan2(t.aimX, t.aimZ);
+  const start = heading();
+  // pushing straight ahead (along the barrel) doesn't move it
+  press(s, 'r', { mx: t.aimX, mz: t.aimZ });
+  run(s, 1);
+  assert.ok(Math.abs(heading() - start) < 1e-6, 'stick ahead: guns hold still');
+  // a full sideways push: about TURRET_TURN_MAX rad/s, not an instant snap
+  let h0 = heading();
+  press(s, 'r', { mx: -t.aimZ, mz: t.aimX });
+  run(s, DT);
+  const firstStep = Math.abs(heading() - h0);
+  assert.ok(firstStep < 0.1, `one tick of full push turns only ${firstStep.toFixed(3)} rad`);
+  h0 = heading();
+  for (let i = 0; i < 15; i++) {
+    press(s, 'r', { mx: -t.aimZ, mz: t.aimX }); // keep the push sideways relative to the barrel, like the camera does
+    run(s, DT);
+  }
+  const fullRate = Math.abs(heading() - h0) / (15 * DT);
+  assert.ok(Math.abs(fullRate - TURRET_TURN_MAX) < 0.05, `full push turns ${fullRate.toFixed(2)} rad/s`);
+  // a small push turns much more slowly (fine aiming)
+  h0 = heading();
+  for (let i = 0; i < 15; i++) {
+    press(s, 'r', { mx: -t.aimZ * 0.3, mz: t.aimX * 0.3 });
+    run(s, DT);
+  }
+  const fineRate = Math.abs(heading() - h0) / (15 * DT);
+  assert.ok(fineRate < fullRate * 0.2 && fineRate > 0.05, `30% push turns ${fineRate.toFixed(2)} rad/s (fine aim)`);
+  // a tiny wobble inside the dead zone does nothing
+  h0 = heading();
+  press(s, 'r', { mx: t.aimX - t.aimZ * 0.05, mz: t.aimZ + t.aimX * 0.05 });
+  run(s, 0.5);
+  assert.ok(Math.abs(heading() - h0) < 1e-6, 'tiny wobble ignored');
+  // pulling the stick behind the guns swings them round at full speed
+  h0 = heading();
+  press(s, 'r', { mx: -t.aimX * 0.9 - t.aimZ * 0.2, mz: -t.aimZ * 0.9 + t.aimX * 0.2 });
+  run(s, DT * 3);
+  assert.ok(Math.abs(heading() - h0) / (3 * DT) > TURRET_TURN_MAX * 0.95, 'stick behind: fast swing round');
+});
+
+test('turret: mount only upstairs, next to it, not while carrying; USE again to leave', () => {
+  const s = duel();
+  const t = s.turrets[0];
+  teleport(s, 'r', t.x - 1.2, t.z + 3); // on the ground below
+  press(s, 'r', { useN: 1 });
+  run(s, DT * 2);
+  assert.equal(s.players.r.turret, null, 'cannot mount from the ground');
+  s.players.r.carrying = 'blue';
+  s.cores.blue.state = 'carried';
+  s.cores.blue.carrier = 'r';
+  teleport(s, 'r', t.x - 1.2, t.z, 1);
+  press(s, 'r', { useN: 2 });
+  run(s, DT * 2);
+  assert.equal(s.players.r.turret, null, 'cannot mount while carrying');
+  s.players.r.carrying = null;
+  s.cores.blue.state = 'home';
+  s.cores.blue.carrier = null;
+  press(s, 'r', { useN: 3 });
+  run(s, DT * 2);
+  assert.equal(s.players.r.turret, t.id);
+  assert.equal(t.operator, 'r');
+  const x0 = s.players.r.x;
+  press(s, 'r', { mx: 0, mz: 1 });
+  run(s, 1);
+  assert.equal(s.players.r.x, x0, 'operator does not move');
+  assert.ok(Math.abs(t.aimZ - 1) < 1e-6, 'joystick aims the turret');
+  press(s, 'r', { useN: 4, mx: 0, mz: 0 });
+  run(s, DT * 2);
+  assert.equal(s.players.r.turret, null);
+  assert.equal(t.operator, null);
+});
+
+test('turret: sits in a nook off the walkway; gunner sits in the seat and steps back onto the bridge', () => {
+  const s = duel();
+  for (const t of s.turrets) {
+    const bridge = PLATFORMS.find((p) => Math.abs(p.z - t.z) < 6 && p.hw > 20)!;
+    assert.ok(Math.abs(t.z - bridge.z) > bridge.hd, `turret ${t.id} is off the bridge walkway`);
+    assert.ok(onUpper(t.x, t.z), 'seat is on a walkable nook');
+  }
+  const t = mount(s, 'r', 1);
+  assert.equal(s.players.r.x, t.x);
+  assert.equal(s.players.r.z, t.z);
+  run(s, 1);
+  assert.equal(s.players.r.x, t.x, 'stays seated');
+  press(s, 'r', { useN: (inputs.get('r')!.useN ?? 0) + 1 });
+  run(s, DT * 2);
+  assert.equal(s.players.r.turret, null);
+  const bridge = PLATFORMS[0];
+  assert.ok(Math.abs(s.players.r.z - bridge.z) <= bridge.hd, 'stepped off onto the bridge');
+  assert.equal(s.players.r.level, 1);
+  // bolts reach the far edge of the bigger arena
+  const s2 = duel();
+  mount(s2, 'r', 1);
+  teleport(s2, 'b', -10, 20); // far south, ~50 m away: out of range, bolt should fly the full distance
+  fire(s2, 'r', 0, 1);
+  assert.equal(s2.players.b.alive, true);
+});
+
+test('turret: hits an enemy on the ground below and drops their core', () => {
+  const s = duel();
+  mount(s, 'r', 1); // north bridge turret at (-6,-17)
+  s.players.b.carrying = 'red';
+  s.cores.red.state = 'carried';
+  s.cores.red.carrier = 'b';
+  teleport(s, 'b', -6, -8); // ground, south of the bridge (on top of nothing)
+  fire(s, 'r', 0, 1);
+  assert.equal(s.players.b.alive, false, 'tagged by the turret');
+  assert.equal(s.cores.red.state, 'dropped');
+  assert.equal(s.players.r.stats.tags, 1);
+});
+
+test('turret: hits an enemy upstairs further along the bridge', () => {
+  const s = duel();
+  const t1 = mount(s, 'r', 1);
+  teleport(s, 'b', t1.x + 20, PLATFORMS[0].z, 1);
+  fire(s, 'r', 1, 0);
+  assert.equal(s.players.b.alive, false);
+});
+
+test('turret: low shots are blocked by walls; no target in the cone means no hit', () => {
+  const s = duel();
+  mount(s, 'r', 1);
+  // A bolt flying low (y=1) toward an enemy hiding behind a long mid-field wall
+  const w = WALLS.find((q) => q.hw > 3 && q.x > 0 && q.z < 0 && q.z > -20)!;
+  teleport(s, 'b', w.x + w.hw + 1.5, w.z);
+  s.bolts.push({ id: 999, team: 'red', owner: 'r', turret: 1, x: w.x - w.hw - 6, y: 1, z: w.z, vx: 28, vy: 0, vz: 0, expiresAt: s.time + 1 });
+  run(s, 0.8);
+  assert.equal(s.players.b.alive, true, 'wall absorbed the bolt');
+  assert.equal(s.bolts.length, 0);
+  // Facing the wrong way: no lock-on, the bolt flies off harmlessly
+  const s2 = duel();
+  mount(s2, 'r', 1);
+  teleport(s2, 'b', 10, -8);
+  fire(s2, 'r', -1, 0);
+  assert.equal(s2.players.b.alive, true);
+});
+
+test('turret: overheats after rapid fire', () => {
+  const s = duel();
+  const t = mount(s, 'r', 1);
+  for (let i = 0; i < TURRET_HEAT_MAX; i++) {
+    press(s, 'r', { tagN: (inputs.get('r')!.tagN ?? 0) + 1, mx: 1, mz: 0 });
+    run(s, 0.6);
+  }
+  assert.ok(t.overheatedUntil > s.time, 'overheated');
+  const shots = s.bolts.length;
+  press(s, 'r', { tagN: (inputs.get('r')!.tagN ?? 0) + 1 });
+  run(s, DT * 2);
+  assert.ok(s.bolts.length <= shots, 'no shot while overheated');
+});
+
+test('turret: shields absorb a hit; operators can be tagged anywhere and are knocked off', () => {
+  const s = duel();
+  const tn = mount(s, 'b', 1); // blue mans the north turret (on red's half anyway)
+  teleport(s, 'r', tn.x + 14, PLATFORMS[0].z, 1);
+  s.players.r.shieldUntil = s.time + 5;
+  const ax = s.players.r.x - tn.x;
+  const az = s.players.r.z - tn.z;
+  fire(s, 'b', ax / Math.hypot(ax, az), az / Math.hypot(ax, az));
+  assert.equal(s.players.r.alive, true, 'shield blocked the bolt');
+  assert.ok(s.players.r.shieldUntil <= s.time);
+  // second turret test: blue operator on the south turret (blue's half) is still taggable
+  const s2 = duel();
+  mount(s2, 'b', 2);
+  const t2 = s2.turrets[1];
+  teleport(s2, 'r', s2.players.b.x + 1.5, s2.players.b.z, 1); // beside the seat in the nook
+  press(s2, 'r', { tagN: 1 });
+  run(s2, DT * 2);
+  assert.equal(s2.players.b.alive, false, 'operator tagged on their own half');
+  assert.equal(s2.players.b.turret, null);
+  assert.equal(t2.operator, null);
+});
+
+// ---- new abilities
+function solo(cls: 'scout' | 'guardian' | 'shadow' | 'engineer', enemy: 'scout' | 'guardian' | 'shadow' | 'engineer' = 'scout') {
+  inputs.clear();
+  const s = createGame([
+    { id: 'a', name: 'A', team: 'red', cls },
+    { id: 'e', name: 'E', team: 'blue', cls: enemy },
+  ]);
+  run(s, COUNTDOWN_TIME + 0.1);
+  return s;
+}
+
+test('Scout Speed Burst: double speed for 3s (not stacking with the speed power-up), then cooldown', () => {
+  const s = solo('scout');
+  teleport(s, 'a', -27, -9); // a clear stretch heading +x
+  press(s, 'a', { ab2N: 1, mx: 1 });
+  const x0 = s.players.a.x;
+  run(s, 1);
+  const burstDist = s.players.a.x - x0;
+  assert.ok(Math.abs(burstDist - CLASSES.scout.speed * 2) < 0.6, `burst ${burstDist.toFixed(2)}`);
+  assert.ok(s.players.a.ab2ReadyAt > s.time);
+  const v = toView(s, 'red').players.find((p) => p.id === 'a')!;
+  assert.equal(v.dashing, true);
+  // grabbing a speed power-up during the burst is still double speed, not quadruple
+  s.players.a.speedUntil = s.time + 5;
+  const x1 = s.players.a.x;
+  press(s, 'a', { mx: 1 });
+  run(s, 0.5);
+  assert.ok(Math.abs(s.players.a.x - x1 - CLASSES.scout.speed * 2 * 0.5) < 0.4, 'boosts do not stack');
+});
+
+test('Guardian Force Field blocks tags and turret bolts, then expires', () => {
+  const s = solo('guardian', 'scout');
+  // red guardian on BLUE's half, so the blue scout is allowed to tag it
+  teleport(s, 'a', 10, 5);
+  teleport(s, 'e', 11, 5);
+  press(s, 'a', { ab2N: 1 });
+  run(s, DT * 2);
+  assert.ok(toView(s, 'blue').players.find((p) => p.id === 'a')!.field);
+  press(s, 'e', { tagN: 1 });
+  run(s, DT * 2);
+  assert.equal(s.players.a.alive, true, 'force field blocked the tag');
+  run(s, 2.6);
+  press(s, 'e', { tagN: 2 });
+  run(s, DT * 2);
+  assert.equal(s.players.a.alive, false, 'tag lands once the field is gone');
+});
+
+test('Shadow Phantom Step: teleports ahead, leaves a hologram enemies cannot tell apart', () => {
+  const s = solo('shadow', 'scout');
+  teleport(s, 'a', -20, -3.5);
+  s.players.a.fx = 1;
+  s.players.a.fz = 0;
+  press(s, 'a', { ab2N: 1 });
+  run(s, DT * 2);
+  assert.ok(Math.abs(s.players.a.x - -13) < 0.6, `teleported to ${s.players.a.x.toFixed(2)}`);
+  assert.equal(s.decoys.length, 1);
+  const enemyView = toView(s, 'blue');
+  const ownView = toView(s, 'red');
+  assert.equal(enemyView.decoys.length, 1);
+  assert.equal(enemyView.decoys[0].decoy, false, 'enemies are not told it is a hologram');
+  assert.equal(enemyView.decoys[0].name, 'A');
+  assert.equal(ownView.decoys[0].decoy, true, 'teammates know');
+  assert.equal(enemyView.players.find((p) => p.id === 'a')!.hidden, true, 'real shadow briefly cloaked');
+  assert.ok(!enemyView.events.some((e) => e.t === 'blink'), 'enemies do not see the blink');
+  // hologram runs on, then fades
+  const dx = s.decoys[0].x;
+  run(s, 1);
+  assert.ok(s.decoys[0].x > dx + 3, 'hologram keeps running');
+  run(s, 3.2);
+  assert.equal(s.decoys.length, 0, 'hologram expired');
+});
+
+test('tagging a hologram pops it instead of wasting a real tag on nobody', () => {
+  const s = solo('shadow', 'scout');
+  teleport(s, 'a', 20, 0); // red shadow on blue's half, where blue may tag
+  s.players.a.fx = 1;
+  s.players.a.fz = 0;
+  press(s, 'a', { ab2N: 1 });
+  run(s, DT * 2);
+  const d = s.decoys[0];
+  teleport(s, 'e', d.x + 1, d.z);
+  press(s, 'e', { tagN: 1 });
+  run(s, DT * 2);
+  assert.equal(s.decoys.length, 0, 'popped');
+  assert.equal(s.players.a.alive, true);
+});
+
+test('Phantom Step is refused into walls and while carrying', () => {
+  const s = solo('shadow');
+  teleport(s, 'a', 9.5, 8); // facing the wall at x 11..17: must land beside it, never inside
+  s.players.a.fx = 1;
+  s.players.a.fz = 0;
+  press(s, 'a', { ab2N: 1 });
+  run(s, DT * 2);
+  for (const w of [...WALLS, ...PILLARS]) assert.ok(!circleRectOverlap(s.players.a.x, s.players.a.z, 0.59, w), 'never inside a wall');
+  const t = solo('shadow');
+  t.players.a.carrying = 'blue';
+  t.cores.blue.state = 'carried';
+  t.cores.blue.carrier = 'a';
+  press(t, 'a', { ab2N: 1 });
+  run(t, DT * 2);
+  assert.equal(t.decoys.length, 0);
+  assert.equal(t.players.a.ab2ReadyAt, 0, 'no cooldown spent on a refused ability');
+});
+
+test('custom match options: win score and match length', () => {
+  inputs.clear();
+  const s = createGame(
+    [
+      { id: 'r', name: 'R', team: 'red', cls: 'scout' },
+      { id: 'b', name: 'B', team: 'blue', cls: 'scout' },
+    ],
+    1,
+    { winScore: 1, matchTime: 120 },
+  );
+  run(s, COUNTDOWN_TIME + 0.1);
+  assert.ok(Math.abs(s.phaseEndsAt - s.time - 120) < 0.2);
+  teleport(s, 'r', BASE_POS.blue.x, 0);
+  run(s, DT * 2);
+  teleport(s, 'r', BASE_POS.red.x, 0);
+  run(s, DT * 2);
+  assert.equal(s.phase, 'ended');
+  assert.equal(s.winner, 'red');
+  assert.equal(s.players.b.stats.tagged, 0);
+});
+
+// ---- map features
+test('map features never overlap walls, ramps, pillars, bases or each other', () => {
+  const rects = [...WALLS, ...PILLARS, ...RAMPS];
+  const clearOf = (x: number, z: number, r: number) =>
+    rects.every((w) => !circleRectOverlap(x, z, r, w)) && TOWERS.every((t) => Math.hypot(x - t.x, z - t.z) > t.r + r);
+  for (const pad of JUMP_PADS) {
+    assert.ok(clearOf(pad.x, pad.z, 1.2), `pad ${pad.id} clear`);
+    assert.ok(onUpper(pad.to.x, pad.to.z) === (pad.to.level === 1), `pad ${pad.id} lands on the right floor`);
+  }
+  for (const w of WARPS) for (const e of [w.a, w.b]) assert.ok(clearOf(e.x, e.z, 1.0), 'warp clear');
+  for (const t of TOWERS) for (const w of rects) assert.ok(!circleRectOverlap(t.x, t.z, t.r, w), 'tower clear');
+  for (const team of ['red', 'blue'] as const)
+    for (const pad of JUMP_PADS) assert.ok(Math.hypot(pad.x - BASE_POS[team].x, pad.z - BASE_POS[team].z) > 5, 'pads outside bases');
+});
+
+test('jump pad: arcs onto the skybridge, untaggable mid-air, lands on level 1', () => {
+  const s = duel();
+  const pad = JUMP_PADS[0];
+  teleport(s, 'r', pad.x + 2, pad.z);
+  press(s, 'r', { mx: -1, mz: 0 });
+  run(s, 0.3);
+  assert.ok(s.players.r.flight, 'launched');
+  const v = toView(s, 'blue').players.find((p) => p.id === 'r')!;
+  assert.ok(v.airborne && v.y > 1, `in the air (y=${v.y})`);
+  // an enemy right below can't tag a flyer
+  teleport(s, 'b', s.players.r.x, s.players.r.z);
+  press(s, 'b', { tagN: 1 });
+  run(s, DT * 2);
+  assert.equal(s.players.r.alive, true);
+  press(s, 'r', { mx: 0, mz: 0 });
+  run(s, 1.2);
+  assert.equal(s.players.r.flight, null, 'landed');
+  assert.equal(s.players.r.level, 1);
+  assert.ok(Math.hypot(s.players.r.x - pad.to.x, s.players.r.z - pad.to.z) < 0.6);
+  assert.equal(yOf(s.players.r), UPPER_Y);
+});
+
+test('laser gate: solid while on, open while off, warns before switching on', () => {
+  const g = LASER_GATES[0];
+  assert.equal(gateState(g, 0.5), 'on');
+  assert.equal(gateState(g, 4), 'off');
+  assert.equal(gateState(g, 6.6), 'warn');
+  const s = duel();
+  // find a moment when the gate is on, then try to walk through it
+  while (gateState(g, s.time) !== 'on' || gateState(g, s.time + 1.5) !== 'on') run(s, DT);
+  teleport(s, 'r', g.x - 1.5, g.z);
+  press(s, 'r', { mx: 1, mz: 0 });
+  run(s, 1);
+  assert.ok(s.players.r.x < g.x - g.hw, 'blocked by the active gate');
+  while (gateState(g, s.time) !== 'off') run(s, DT);
+  run(s, 0.6);
+  assert.ok(s.players.r.x > g.x + g.hw, 'walked through once it switched off');
+  assert.equal(activeGates(4).length, LASER_GATES.filter((q) => gateState(q, 4) === 'on').length);
+});
+
+test('warp portal: carries you to the far end, not while carrying a core', () => {
+  const s = duel();
+  const w = WARPS[0];
+  teleport(s, 'r', w.a.x + 1.2, w.a.z);
+  press(s, 'r', { mx: -1, mz: 0 });
+  run(s, 0.3);
+  assert.ok(Math.hypot(s.players.r.x - w.b.x, s.players.r.z - w.b.z) < 4.5, 'came out at the other end');
+  const t = duel();
+  t.players.r.carrying = 'blue';
+  t.cores.blue.state = 'carried';
+  t.cores.blue.carrier = 'r';
+  teleport(t, 'r', w.a.x + 1.2, w.a.z);
+  press(t, 'r', { mx: -1, mz: 0 });
+  run(t, 0.3);
+  assert.ok(Math.hypot(t.players.r.x - w.a.x, t.players.r.z - w.a.z) < 2, 'carriers cannot warp');
+});
+
+test('round towers are solid', () => {
+  const s = duel();
+  const t = TOWERS[0];
+  teleport(s, 'r', t.x - t.r - 1.5, t.z);
+  press(s, 'r', { mx: 1, mz: 0 });
+  run(s, 1);
+  assert.ok(Math.hypot(s.players.r.x - t.x, s.players.r.z - t.z) >= t.r + 0.59);
+});
+
+test('everything on the map is reachable by bots from both bases', () => {
+  const targets: { x: number; z: number; level: 0 | 1 | 2; what: string }[] = [
+    ...s0().powerups.map((p) => ({ x: p.x, z: p.z, level: p.level, what: `power-up ${p.id}` })),
+    ...PLATFORMS.map((p, i) => ({ x: p.x, z: p.z, level: 1 as const, what: `platform ${i}` })),
+    ...JUMP_PADS.map((j) => ({ ...j.to, what: `pad ${j.id} landing` })),
+    ...s0().turrets.map((t) => ({ x: t.x, z: t.z + (t.z < 0 ? 1.3 : -1.3), level: 1 as const, what: `turret ${t.id}` })),
+    { x: BASE_POS.red.x, z: 0, level: 0, what: 'red base' },
+    { x: BASE_POS.blue.x, z: 0, level: 0, what: 'blue base' },
+    ...(['red', 'blue'] as const).flatMap((team) => CORE_SPOTS[team].map((c) => ({ ...c, what: `${team} core spot "${c.name}"` }))),
+  ];
+  for (const team of ['red', 'blue'] as const) {
+    const from = { x: BASE_POS[team].x, z: 0, level: 0 as const };
+    for (const t of targets) {
+      const path = findPath(from, { x: t.x, z: t.z, level: t.level });
+      const far = Math.hypot(t.x - from.x, t.z - from.z) > 3;
+      assert.ok(!far || path.length > 1, `${team} base cannot reach ${t.what}`);
+    }
+  }
+});
+
+// ---- roaming core spawns
+test('core spots: on their own half, mirrored for fairness, never inside anything', () => {
+  for (const team of ['red', 'blue'] as const) {
+    assert.ok(CORE_SPOTS[team].length >= 5);
+    for (const c of CORE_SPOTS[team]) {
+      assert.ok(team === 'red' ? c.x < -10 : c.x > 10, `${team} ${c.name} is on its own half`);
+      if (c.level >= 1) assert.ok(onPlatform(c.x, c.z, c.level), `${c.name} is on a deck`);
+      else {
+        assert.ok(!onUpper(c.x, c.z) || !RAMPS.some((r) => inRect(c.x, c.z, r)), `${c.name} not on a ramp footprint`);
+        for (const w of [...WALLS, ...PILLARS, ...LASER_GATES]) assert.ok(!inRect(c.x, c.z, { ...w, hw: w.hw + 1.5, hd: w.hd + 1.5 }), `${c.name} clear of obstacles`);
+        for (const t of TOWERS) assert.ok(Math.hypot(c.x - t.x, c.z - t.z) > t.r + 1.5, `${c.name} clear of towers`);
+        for (const j of JUMP_PADS) assert.ok(Math.hypot(c.x - j.x, c.z - j.z) > 3, `${c.name} clear of jump pads`);
+        for (const w of WARPS) for (const e of [w.a, w.b]) assert.ok(Math.hypot(c.x - e.x, c.z - e.z) > 3, `${c.name} clear of warps`);
+      }
+    }
+  }
+  CORE_SPOTS.red.forEach((c, i) => {
+    const m = CORE_SPOTS.blue[i];
+    assert.deepEqual([m.x, m.z, m.level], [-c.x, -c.z, c.level], 'blue spot mirrors red');
+  });
+  assert.ok(CORE_SPOTS.red.some((c) => c.level === 1 && Math.abs(c.x - PLATFORMS[2].x) <= PLATFORMS[2].hw), 'a spot on the rear bridge above the base');
+});
+
+test('roaming cores: random start, move after a capture, dropped cores return to their current spot', () => {
+  const starts = new Set<string>();
+  for (let seed = 1; seed <= 30; seed++) {
+    const g = createGameRaw([{ id: 'r', name: 'R', team: 'red', cls: 'scout' }, { id: 'b', name: 'B', team: 'blue', cls: 'scout' }], seed);
+    for (const team of ['red', 'blue'] as const) {
+      const c = g.cores[team];
+      const spot = CORE_SPOTS[team][c.spot];
+      assert.deepEqual([c.x, c.z, c.level, c.hx, c.hz, c.hlevel], [spot.x, spot.z, spot.level, spot.x, spot.z, spot.level]);
+    }
+    starts.add(`${g.cores.red.spot}`);
+  }
+  assert.ok(starts.size >= 4, `cores start in varied places (${starts.size} distinct)`);
+
+  inputs.clear();
+  const s = createGameRaw([{ id: 'r', name: 'R', team: 'red', cls: 'scout' }, { id: 'b', name: 'B', team: 'blue', cls: 'scout' }], 7);
+  run(s, COUNTDOWN_TIME + 0.1);
+  const seen = new Set<number>();
+  for (let i = 0; i < 4; i++) {
+    const core = s.cores.blue;
+    const before = core.spot;
+    seen.add(before);
+    teleport(s, 'r', core.x, core.z, core.level);
+    run(s, DT * 2);
+    assert.equal(s.players.r.carrying, 'blue', `stole the core at the ${CORE_SPOTS.blue[before].name}`);
+    if (i === 0) {
+      // drop it: it goes back to the same spot, not to the base
+      s.players.r.alive = false;
+      s.players.r.carrying = null;
+      run(s, DT);
+      s.players.r.alive = true;
+      assert.equal(s.cores.blue.state, 'dropped');
+      run(s, 10.2);
+      assert.equal(s.cores.blue.state, 'home');
+      assert.deepEqual([s.cores.blue.x, s.cores.blue.z, s.cores.blue.spot], [CORE_SPOTS.blue[before].x, CORE_SPOTS.blue[before].z, before]);
+      teleport(s, 'r', s.cores.blue.x, s.cores.blue.z, s.cores.blue.level);
+      run(s, DT * 2);
+      assert.equal(s.players.r.carrying, 'blue');
+    }
+    teleport(s, 'r', BASE_POS.red.x, BASE_POS.red.z, 0);
+    run(s, DT * 2);
+    assert.equal(s.scores.red, i + 1, 'captured at the base pad');
+    if (s.phase === 'ended') break;
+    assert.equal(s.cores.blue.state, 'home');
+    assert.notEqual(s.cores.blue.spot, before, 'captured core respawns somewhere new');
+    const spot = CORE_SPOTS.blue[s.cores.blue.spot];
+    assert.deepEqual([s.cores.blue.x, s.cores.blue.z, s.cores.blue.level], [spot.x, spot.z, spot.level]);
+    s.players.r.invulnUntil = 0;
+  }
+  assert.ok(seen.size >= 2);
+
+  const classic = createGameRaw([{ id: 'r', name: 'R', team: 'red', cls: 'scout' }, { id: 'b', name: 'B', team: 'blue', cls: 'scout' }], 7, { coreSpawn: 'base' });
+  assert.deepEqual([classic.cores.red.x, classic.cores.red.z], [BASE_POS.red.x, BASE_POS.red.z], 'classic mode keeps cores on the base');
+});
+
+// ---- bot AI
+test('bots get distinct personalities; with a human teammate the first bot defends', () => {
+  const ids = ['r1', 'r2', 'r3', 'r4', 'b1', 'b2', 'b3', 'b4'];
+  const s = createGame(ids.map((id, i) => ({ id, name: id, team: i < 4 ? 'red' : 'blue', cls: 'scout' })));
+  const brain = new BotBrain(0.6);
+  for (const id of ids) brain.register(s, id);
+  assert.deepEqual(new Set(ids.slice(0, 4).map((id) => brain.personalityOf(id))), new Set(['striker', 'guardian', 'support', 'trickster']));
+  const h = createGame([
+    { id: 'human', name: 'H', team: 'red', cls: 'scout' },
+    { id: 'bot', name: 'B', team: 'red', cls: 'guardian' },
+    { id: 'e1', name: 'E1', team: 'blue', cls: 'scout' },
+    { id: 'e2', name: 'E2', team: 'blue', cls: 'scout' },
+  ]);
+  const b2 = new BotBrain(0.6);
+  const bots = new Set(['bot', 'e1', 'e2']);
+  for (const id of bots) b2.register(h, id, bots);
+  assert.equal(b2.personalityOf('bot'), 'guardian');
+});
+
+test('bots are fooled by holograms (they tag the decoy)', () => {
+  inputs.clear();
+  const s = createGame([
+    { id: 'sh', name: 'SH', team: 'blue', cls: 'shadow' },
+    { id: 'g', name: 'G', team: 'red', cls: 'scout' }, // a defender quick enough to keep up with a hologram
+    { id: 'h', name: 'H', team: 'red', cls: 'scout' }, // idle human teammate, so the bot plays defence
+  ]);
+  const brain = new BotBrain(0.9);
+  brain.register(s, 'g', new Set(['g']));
+  assert.equal(brain.personalityOf('g'), 'guardian');
+  for (let i = 0; i < Math.round((COUNTDOWN_TIME + 0.1) / DT); i++) {
+    press(s, 'sh', {});
+    press(s, 'h', {});
+    setInput(s, 'g', brain.think(s, 'g'));
+    step(s);
+  }
+  teleport(s, 'sh', -20, -4);
+  teleport(s, 'g', -16.5, -3.5); // standing in the hologram's path
+  s.players.sh.fx = 1;
+  s.players.sh.fz = 0;
+  press(s, 'sh', { ab2N: 1 }); // phantom step: shadow blinks past, the decoy runs on from x=-20 toward +x
+  setInput(s, 'g', { ...brain.think(s, 'g'), tagN: inputs.get('g')?.tagN ?? 0 });
+  step(s);
+  assert.equal(s.decoys.length, 1, 'hologram is out');
+  teleport(s, 'sh', 30, -30); // the real shadow slips away, so only the hologram is in reach
+  assert.ok(s.players.sh.alive, 'the real shadow got away');
+  let popped = false;
+  for (let i = 0; i < 150 && !popped; i++) { // the hologram's whole life (it runs as fast as a Shadow)
+    press(s, 'sh', {});
+    press(s, 'h', {});
+    setInput(s, 'g', brain.think(s, 'g'));
+    popped = step(s).some((e) => e.t === 'decoyPop' && e.by === 'g');
+  }
+  assert.ok(popped, 'the bot chased and tagged the hologram');
+});
+
+test('bots detour for a useful power-up nearby', () => {
+  inputs.clear();
+  const s = createGame([
+    { id: 'a', name: 'A', team: 'red', cls: 'scout' },
+    { id: 'e', name: 'E', team: 'blue', cls: 'scout' },
+  ]);
+  const brain = new BotBrain(0.6);
+  brain.register(s, 'a');
+  for (let i = 0; i < Math.round((COUNTDOWN_TIME + 0.1) / DT); i++) {
+    press(s, 'e', {});
+    setInput(s, 'a', brain.think(s, 'a'));
+    step(s);
+  }
+  const pu = s.powerups.find((p) => p.kind === 'charge' && p.x < 0)!;
+  teleport(s, 'a', pu.x - 4, pu.z);
+  teleport(s, 'e', 40, 20);
+  s.players.a.abReadyAt = s.time + 10;
+  s.players.a.ab2ReadyAt = s.time + 10;
+  for (let i = 0; i < 60 && pu.active; i++) {
+    press(s, 'e', {});
+    setInput(s, 'a', brain.think(s, 'a'));
+    step(s);
+  }
+  assert.equal(pu.active, false, 'picked it up');
+});
+
+test('determinism: same seed + inputs -> identical state', () => {
+  const make = () => {
+    const s = createGame(
+      [
+        { id: 'a', name: 'A', team: 'red', cls: 'scout' },
+        { id: 'b', name: 'B', team: 'red', cls: 'engineer' },
+        { id: 'c', name: 'C', team: 'blue', cls: 'guardian' },
+        { id: 'd', name: 'D', team: 'blue', cls: 'shadow' },
+      ],
+      42,
+    );
+    const brain = new BotBrain(0.7);
+    for (const id of Object.keys(s.players)) brain.register(s, id);
+    for (let i = 0; i < 30 * 60; i++) {
+      for (const id of Object.keys(s.players)) setInput(s, id, brain.think(s, id));
+      step(s);
+    }
+    return JSON.stringify({ p: s.players, c: s.cores, sc: s.scores });
+  };
+  assert.equal(make(), make());
+});
+
+test('4v4 bot match plays to a finish with captures and tags', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  const classes = ['scout', 'engineer', 'guardian', 'shadow'] as const;
+  const s = createGame(
+    ids.map((id, i) => ({ id, name: id, team: i < 4 ? 'red' : 'blue', cls: classes[i % 4] })),
+    7,
+  );
+  const brain = new BotBrain(0.8);
+  for (const id of ids) brain.register(s, id);
+  let tags = 0;
+  let steals = 0;
+  let caps = 0;
+  let upstairs = 0;
+  let shots = 0;
+  const t0 = Date.now();
+  while (s.phase !== 'ended' && s.time < 400) {
+    for (const id of ids) setInput(s, id, brain.think(s, id));
+    upstairs += Object.values(s.players).filter((p) => p.level === 1).length;
+    for (const e of step(s)) {
+      if (e.t === 'tag') tags++;
+      if (e.t === 'steal') steals++;
+      if (e.t === 'capture') caps++;
+      if (e.t === 'fire') shots++;
+    }
+  }
+  const ms = Date.now() - t0;
+  console.log(
+    `    match: ${s.time.toFixed(0)}s sim in ${ms}ms, score ${s.scores.red}-${s.scores.blue}, winner ${s.winner}, tags ${tags}, steals ${steals}, captures ${caps}`,
+  );
+  assert.equal(s.phase, 'ended');
+  console.log(`    bots spent ${((upstairs / Math.max(1, s.tick * ids.length)) * 100).toFixed(0)}% of their time on the second story`);
+  assert.ok(steals > 0 && tags > 0 && caps > 0);
+  assert.ok(upstairs > 0, 'bots use the bridges');
+  console.log(`    turret shots fired by bots: ${shots}`);
+  assert.ok(ms / (s.tick || 1) < 2, 'tick should cost < 2ms for 8 bots');
+});
+
+console.log(`\n${passed} tests passed`);
+if (failed.length) {
+  console.error(`${failed.length} failed: ${failed.join(' | ')}`);
+  process.exit(1);
+}

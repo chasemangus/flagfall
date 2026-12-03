@@ -1,0 +1,245 @@
+import type { ClassId, Level, Platform, Ramp, Rect, Team } from './types';
+import { DEFAULT_MAP, MAPS } from './maps';
+import type { Circle, CoreSpot, JumpPad, LaserGate, MapDef, MapId, PowerSpawn, TurretDef, WarpPair } from './maps/types';
+import { blueSpots } from './maps/util';
+
+export const TICK_HZ = 30;
+export const DT = 1 / TICK_HZ;
+
+/** Height of the second story (skybridges, terraces, centre overlook). */
+export const UPPER_Y = 6;
+/** Height of the third story (sky spine + crown). */
+export const TOP_Y = 12;
+/** Deck height of each floor. */
+export const FLOOR_Y: Record<Level, number> = { 0: 0, 1: UPPER_Y, 2: TOP_Y };
+export const LEVELS: Level[] = [0, 1, 2];
+
+export const PLAYER_RADIUS = 0.6;
+export const BASE_RADIUS = 4;
+
+export const WIN_SCORE = 3;
+export const COUNTDOWN_TIME = 3.5;
+export const MATCH_TIME = 360;
+export const OVERTIME_TIME = 60;
+
+export const TAG_RANGE = 1.9;
+export const TAG_COOLDOWN = 0.9;
+export const WHIFF_COOLDOWN = 0.35;
+export const RESPAWN_TIME = 3;
+export const RESPAWN_INVULN = 1.5;
+export const SHIELD_BREAK_INVULN = 0.6;
+
+export const CORE_PICKUP_RANGE = 1.3;
+export const CORE_RETURN_TIME = 10;
+export const CARRY_SPEED_MULT = 0.9;
+export const DISCONNECT_TIMEOUT = 4; // seconds without input before a player counts as disconnected
+
+export const POWERUP_RESPAWN = 15;
+export const POWERUP_RANGE = 1.2;
+export const SPEED_BOOST_TIME = 6;
+export const SPEED_BOOST_MULT = 2; // speed power-up: double your normal speed
+export const POWER_SHIELD_TIME = 8;
+
+export const TRAP_STUN = 1.6;
+export const TRAP_LIFETIME = 25;
+export const TRAP_MAX = 2;
+export const TRAP_RADIUS = 0.9;
+
+export const CLOAK_PROXIMITY_REVEAL = 2.2;
+export const RADAR_RANGE = 18;
+/** Skybridge decks have boost strips: faster on the second story (not on ramps). */
+export const UPPER_SPEED_MULT = 1.15;
+
+export interface ClassDef {
+  id: ClassId;
+  name: string;
+  tagline: string;
+  speed: number;
+  ability: { key: string; name: string; desc: string; cooldown: number; duration: number };
+  ability2?: { key: string; name: string; desc: string; cooldown: number; duration: number };
+  color: string;
+}
+
+export const CLASSES: Record<ClassId, ClassDef> = {
+  scout: {
+    id: 'scout',
+    name: 'Scout',
+    tagline: 'Fastest runner. Pulse reveals every enemy.',
+    speed: 10.2,
+    ability: {
+      key: 'pulse',
+      name: 'Radar Pulse',
+      desc: 'Reveal all enemies (even cloaked) to your team for 5s and dash briefly.',
+      cooldown: 12,
+      duration: 5,
+    },
+    ability2: {
+      key: 'burst',
+      name: 'Speed Burst',
+      desc: 'Sprint at double speed for 3s.',
+      cooldown: 10,
+      duration: 3,
+    },
+    color: '#ffd23f',
+  },
+  engineer: {
+    id: 'engineer',
+    name: 'Engineer',
+    tagline: 'Builds barriers and hidden traps.',
+    speed: 8.8,
+    ability: {
+      key: 'barrier',
+      name: 'Barrier',
+      desc: 'Raise a wall in front of you for 8s.',
+      cooldown: 9,
+      duration: 8,
+    },
+    ability2: {
+      key: 'trap',
+      name: 'Trap',
+      desc: 'Drop a hidden trap (max 2). Stuns enemies and knocks the flag loose.',
+      cooldown: 5,
+      duration: TRAP_LIFETIME,
+    },
+    color: '#4cc9f0',
+  },
+  guardian: {
+    id: 'guardian',
+    name: 'Guardian',
+    tagline: 'Tanky. Shields nearby teammates.',
+    speed: 8.1,
+    ability: {
+      key: 'aegis',
+      name: 'Aegis',
+      desc: 'Shield yourself and teammates within 6m for 5s. A shield blocks one tag.',
+      cooldown: 15,
+      duration: 5,
+    },
+    ability2: {
+      key: 'field',
+      name: 'Force Field',
+      desc: 'Become immune to tags and turret shots for 2.5s.',
+      cooldown: 18,
+      duration: 2.5,
+    },
+    color: '#3ddc97',
+  },
+  shadow: {
+    id: 'shadow',
+    name: 'Shadow',
+    tagline: 'Turns invisible to slip past defenders.',
+    speed: 9.2,
+    ability: {
+      key: 'cloak',
+      name: 'Cloak',
+      desc: 'Become invisible to enemies for 5s. Grabbing a flag or tagging breaks it.',
+      cooldown: 14,
+      duration: 5,
+    },
+    ability2: {
+      key: 'phantom',
+      name: 'Phantom Step',
+      desc: 'Teleport 7m ahead and leave a running hologram of yourself behind.',
+      cooldown: 12,
+      duration: 4,
+    },
+    color: '#b388ff',
+  },
+};
+
+export const CLASS_IDS: ClassId[] = ['scout', 'engineer', 'guardian', 'shadow'];
+export const AEGIS_RADIUS = 6;
+export const DASH_TIME = 1.5;
+export const DASH_MULT = 2; // Speed Burst: double your normal speed (doesn't stack with the power-up)
+export const BLINK_DIST = 7;
+export const DECOY_SPEED = 9.2; // the hologram runs like a Shadow
+
+export const TEAM_COLORS: Record<Team, { main: string; glow: string; hex: number; glowHex: number }> = {
+  red: { main: '#ff3b5c', glow: '#ff8fa3', hex: 0xff3b5c, glowHex: 0xff8fa3 },
+  blue: { main: '#2f80ff', glow: '#8ec5ff', hex: 0x2f80ff, glowHex: 0x8ec5ff },
+};
+
+// ---------------------------------------------------------------- the active map
+// Every match is played on one map (see src/game/maps). The values below are the CURRENT map's
+// data: useMap() swaps them before a match starts (and the server swaps per room before each
+// tick), so the rest of the game reads them like plain constants.
+export type { CoreSpot, TurretDef, Circle, JumpPad, LaserGate, WarpPair, MapDef, MapId, ThemeId } from './maps/types';
+
+export let MAP_ID: MapId = DEFAULT_MAP;
+export let MAP_DEF: MapDef = MAPS[DEFAULT_MAP];
+export let HALF_W = MAP_DEF.halfW;
+export let HALF_D = MAP_DEF.halfD;
+export let BASE_POS: Record<Team, { x: number; z: number }> = MAP_DEF.base;
+export let WALLS: Rect[] = MAP_DEF.walls;
+export let PLATFORMS: Platform[] = MAP_DEF.platforms;
+export let RAMPS: Ramp[] = MAP_DEF.ramps;
+export let PILLARS: (Rect & { top?: Level })[] = MAP_DEF.pillars;
+export let POWERUP_SPAWNS: PowerSpawn[] = MAP_DEF.powerups;
+export let CORE_SPOTS: Record<Team, CoreSpot[]> = { red: MAP_DEF.coreSpots, blue: blueSpots(MAP_DEF.coreSpots) };
+export let TURRETS: TurretDef[] = MAP_DEF.turrets;
+export let TOWERS: Circle[] = MAP_DEF.towers;
+export let JUMP_PADS: JumpPad[] = MAP_DEF.jumpPads;
+export let LASER_GATES: LaserGate[] = MAP_DEF.gates;
+export let WARPS: WarpPair[] = MAP_DEF.warps;
+export let LAVA: Rect[] = MAP_DEF.lava ?? [];
+/** Floating islands (empty = the whole arena floor is solid ground). */
+export let ISLANDS: (Rect | Circle)[] = MAP_DEF.islands ?? [];
+
+/** Make `id` the active map (cheap if it already is). Unknown ids fall back to the default map. */
+export function useMap(id: string | undefined): MapDef {
+  const def = MAPS[(id as MapId) in MAPS ? (id as MapId) : DEFAULT_MAP];
+  if (def.id === MAP_ID && def === MAP_DEF) return def;
+  MAP_ID = def.id;
+  MAP_DEF = def;
+  HALF_W = def.halfW;
+  HALF_D = def.halfD;
+  BASE_POS = def.base;
+  WALLS = def.walls;
+  PLATFORMS = def.platforms;
+  RAMPS = def.ramps;
+  PILLARS = def.pillars;
+  POWERUP_SPAWNS = def.powerups;
+  CORE_SPOTS = { red: def.coreSpots, blue: blueSpots(def.coreSpots) };
+  TURRETS = def.turrets;
+  TOWERS = def.towers;
+  JUMP_PADS = def.jumpPads;
+  LASER_GATES = def.gates;
+  WARPS = def.warps;
+  LAVA = def.lava ?? [];
+  ISLANDS = def.islands ?? [];
+  return def;
+}
+
+export const TURRET_HALF = 0.5; // solid base footprint (upper floor)
+export const TURRET_MOUNT_RANGE = 2.4; // reachable from the bridge edge as well as inside the nook
+export const TURRET_SHOT_GAP = 0.55; // seconds between shots
+export const TURRET_HEAT_MAX = 4; // shots in quick succession before overheating
+export const TURRET_COOL_RATE = 1 / 1.5; // heat lost per second
+export const TURRET_OVERHEAT = 5; // seconds locked out after overheating
+export const BOLT_SPEED = 28;
+export const BOLT_RANGE = 27;
+export const BOLT_HIT_RADIUS = 1.05;
+export const TURRET_ASSIST_DEG = 14; // aim assist cone
+/** Turret traverse: push the stick sideways to swing the guns; the further you push, the faster. */
+export const TURRET_TURN_MAX = 1.8; // rad/s at full deflection (~100°/s)
+export const TURRET_TURN_CURVE = 1.4; // >1 = finer control near the centre of the stick
+export const TURRET_TURN_DEADZONE = 0.08;
+export const TURRET_MUZZLE_Y = 1.15; // above the deck (cannons at seated shoulder height)
+export const TURRET_MUZZLE_FWD = 1.2;
+
+
+export const JUMP_PAD_RADIUS = 1.1;
+export const JUMP_APEX = 5;
+/** Arc height of a jump-pad flight: long flight routes over the void arc higher. */
+export const jumpApex = (dist: number) => Math.max(JUMP_APEX, dist * 0.17);
+/** Falling off an island: how long until you respawn (same as being tagged). */
+export const FALL_RESPAWN = RESPAWN_TIME;
+
+export const GATE_WARN = 0.8; // flicker warning before switching on
+
+export const WARP_RADIUS = 0.9;
+export const WARP_COOLDOWN = 3;
+
+export const MAX_PLAYERS = 16;
+export const MAX_PER_TEAM = MAX_PLAYERS / 2;
+export const MIN_PLAYERS = 2;
