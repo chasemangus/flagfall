@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { buildGunModel } from '../client/avatar';
 import { gunInstance, gunsReady, requestGun } from '../client/models';
+import Swiper from './Swiper';
 import CardRail from './CardRail';
 import type { Profile } from '../game/progression';
 import { equipped } from '../game/progression';
@@ -336,13 +337,6 @@ export default function GunSelectScreen({
 }) {
   const current = equipped(profile, profile.loadout.cls).weapon;
   const [sel, setSel] = useState<WeaponId>(current);
-  const [thumbs, setThumbs] = useState<Partial<Record<WeaponId, string>>>({});
-  useEffect(() => {
-    // render the card art after first paint so the screen opens instantly
-    const t = setTimeout(() => setThumbs(renderThumbs()), 30);
-    void gunsReady().then(() => setThumbs(renderThumbs()));
-    return () => clearTimeout(t);
-  }, []);
   const w = WEAPONS[sel];
   const isOn = sel === current;
   const equip = () => setProfile({ ...profile, loadout: { ...profile.loadout, weapon: sel } });
@@ -358,7 +352,9 @@ export default function GunSelectScreen({
 
       <section className="gs-stage">
         <div className="gs-hero">
-          <GunStage weapon={sel} />
+          <Swiper items={WEAPON_IDS} value={sel} onChange={setSel} accent={(id) => hex(WEAPONS[id].ui)} noun="gun">
+            <GunStage weapon={sel} />
+          </Swiper>
         </div>
         <div className="gs-panel">
           {isOn && <span className="gs-badge">✓ Equipped</span>}
@@ -389,7 +385,6 @@ export default function GunSelectScreen({
         </div>
       </section>
 
-      <GunRail value={sel} onChange={setSel} equipped={current} thumbs={thumbs} />
 
       <div className="gs-cta">
         <span className="gs-chev" aria-hidden="true">

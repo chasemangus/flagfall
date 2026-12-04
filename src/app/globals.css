@@ -3812,3 +3812,13 @@ h3 {
     transform: translateX(6px);
   }
 }
+.gs-hero .class-swiper,
+.gs-hero .cs-stage {
+  height: 100%;
+}
+.gs-hero .cs-dots {
+  bottom: 4px;
+}
+.gs-hero .cs-hint {
+  bottom: 22px;
+}

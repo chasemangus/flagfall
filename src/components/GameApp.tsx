@@ -3,7 +3,7 @@
 // Main menu + solo/bot matches + progression. Used by the Next.js home page
 // (with online hooks) and by the standalone playground build (without).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LocalDriver } from '../client/localDriver';
 import { BOT_NAMES, type BotStyle } from '../game/bots';
 import { CLASSES, CLASS_IDS, MAX_PER_TEAM, TEAM_COLORS } from '../game/constants';
@@ -22,6 +22,7 @@ import {
 } from '../game/progression';
 import type { ClassId, GameMode, GameView, PlayerSetup, Team } from '../game/types';
 import ClassPicker from './ClassPicker';
+import Swiper from './Swiper';
 import GameScreen from './GameScreen';
 import GaragePreview from './GaragePreview';
 import { WEAPONS, WEAPON_IDS, type WeaponId } from '../game/weapons';
@@ -794,9 +795,20 @@ function GarageScreen({
         <h2>Character Garage</h2>
       </header>
       <section className="panel garage-stage">
-        <ClassSwiper cls={cls} onChange={setCls}>
+        <Swiper
+          items={CLASS_IDS}
+          value={cls}
+          onChange={setCls}
+          accent={(c) => CLASSES[c].color}
+          label={(c) => (
+            <>
+              <span className="cs-icon">{CLASS_ICON[c]}</span> {CLASSES[c].name}
+            </>
+          )}
+          noun="runner"
+        >
           <GaragePreview cls={cls} skin={previewSkin} effect={previewFx} team={team} weapon={eq.weapon} />
-        </ClassSwiper>
+        </Swiper>
         <div className="garage-side">
           <div className="seg">
             {(['red', 'blue'] as Team[]).map((t) => (
@@ -896,83 +908,3 @@ function GarageScreen({
   );
 }
 
-
-/** Garage: swipe the runner left / right to switch class (arrows and dots for taps and desktops). */
-function ClassSwiper({ cls, onChange, children }: { cls: ClassId; onChange: (c: ClassId) => void; children: React.ReactNode }) {
-  const stage = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; y: number; id: number; horiz: boolean | null } | null>(null);
-  const [hint, setHint] = useState(() => {
-    try {
-      return localStorage.getItem('ff_swiped') !== '1';
-    } catch {
-      return true;
-    }
-  });
-  const i = CLASS_IDS.indexOf(cls);
-  const step = (dir: 1 | -1) => {
-    const next = CLASS_IDS[(i + dir + CLASS_IDS.length) % CLASS_IDS.length];
-    onChange(next);
-    // the new runner slides in from the side you swiped toward
-    stage.current?.animate(
-      [
-        { transform: `translateX(${dir * 60}px)`, opacity: 0.2 },
-        { transform: 'translateX(0)', opacity: 1 },
-      ],
-      { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' },
-    );
-    if (hint) {
-      setHint(false);
-      try {
-        localStorage.setItem('ff_swiped', '1');
-      } catch {
-        /* private mode */
-      }
-    }
-  };
-  const end = (e: React.PointerEvent) => {
-    const d = drag.current;
-    drag.current = null;
-    if (!d || d.id !== e.pointerId) return;
-    const dx = e.clientX - d.x;
-    if (stage.current) stage.current.style.transform = '';
-    if (d.horiz && Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
-  };
-  return (
-    <div
-      className="class-swiper"
-      style={{ '--accent': CLASSES[cls].color } as React.CSSProperties}
-      onPointerDown={(e) => {
-        drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, horiz: null };
-      }}
-      onPointerMove={(e) => {
-        const d = drag.current;
-        if (!d || d.id !== e.pointerId) return;
-        const dx = e.clientX - d.x;
-        const dy = e.clientY - d.y;
-        if (d.horiz === null && Math.hypot(dx, dy) > 8) d.horiz = Math.abs(dx) > Math.abs(dy);
-        if (d.horiz && stage.current) stage.current.style.transform = `translateX(${dx * 0.35}px)`; // follows your finger a little
-      }}
-      onPointerUp={end}
-      onPointerCancel={end}
-    >
-      <div className="cs-name">
-        <span className="cs-icon">{CLASS_ICON[cls]}</span> {CLASSES[cls].name}
-      </div>
-      <div ref={stage} className="cs-stage">
-        {children}
-      </div>
-      <button type="button" className="cs-arrow l" aria-label="Previous runner" onClick={() => step(-1)}>
-        ‹
-      </button>
-      <button type="button" className="cs-arrow r" aria-label="Next runner" onClick={() => step(1)}>
-        ›
-      </button>
-      <div className="cs-dots" aria-hidden="true">
-        {CLASS_IDS.map((c) => (
-          <span key={c} className={c === cls ? 'on' : ''} style={{ '--c': CLASSES[c].color } as React.CSSProperties} />
-        ))}
-      </div>
-      {hint && <div className="cs-hint">← Swipe to switch runner →</div>}
-    </div>
-  );
-}
