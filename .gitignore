@@ -12,3 +12,5 @@ playground/flagfall-solo.html
 
 # Meshy working files (originals, task records); the game ships the packed public/models/*.glb
 meshy_output/
+playground/assets/
+playground/dist/

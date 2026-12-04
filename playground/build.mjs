@@ -2,8 +2,8 @@
 // Usage (after npm install): node playground/build.mjs
 // three.js is loaded from jsdelivr at runtime; everything else is inlined.
 import { build } from 'esbuild';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -37,13 +37,23 @@ const result = await build({
   write: false,
   target: 'es2020',
   plugins: [threeAddons],
-  loader: { '.webp': 'dataurl' },
+  // images ship as files next to the page (playground/assets/), keeping index.html small enough to be reviewed
+  loader: { '.webp': 'file' },
+  outdir: resolve(here, 'dist'),
+  assetNames: 'assets/[name]-[hash]',
+  publicPath: './',
   nodePaths: (process.env.NODE_PATH || '').split(':').filter(Boolean),
   define: { 'process.env.NODE_ENV': '"production"' },
   logLevel: 'warning',
 });
 
-let js = result.outputFiles[0].text.replace(/from\s*"three"/g, `from"${THREE_URL}"`).replace(/<\/script/gi, '<\\/script');
+const jsOut = result.outputFiles.find((f) => f.path.endsWith('.js'));
+mkdirSync(resolve(here, 'assets'), { recursive: true });
+for (const f of result.outputFiles) {
+  if (f === jsOut || f.path.endsWith('.css')) continue;
+  writeFileSync(resolve(here, 'assets', basename(f.path)), f.contents);
+}
+let js = jsOut.text.replace(/from\s*"three"/g, `from"${THREE_URL}"`).replace(/<\/script/gi, '<\\/script');
 // Published solo page: public/models/*.glb are uploaded as artifact assets; their URLs live here.
 const assetFile = resolve(here, 'model-assets.json');
 const modelUrls = existsSync(assetFile) ? JSON.stringify(JSON.parse(readFileSync(assetFile, 'utf8'))) : '{}';
