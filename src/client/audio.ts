@@ -6,6 +6,8 @@ export type Sfx =
   | 'tag'
   | 'tagged'
   | 'whiff'
+  | 'blaster'
+  | 'blasterFar'
   | 'steal'
   | 'alarm'
   | 'capture'
@@ -107,6 +109,14 @@ class SoundKit {
         break;
       case 'whiff':
         this.hiss(0.1, 0, 0.12, 1500);
+        break;
+      case 'blaster':
+        // classic "pew": a quick downward square chirp over a soft sine
+        this.tone(1500, 0.13, 'square', 0, 0.16, 260);
+        this.tone(900, 0.1, 'sine', 0, 0.18, 200);
+        break;
+      case 'blasterFar':
+        this.tone(1300, 0.11, 'square', 0, 0.06, 300);
         break;
       case 'steal':
         arp([523, 659, 784, 1047], 0.06, 'square', 0.25);

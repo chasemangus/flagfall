@@ -165,6 +165,8 @@ test('cannot tag a non-carrier on their own half; can on yours', () => {
   const s = duel();
   teleport(s, 'r', 10, 5); // red player on blue's half
   teleport(s, 'b', 11, 5);
+  s.players.r.fx = -1; // facing away, so the press can't zap blue with the blaster either
+  s.players.r.fz = 0;
   press(s, 'r', { tagN: 1 }); // red tries to tag blue on blue's half: illegal
   run(s, DT * 2);
   assert.equal(s.players.b.alive, true);
@@ -173,17 +175,16 @@ test('cannot tag a non-carrier on their own half; can on yours', () => {
   assert.equal(s.players.r.alive, false);
 });
 
-test('out-of-range tag is a whiff with a short cooldown', () => {
+test('out of reach, TAG fires a blaster bolt (and goes on cooldown)', () => {
   const s = duel();
   teleport(s, 'r', 10, 5);
   teleport(s, 'b', 15, 5);
+  s.players.b.fx = 1; // facing away from red
+  s.players.b.fz = 0;
   press(s, 'b', { tagN: 1 });
   run(s, DT * 2);
   assert.equal(s.players.r.alive, true);
-  assert.ok(s.players.b.tagArmedUntil! > s.time, 'press stays armed for a moment');
-  run(s, 0.5);
-  assert.equal(s.players.r.alive, true);
-  assert.equal(s.players.b.tagArmedUntil, 0, 'then it whiffs');
+  assert.equal(s.bolts.filter((x) => x.turret === null).length, 1);
   assert.ok(s.players.b.tagReadyAt > s.time);
 });
 
@@ -196,20 +197,55 @@ test('tag reaches a body-length away (not just touching)', () => {
   assert.equal(s.players.r.alive, false);
 });
 
-test('an early tag press lands when the runner comes into reach', () => {
+test('blaster bolt tags an enemy at range on your half', () => {
   const s = duel();
   teleport(s, 'r', 6, 5);
-  teleport(s, 'b', 12, 5);
-  press(s, 'b', { tagN: 1 }); // 6 m away: too far right now
-  run(s, DT * 2);
-  assert.equal(s.players.r.alive, true);
-  press(s, 'r', { mx: 1, mz: 0 }); // red runs into blue
-  for (let i = 0; i < 12 && s.players.r.alive; i++) {
-    press(s, 'b', {});
-    step(s);
-  }
-  assert.equal(s.players.r.alive, false, 'buffered tag landed without a second tap');
+  teleport(s, 'b', 15, 5);
+  s.players.b.fx = -1;
+  s.players.b.fz = 0;
+  press(s, 'b', { tagN: 1 });
+  run(s, 0.6);
+  assert.equal(s.players.r.alive, false);
   assert.equal(s.players.b.stats.tags, 1);
+  assert.equal(s.bolts.length, 0);
+});
+
+test('blaster aim assist locks on when you face roughly toward them', () => {
+  const s = duel();
+  teleport(s, 'r', 3, 9);
+  teleport(s, 'b', 12, 5);
+  const a = Math.atan2(9 - 5, 3 - 12) + 0.35; // ~20 degrees off
+  s.players.b.fx = Math.cos(a);
+  s.players.b.fz = Math.sin(a);
+  press(s, 'b', { tagN: 1 });
+  run(s, 0.6);
+  assert.equal(s.players.r.alive, false);
+});
+
+test('blaster hit on an enemy on their own half stuns instead of tagging', () => {
+  const s = duel();
+  teleport(s, 'r', -4, 5);
+  teleport(s, 'b', 4, 5);
+  s.players.b.fx = -1;
+  s.players.b.fz = 0;
+  press(s, 'b', { tagN: 1 });
+  let zapped = false;
+  for (let i = 0; i < 18; i++) {
+    run(s, DT);
+    if (s.events.some((e) => e.t === 'zapped')) zapped = true;
+  }
+  assert.equal(s.players.r.alive, true);
+  assert.ok(zapped);
+});
+
+test('flag carriers cannot fire', () => {
+  const s = duel();
+  teleport(s, 'r', BASE_POS.blue.x, 0);
+  run(s, DT * 2);
+  assert.equal(s.players.r.carrying, 'blue');
+  press(s, 'r', { tagN: 1 });
+  run(s, DT * 2);
+  assert.equal(s.bolts.length, 0);
 });
 
 test('tags forgive a little network delay (runner just slipped out of reach)', () => {

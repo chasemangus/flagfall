@@ -35,7 +35,12 @@ import {
   SPEED_BOOST_MULT,
   SPEED_BOOST_TIME,
   TAG_COOLDOWN,
-  TAG_ASSIST_TIME,
+  BLASTER_ASSIST_DEG,
+  BLASTER_HIT_RADIUS,
+  BLASTER_RANGE,
+  BLASTER_SPEED,
+  BLASTER_STUN,
+  BLASTER_STUN_IMMUNE,
   TAG_TRAIL_TICKS,
   TAG_RANGE,
   TRAP_MAX,
@@ -54,6 +59,7 @@ import {
   TURRET_TURN_DEADZONE,
   TURRET_TURN_MAX,
   UPPER_Y,
+  TOP_Y,
   RAMPS,
   BOLT_HIT_RADIUS,
   BOLT_RANGE,
@@ -61,7 +67,6 @@ import {
   BLINK_DIST,
   DECOY_SPEED,
   UPPER_SPEED_MULT,
-  WHIFF_COOLDOWN,
   WIN_SCORE,
 } from './constants';
 import { activeGates, columnHeight, heightAt, layerOf, moveBody, onDeck, onGround, onPlatform, onUpper, pushOut, rampAt, resolveGround, settle } from './levels';
@@ -526,6 +531,8 @@ function boltBlockers() {
 function updateBolts(s: GameState) {
   for (let i = s.bolts.length - 1; i >= 0; i--) {
     const b = s.bolts[i];
+    const hand = b.turret === null;
+    const hitR = hand ? BLASTER_HIT_RADIUS : BOLT_HIT_RADIUS;
     // sub-step so fast bolts can't skip through a player
     const steps = 3;
     let gone = false;
@@ -535,10 +542,9 @@ function updateBolts(s: GameState) {
       b.z += (b.vz * DT) / steps;
       if (b.y < 0.05 || Math.abs(b.x) > HALF_W + 2 || Math.abs(b.z) > HALF_D + 2) gone = true;
       else if (boltBlockers().some((w) => b.y < w.top && Math.abs(b.x - w.x) <= w.hw && Math.abs(b.z - w.z) <= w.hd)) gone = true;
+      else if (hand && blockedByBarrier(s, b)) gone = true;
       else {
-        const holo = s.decoys.find(
-          (d) => d.team !== b.team && dist2(b.x, b.z, d.x, d.z) + (b.y - (yOf(d) + 1)) ** 2 <= BOLT_HIT_RADIUS ** 2,
-        );
+        const holo = s.decoys.find((d) => d.team !== b.team && dist2(b.x, b.z, d.x, d.z) + (b.y - (yOf(d) + 1)) ** 2 <= hitR ** 2);
         if (holo) {
           popDecoy(s, holo, b.owner);
           gone = true;
@@ -547,7 +553,7 @@ function updateBolts(s: GameState) {
         for (const v of Object.values(s.players)) {
           if (v.team === b.team || !v.alive || v.flight) continue;
           const d2 = dist2(b.x, b.z, v.x, v.z) + (b.y - (yOf(v) + 1)) ** 2;
-          if (d2 > BOLT_HIT_RADIUS * BOLT_HIT_RADIUS) continue;
+          if (d2 > hitR * hitR) continue;
           gone = true;
           if (isInvuln(s, v)) break;
           const shooter = s.players[b.owner];
@@ -555,13 +561,34 @@ function updateBolts(s: GameState) {
             v.shieldUntil = s.time;
             v.invulnUntil = s.time + SHIELD_BREAK_INVULN;
             emit(s, { t: 'shieldBlock', by: b.owner, victim: v.id });
-          } else if (shooter) tagPlayer(s, shooter, v, true);
+          } else if (!shooter) {
+            // shooter left the match: the bolt fizzles
+          } else if (!hand) tagPlayer(s, shooter, v, true);
+          else if (onHalfOf(v.x, b.team) || v.carrying !== null || v.turret !== null) tagPlayer(s, shooter, v);
+          else {
+            // can't tag them on their own half, but a laser to the chest still stings
+            if (s.time >= (v.zapImmuneUntil ?? 0)) {
+              v.stunUntil = Math.max(v.stunUntil, s.time + BLASTER_STUN);
+              v.zapImmuneUntil = s.time + BLASTER_STUN + BLASTER_STUN_IMMUNE;
+              emit(s, { t: 'zapped', by: b.owner, victim: v.id });
+            }
+          }
           break;
         }
       }
     }
     if (gone || s.time >= b.expiresAt) s.bolts.splice(i, 1);
   }
+}
+
+/** Guardian barriers and live laser gates stop hand-blaster shots on their floor. */
+function blockedByBarrier(s: GameState, b: { x: number; y: number; z: number }) {
+  for (const r of obstaclesOf(s) as (Rect & { level?: Level })[]) {
+    if (Math.abs(b.x - r.x) > r.hw || Math.abs(b.z - r.z) > r.hd) continue;
+    const base = (r.level ?? 0) === 0 ? 0 : r.level === 1 ? UPPER_Y : TOP_Y;
+    if (b.y >= base && b.y <= base + 2.2) return true;
+  }
+  return false;
 }
 
 /**
@@ -658,22 +685,36 @@ function blinkTarget(s: GameState, p: Player, dist: number) {
   return null;
 }
 
-/** Press TAG: arm the tag; it lands now or on the first enemy that comes into reach. */
-function pressTag(s: GameState, p: Player) {
-  if (!p.alive || isStunned(s, p)) return;
-  if (isCloaked(s, p)) p.cloakUntil = s.time; // attacking reveals you
-  p.tagArmedUntil = Math.max(s.time, p.tagReadyAt) + TAG_ASSIST_TIME;
-  tryTag(s, p);
+/**
+ * Who a blaster shot would lock onto: the nearest visible enemy on your floor inside the
+ * aim cone, preferring someone you can actually tag. Exported for bots and the HUD.
+ */
+export function blasterTarget(s: GameState, p: Player): Player | null {
+  const cos = Math.cos((BLASTER_ASSIST_DEG * Math.PI) / 180);
+  let best: Player | null = null;
+  let bestScore = Infinity;
+  for (const e of Object.values(s.players)) {
+    if (e.team === p.team || !e.alive || e.flight || hiddenFrom(s, e, p.team) || !sameLayer(p, e)) continue;
+    const dx = e.x - p.x;
+    const dz = e.z - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.3 || d > BLASTER_RANGE) continue;
+    const c = (dx * p.fx + dz * p.fz) / d;
+    if (c < cos) continue;
+    const legal = onHalfOf(e.x, p.team) || e.carrying !== null || e.turret !== null;
+    const score = d * (2 - c) * (legal ? 1 : 2.5);
+    if (score < bestScore) {
+      bestScore = score;
+      best = e;
+    }
+  }
+  return best;
 }
 
-/** Attempt an armed tag. Returns true once it is used up (hit, decoy, block or whiff). */
-function tryTag(s: GameState, p: Player) {
-  if (!p.tagArmedUntil) return true;
-  if (!p.alive || isStunned(s, p) || p.carrying || p.flight) {
-    p.tagArmedUntil = 0;
-    return true;
-  }
-  if (s.time < p.tagReadyAt) return false;
+/** Press TAG: point-blank it's an instant tag, otherwise it fires a blaster bolt. */
+function pressTag(s: GameState, p: Player) {
+  if (!p.alive || isStunned(s, p) || p.carrying || p.flight || s.time < p.tagReadyAt) return;
+  if (isCloaked(s, p)) p.cloakUntil = s.time; // attacking reveals you
   let best: Player | null = null;
   let bestD = Infinity;
   for (const v of Object.values(s.players)) {
@@ -688,29 +729,54 @@ function tryTag(s: GameState, p: Player) {
   const decoy = s.decoys.find(
     (d) => d.team !== p.team && d.level === p.level && dist2(p.x, p.z, d.x, d.z) <= Math.min(bestD, TAG_RANGE * TAG_RANGE),
   );
+  p.tagReadyAt = s.time + TAG_COOLDOWN;
   if (decoy) {
-    p.tagArmedUntil = 0;
-    p.tagReadyAt = s.time + WHIFF_COOLDOWN;
     popDecoy(s, decoy, p.id);
-    return true;
+    return;
   }
   if (!best) {
-    if (s.time < p.tagArmedUntil) return false; // keep waiting for someone to come into reach
-    p.tagArmedUntil = 0;
-    p.tagReadyAt = s.time + WHIFF_COOLDOWN;
-    emit(s, { t: 'whiff', by: p.id });
-    return true;
+    fireBlaster(s, p);
+    return;
   }
-  p.tagArmedUntil = 0;
-  p.tagReadyAt = s.time + TAG_COOLDOWN;
   if (best.shieldUntil > s.time) {
     best.shieldUntil = s.time;
     best.invulnUntil = s.time + SHIELD_BREAK_INVULN;
     emit(s, { t: 'shieldBlock', by: p.id, victim: best.id });
-    return true;
+    return;
   }
   tagPlayer(s, p, best);
-  return true;
+}
+
+function fireBlaster(s: GameState, p: Player) {
+  const y0 = yOf(p) + 1;
+  let vx = p.fx * BLASTER_SPEED;
+  let vz = p.fz * BLASTER_SPEED;
+  let vy = 0;
+  const target = blasterTarget(s, p);
+  if (target) {
+    const dx = target.x - p.x;
+    const dz = target.z - p.z;
+    const d = Math.hypot(dx, dz) || 1;
+    vx = (dx / d) * BLASTER_SPEED;
+    vz = (dz / d) * BLASTER_SPEED;
+    vy = (yOf(target) + 1 - y0) / (d / BLASTER_SPEED);
+  }
+  const len = Math.hypot(vx, vz) || 1;
+  s.bolts.push({
+    id: s.nextId++,
+    team: p.team,
+    owner: p.id,
+    turret: null,
+    // start just in front of the muzzle so it can't hit a wall you're hugging from behind
+    x: p.x + (vx / len) * 0.5,
+    y: y0,
+    z: p.z + (vz / len) * 0.5,
+    vx,
+    vy,
+    vz,
+    expiresAt: s.time + BLASTER_RANGE / BLASTER_SPEED,
+  });
+  emit(s, { t: 'blast', by: p.id });
 }
 
 function useAbility(s: GameState, p: Player, secondary: boolean) {
@@ -995,9 +1061,6 @@ export function step(s: GameState): GameEvent[] {
       p.lastTagN = p.input.tagN;
       if (p.turret !== null) fireTurret(s, p);
       else pressTag(s, p);
-    } else if (p.tagArmedUntil) {
-      if (p.turret !== null) p.tagArmedUntil = 0;
-      else tryTag(s, p);
     }
     if (p.input.abN > p.lastAbN) {
       p.lastAbN = p.input.abN;

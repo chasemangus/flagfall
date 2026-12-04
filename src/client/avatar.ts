@@ -76,6 +76,10 @@ export class Avatar {
   private wasAlive = true;
   private spawnT = 1;
   private punchT = 1;
+  private shootT = 1;
+  /** Hand blaster, pivoting at the right glove so it can stay pointed forward. */
+  private gun = new THREE.Group();
+  private gunTip: THREE.MeshStandardMaterial | null = null;
   private castT = 1;
   private castColor = new THREE.Color(0xffffff);
   trailAcc = 0;
@@ -163,6 +167,19 @@ export class Avatar {
       mesh(box(0.15 * heavy, 0.2, 0.15 * heavy), slim ? metal : armor, 0, -0.36, 0, arm); // forearm guard
       mesh(new THREE.SphereGeometry(0.095 * heavy, 10, 8), metal, 0, -0.5, 0.01, arm); // glove
     }
+
+    // Hand blaster in the right glove: grip down, body and barrel forward (+z), team-glow emitter.
+    this.gun.position.set(0, -0.52, 0.04);
+    this.armR.add(this.gun);
+    const gunMetal = M({ color: 0x2a2f3d, metalness: 0.7, roughness: 0.32 });
+    mesh(box(0.06, 0.15, 0.08), gunMetal, 0, -0.06, -0.02, this.gun).rotation.x = 0.25; // grip
+    mesh(box(0.09, 0.1, 0.3), gunMetal, 0, 0.03, 0.1, this.gun); // body
+    mesh(box(0.095, 0.03, 0.2), glow, 0, 0.085, 0.08, this.gun); // glowing top strip
+    const barrel = mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.18, 10), plate, 0, 0.03, 0.32, this.gun);
+    barrel.rotation.x = Math.PI / 2;
+    this.gunTip = M({ color: team.glowHex, emissive: team.glowHex, emissiveIntensity: 2.2 });
+    const tip = mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.04, 10), this.gunTip, 0, 0.03, 0.42, this.gun);
+    tip.rotation.x = Math.PI / 2;
 
     // Head base (each class adds a hood or a helmet on top)
     this.head.position.set(0, 1.6, 0);
@@ -370,6 +387,11 @@ export class Avatar {
     this.punchT = 0;
   }
 
+  /** Blaster shot: snap the arm up to aim, kick back, glow the muzzle. */
+  shoot() {
+    this.shootT = 0;
+  }
+
   cast(color: number) {
     this.castT = 0;
     this.castColor.setHex(color);
@@ -454,6 +476,18 @@ export class Avatar {
       this.armR.rotation.x = -1.7 * k;
       this.torso.rotation.y = -0.4 * k;
     } else this.torso.rotation.y = 0;
+    // Blaster shot: arm up level with the shoulder, quick recoil, muzzle flare
+    if (this.shootT < 1) {
+      this.shootT = Math.min(1, this.shootT + dt * 2.6);
+      const k = this.shootT < 0.15 ? this.shootT / 0.15 : 1 - (this.shootT - 0.15) / 0.85;
+      const kick = this.shootT < 0.25 ? Math.sin((this.shootT / 0.25) * Math.PI) : 0;
+      this.armR.rotation.set(-1.5 * k - 0.35 * kick, 0, 0.05);
+      this.torso.rotation.y = 0.18 * k;
+      if (this.gunTip) this.gunTip.emissiveIntensity = 2.2 + kick * 8;
+    } else if (this.gunTip) this.gunTip.emissiveIntensity = 2.2;
+    // keep the blaster pointing forward whatever the arm is doing; hide it in the turret seat
+    this.gun.visible = p.turret === null;
+    this.gun.rotation.x = -this.armR.rotation.x;
     // Ability cast
     if (this.castT < 1) {
       this.castT = Math.min(1, this.castT + dt * 2.4);

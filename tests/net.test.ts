@@ -399,7 +399,7 @@ test('full 4v4 match over the network ends identically for every phone', () => {
   const lastTag = new Map<string, number>();
   const lastAb = new Map<string, number>();
   let guard = 0;
-  while (!h.result && guard++ < 400) {
+  while (!h.result && guard++ < 520) {
     h.advance(1000, () => {
       for (const id of ids) {
         const inp = brain.think(h.runner.state, id);

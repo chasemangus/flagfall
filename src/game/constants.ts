@@ -25,9 +25,6 @@ export const OVERTIME_TIME = 60;
 export const TAG_RANGE = 2.9; // centre-to-centre (bodies are 0.6 m radius, so ~1.7 m of reach)
 export const TAG_COOLDOWN = 0.9;
 export const WHIFF_COOLDOWN = 0.25;
-/** A tag press stays armed this long and lands on the first enemy that comes into reach. */
-export const TAG_ASSIST_TIME = 0.45;
-/** Ticks of position history used to forgive network delay (~200 ms at 30 Hz). */
 export const TAG_TRAIL_TICKS = 6;
 export const RESPAWN_TIME = 3;
 export const RESPAWN_INVULN = 1.5;
@@ -223,6 +220,16 @@ export const TURRET_OVERHEAT = 5; // seconds locked out after overheating
 export const BOLT_SPEED = 28;
 export const BOLT_RANGE = 27;
 export const BOLT_HIT_RADIUS = 1.05;
+// Hand blaster: TAG fires a laser bolt (a point-blank press still tags instantly).
+export const BLASTER_SPEED = 26; // slow enough to sidestep at range
+export const BLASTER_RANGE = 15;
+export const BLASTER_HIT_RADIUS = 0.8;
+/** Aim assist cone (half-angle, degrees) around where you face. */
+export const BLASTER_ASSIST_DEG = 30;
+/** A hit on someone you can't tag (they're on their own half) stuns them briefly instead. */
+export const BLASTER_STUN = 0.5;
+/** After a blaster stun you can't be stunned again by one for this long (no stun-locking). */
+export const BLASTER_STUN_IMMUNE = 2;
 export const TURRET_ASSIST_DEG = 14; // aim assist cone
 /** Turret traverse: push the stick sideways to swing the guns; the further you push, the faster. */
 export const TURRET_TURN_MAX = 1.8; // rad/s at full deflection (~100°/s)

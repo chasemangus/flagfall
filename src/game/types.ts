@@ -66,10 +66,10 @@ export interface Player {
   lastInputAt: number;
   input: PlayerInput;
   lastTagN: number;
-  /** Buffered tag press: auto-tags the first enemy in reach until this time. */
-  tagArmedUntil?: number;
   /** Recent positions [x0,z0,x1,z1,...], newest first, for lag-forgiving tags. */
   trail?: number[];
+  /** No blaster stuns until this time. */
+  zapImmuneUntil?: number;
   lastAbN: number;
   lastAb2N: number;
   lastUseN: number;
@@ -157,7 +157,8 @@ export interface Bolt {
   id: number;
   team: Team;
   owner: string;
-  turret: number;
+  /** Turret that fired it, or null for a hand blaster shot. */
+  turret: number | null;
   x: number;
   y: number;
   z: number;
@@ -204,6 +205,8 @@ export type GameEvent =
   | { t: 'fire'; by: string; turret: number }
   | { t: 'overheat'; turret: number }
   | { t: 'whiff'; by: string }
+  | { t: 'blast'; by: string }
+  | { t: 'zapped'; by: string; victim: string }
   | { t: 'shieldBlock'; by: string; victim: string }
   | { t: 'steal'; by: string; core: Team }
   | { t: 'pickup'; by: string; core: Team }

@@ -8,6 +8,12 @@ const ICONS: Record<string, React.ReactNode> = {
       <path {...P} d="M7 13l4-9 2 6h4l-6 10-1-5H6z" fill="currentColor" stroke="none" />
     </>
   ),
+  blaster: (
+    <>
+      <path {...P} d="M3 9h12l2-2h3v6h-3l-1 1H11l-1 5H6l1-5H4a1 1 0 01-1-1z" />
+      <path {...P} d="M20 10h2" />
+    </>
+  ),
   pulse: (
     <>
       <circle {...P} cx="12" cy="12" r="2.5" />

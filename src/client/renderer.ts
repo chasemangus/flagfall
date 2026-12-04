@@ -1986,7 +1986,8 @@ export class Renderer {
           this.boltGeo,
           new THREE.MeshBasicMaterial({ color: TEAM_COLORS[b.team].glowHex, transparent: true, blending: THREE.AdditiveBlending }),
         );
-        mesh.scale.set(1, 1, 2.2);
+        if (b.turret === null) mesh.scale.set(0.6, 0.6, 3); // hand blaster: thin laser streak
+        else mesh.scale.set(1, 1, 2.2);
         this.scene.add(mesh);
         o = { mesh, bx: b.x, by: b.y, bz: b.z, age: 0 };
         this.boltObjs.set(b.id, o);
@@ -2884,6 +2885,16 @@ export class Renderer {
         this.avatars.get(e.by)?.av.punch();
       }
       if (e.t === 'ability') this.avatars.get(e.by)?.av.cast(ABILITY_COLORS[e.kind] ?? 0xffffff);
+      if (e.t === 'blast') {
+        const a = this.avatars.get(e.by)?.av;
+        a?.shoot();
+        const pv = view.players.find((x) => x.id === e.by);
+        if (pv && !pv.hidden) this.burst(pv.x + pv.fx * 0.75, pv.y + 1.3, pv.z + pv.fz * 0.75, TEAM_COLORS[pv.team].glowHex, 8, 3, 1);
+      }
+      if (e.t === 'zapped') {
+        const pv = view.players.find((x) => x.id === e.victim);
+        if (pv && !pv.hidden) this.burst(pv.x, pv.y + 1.1, pv.z, 0xffd166, 18, 4, 3);
+      }
       switch (e.t) {
         case 'blink': {
           // streak of light between the two points (only your own team sees this)

@@ -22,6 +22,8 @@ import {
   PLATFORMS,
   RAMPS,
   TAG_RANGE,
+  BLASTER_ASSIST_DEG,
+  BLASTER_RANGE,
   TEAM_COLORS,
   TURRET_HEAT_MAX,
   TURRET_MOUNT_RANGE,
@@ -102,12 +104,25 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
     raw.current = { x: mx, z: mz };
   }, []);
   const onLook = useCallback((dx: number, dy: number) => rig.look(dx, dy, performance.now(), 0.0085), [rig]); // touch: a short swipe turns a good amount
+  // Online, the server's 'blast' event arrives a beat after the tap: play the shot sound
+  // right away when the blaster is ready, and skip the echo when the event lands.
+  const viewRef = useRef<GameView | null>(null);
+  const localShotAt = useRef(0);
+  const fireFeedback = useCallback(() => {
+    const v = viewRef.current;
+    const me = v?.players.find((p) => p.id === driver.myId);
+    if (!v || !me || !me.alive || me.carrying || me.turret !== null || me.stunned || me.airborne || me.tagReadyAt > v.time + 0.05) return;
+    if (performance.now() - localShotAt.current < 700) return;
+    localShotAt.current = performance.now();
+    sound.play('blaster');
+  }, [driver]);
   const onAction = useCallback(
     (a: Action) => {
       sound.unlock();
+      if (a === 'tag') fireFeedback();
       driver.press(a);
     },
-    [driver],
+    [driver, fireFeedback],
   );
 
   useEffect(() => {
@@ -126,6 +141,7 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
       },
       action: (a) => {
         sound.unlock();
+        if (a === 'tag') fireFeedback();
         driver.press(a);
       },
       toggleScoreboard: () => setBoard((b) => !b),
@@ -232,6 +248,26 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
           }
           case 'whiff':
             if (e.by === myId) play('whiff');
+            break;
+          case 'blast':
+            if (e.by === myId) {
+              if (performance.now() - localShotAt.current > 700) play('blaster');
+            }
+            else {
+              const o = v.players.find((x) => x.id === e.by);
+              const me2 = v.players.find((x) => x.id === myId);
+              if (o && me2 && Math.hypot(o.x - me2.x, o.z - me2.z) < 22) play('blasterFar');
+            }
+            break;
+          case 'zapped':
+            if (e.victim === myId) {
+              play('zap');
+              buzz(25);
+              pushToast(`Zapped by ${name(v, e.by)} — stunned!`, '#ffd166');
+            } else if (e.by === myId) {
+              play('zap');
+              pushToast(`Zapped ${name(v, e.victim)} (can't tag them on their half)`, '#ffd166');
+            }
             break;
           case 'shieldBlock':
             play('shield');
@@ -343,6 +379,7 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
       if (!res) return;
       const { view, events } = res;
       lastView = view;
+      viewRef.current = view;
       if (events.length) {
         react(events, view);
         renderer.handleEvents(events, view);
@@ -380,7 +417,7 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
       driver.stop();
       renderer.dispose();
     };
-  }, [driver, pushBanner, pushToast, rig]);
+  }, [driver, pushBanner, pushToast, rig, fireFeedback]);
 
   const v = hud?.view;
   const me = hud?.me;
@@ -389,28 +426,25 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
   const t = v?.time ?? 0;
   const ready = (readyAt: number, cd: number) => (readyAt <= t ? 1 : Math.max(0, 1 - (readyAt - t) / cd));
   const secs = (readyAt: number) => Math.max(0, readyAt - t);
-  // Someone you could tag right now: the TAG button lights up.
+  // Someone you could tag right now (in reach, or in the blaster's sights): FIRE lights up.
   const inReach =
     !!me &&
     me.alive &&
     !me.carrying &&
     !me.airborne &&
-    !!v?.players.some(
-      (o) =>
-        o.team !== me.team &&
-        o.alive &&
-        !o.hidden &&
-        !o.invuln &&
-        !o.field &&
-        !o.airborne &&
-        o.level === me.level &&
-        (o.carrying !== null || o.turret !== null || (me.team === 'red' ? o.x < 0 : o.x > 0)) &&
-        Math.hypot(o.x - me.x, o.z - me.z) <= TAG_RANGE,
-    );
+    !!v?.players.some((o) => {
+      if (o.team === me.team || !o.alive || o.hidden || o.invuln || o.field || o.airborne || o.level !== me.level) return false;
+      if (!(o.carrying !== null || o.turret !== null || (me.team === 'red' ? o.x < 0 : o.x > 0))) return false;
+      const dx = o.x - me.x;
+      const dz = o.z - me.z;
+      const d = Math.hypot(dx, dz);
+      if (d <= TAG_RANGE) return true;
+      return d <= BLASTER_RANGE * 0.8 && (dx * me.fx + dz * me.fz) / d >= Math.cos((BLASTER_ASSIST_DEG * Math.PI) / 180);
+    });
   const tagBtn: ButtonState = {
     hot: inReach,
-    label: me?.carrying ? 'CARRYING' : 'TAG',
-    icon: me?.carrying ? 'flag' : 'tag',
+    label: me?.carrying ? 'CARRYING' : 'FIRE',
+    icon: me?.carrying ? 'flag' : 'blaster',
     ready: me ? ready(me.tagReadyAt, 0.9) : 1,
     disabled: !!me?.carrying,
   };
@@ -609,7 +643,7 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
       {!touch && v?.phase !== 'ended' && (
         <div className="key-hints">
           <b>Click</b> + mouse to look · <b>←/→</b> turn ·{' '}
-          <b>WASD</b> move · <b>Space</b> tag · <b>E</b> {cls?.ability.name ?? 'ability'}
+          <b>WASD</b> move · <b>Space</b> fire · <b>E</b> {cls?.ability.name ?? 'ability'}
           {cls?.ability2 ? (
             <>
               {' '}

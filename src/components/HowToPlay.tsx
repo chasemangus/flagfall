@@ -10,9 +10,12 @@ export default function HowToPlay() {
         </li>
         <li>Carry it back to <b>your own base</b> to score. First team to <b>3 captures</b> wins (6 minutes, then overtime).</li>
         <li>
-          <b>Tag</b> enemies on your half of the map — or a flag carrier anywhere. Tagged players drop the flag and respawn in 3s.
+          Everyone carries a <b>blaster</b>. Hit <b>FIRE</b> to shoot a laser bolt where you’re facing (it locks onto an enemy in
+          front of you); right next to someone it tags instantly. A hit <b>tags</b> enemies on your half of the map — or a flag
+          carrier anywhere. Tagged players drop the flag and respawn in 3s. Hit an enemy on <b>their own</b> half and they’re
+          just stunned for a moment — handy for clearing a defender out of your way. Walls and barriers stop bolts.
         </li>
-        <li>Carriers can’t tag and move a little slower — bring an escort!</li>
+        <li>Carriers can’t shoot or tag and move a little slower — bring an escort!</li>
         <li>
           Six <b>maps</b>: Neon Skyline, Frozen Glacier, Desert Ruins, Lava Volcano (you can’t walk on lava, but you can see and
           shoot across it), Jungle Temple and the huge <b>Sky Islands</b>: floating islands linked by sky bridges, causeways and
