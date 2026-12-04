@@ -7,11 +7,12 @@ import ModePicker, { MODES } from './ModePicker';
 import type { RoomState } from '../lib/rooms';
 import GaragePreview from './GaragePreview';
 import Swiper from './Swiper';
-import MapPicker, { MapSummary, type MapChoice } from './MapPicker';
+import MapPicker, { type MapChoice } from './MapPicker';
 import StepSlider from './StepSlider';
 import { music } from '../client/music';
-import { GunSwipePicker } from './GunSelect';
-import { weaponOf, type WeaponId } from '../game/weapons';
+import { GunSwipePicker, renderThumbs } from './GunSelect';
+import { gunsReady } from '../client/models';
+import { WEAPONS, weaponOf, type WeaponId } from '../game/weapons';
 import { MAPS } from '../game/maps';
 import { CLASS_ICON, TEAM_NAME } from './ui';
 
@@ -56,6 +57,45 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
       if (me && (c !== me.class || w !== myGun)) onLoadout(me.team, c, w);
     }, 450);
   };
+  /** Send a pending runner / gun choice now (the Choose button). */
+  const flush = () => {
+    if (!pickTimer.current) return;
+    clearTimeout(pickTimer.current);
+    pickTimer.current = null;
+    if (me && (pickCls !== me.class || pickGun !== myGun)) onLoadout(me.team, pickCls, pickGun);
+  };
+  // Which big picker is open (one at a time). The runner opens by itself the first time you enter a room.
+  type PickId = 'runner' | 'gun' | 'map' | 'mode';
+  const [open, setOpen] = useState<PickId | null>(() => {
+    try {
+      const k = `ff_lobby_seen_${room.code}`;
+      if (sessionStorage.getItem(k)) return null;
+      sessionStorage.setItem(k, '1');
+    } catch {
+      /* private mode */
+    }
+    return 'runner';
+  });
+  const toggle = (id: PickId) => setOpen((o) => (o === id ? null : id));
+  // bring a picker you just opened into view (it can open below the fold)
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!opened.current) {
+      opened.current = true;
+      return;
+    }
+    if (open) requestAnimationFrame(() => document.querySelector('.pick-big')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, [open]);
+  const choose = () => {
+    flush();
+    setOpen(null);
+  };
+  const [gunArt, setGunArt] = useState<Partial<Record<WeaponId, string>>>({});
+  useEffect(() => {
+    const t = setTimeout(() => setGunArt(renderThumbs()), 60);
+    void gunsReady().then(() => setGunArt(renderThumbs()));
+    return () => clearTimeout(t);
+  }, []);
   const isHost = room.host_id === myId;
   // Game mode (absent on databases without migration 0010: Capture the Flag only)
   const mode: GameMode = room.mode ?? 'ctf';
@@ -195,37 +235,124 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
         ))}
       </section>
 
-      {/* Map: the host chooses; hidden on databases that predate map support */}
-      {room.map && (
-        <section className="panel">
-          <h3>Map</h3>
-          {isHost ? (
-            <MapPicker value={room.map as MapChoice} onChange={(m) => m !== room.map && onMap(m)} disabled={busy} />
-          ) : (
-            <>
-              <MapSummary choice={(room.map in MAPS ? room.map : 'random') as MapChoice} />
-              <div className="muted small">The host picks the map.</div>
-            </>
-          )}
+      {/* Your picks: small cards; tap one to open its big picker, choosing closes it again */}
+      <section className="picks">
+        {me && (
+          <PickCard
+            label="Runner"
+            open={open === 'runner'}
+            onClick={() => toggle('runner')}
+            accent={CLASSES[pickCls].color}
+            art={<span className="pk-emoji">{CLASS_ICON[pickCls]}</span>}
+            value={CLASSES[pickCls].name}
+          />
+        )}
+        {me && (
+          <PickCard
+            label="Laser gun"
+            open={open === 'gun'}
+            onClick={() => toggle('gun')}
+            accent={`#${WEAPONS[pickGun].ui.toString(16).padStart(6, '0')}`}
+            art={gunArt[pickGun] ? <img src={gunArt[pickGun]} alt="" /> : <span className="pk-emoji">🔫</span>}
+            value={WEAPONS[pickGun].name}
+          />
+        )}
+        {room.map && (
+          <PickCard
+            label="Map"
+            open={open === 'map'}
+            onClick={isHost ? () => toggle('map') : undefined}
+            accent="#43e8ff"
+            art={<span className="pk-emoji">🗺️</span>}
+            value={room.map in MAPS ? MAPS[room.map as keyof typeof MAPS].name : 'Random map'}
+            note={isHost ? undefined : 'Host picks'}
+          />
+        )}
+        {room.mode && (
+          <PickCard
+            label="Game mode"
+            open={open === 'mode'}
+            onClick={isHost ? () => toggle('mode') : undefined}
+            accent={MODES[mode].color}
+            art={<span className="pk-emoji">{MODES[mode].icon}</span>}
+            value={MODES[mode].name}
+            note={isHost ? undefined : 'Host picks'}
+          />
+        )}
+      </section>
+
+      {open === 'runner' && me && (
+        <section className="panel pick-big">
+          <div className="row between">
+            <h3>Your runner</h3>
+            {!coop && (
+              <button
+                type="button"
+                className={`btn small team-${other}`}
+                disabled={!canSwitch || busy}
+                onClick={() => onLoadout(other, pickCls, pickGun)}
+                title={canSwitch ? '' : 'That team is full'}
+              >
+                Switch to {TEAM_NAME[other]}
+              </button>
+            )}
+          </div>
+          <Swiper
+            items={CLASS_IDS}
+            value={pickCls}
+            onChange={(c) => pick(c, pickGun)}
+            accent={(c) => CLASSES[c].color}
+            label={(c) => (
+              <>
+                <span className="cs-icon">{CLASS_ICON[c]}</span> {CLASSES[c].name}
+              </>
+            )}
+            noun="runner"
+          >
+            <GaragePreview cls={pickCls} skin={me.skin ?? 'standard'} effect={me.effect ?? 'none'} team={me.team} weapon={pickGun} />
+          </Swiper>
+          <div className="muted small">{CLASSES[pickCls].tagline}</div>
+          <button type="button" className="btn primary" onClick={choose}>
+            ✓ Choose {CLASSES[pickCls].name}
+          </button>
         </section>
       )}
 
-      {room.mode && (
-        <section className="panel">
+      {open === 'gun' && me && (
+        <section className="panel pick-big">
+          <h3>Your laser gun</h3>
+          <GunSwipePicker value={pickGun} onChange={(w) => pick(pickCls, w)} />
+          <button type="button" className="btn primary" onClick={choose}>
+            ✓ Choose {WEAPONS[pickGun].name}
+          </button>
+        </section>
+      )}
+
+      {open === 'map' && isHost && room.map && (
+        <section className="panel pick-big">
+          <h3>Map</h3>
+          <MapPicker
+            value={room.map as MapChoice}
+            onChange={(m) => {
+              if (m !== room.map) onMap(m);
+              setOpen(null);
+            }}
+            disabled={busy}
+          />
+        </section>
+      )}
+
+      {open === 'mode' && isHost && room.mode && (
+        <section className="panel pick-big">
           <h3>Game mode</h3>
-          {isHost ? (
-            <ModePicker value={mode} onChange={(m) => m !== mode && onMode(m)} disabled={busy} />
-          ) : (
-            <>
-              <p className="mode-how small" style={{ '--c': MODES[mode].color } as React.CSSProperties}>
-                <b>
-                  {MODES[mode].icon} {MODES[mode].name}:
-                </b>{' '}
-                {MODES[mode].how}
-              </p>
-              <div className="muted small">The host picks the mode.</div>
-            </>
-          )}
+          <ModePicker
+            value={mode}
+            onChange={(m) => {
+              if (m !== mode) onMode(m);
+              setOpen(null);
+            }}
+            disabled={busy}
+          />
         </section>
       )}
 
@@ -284,39 +411,6 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
       )}
 
 
-      {me && (
-        <section className="panel">
-          <div className="row between">
-            <h3>Your runner</h3>
-            {!coop && <button
-              type="button"
-              className={`btn small team-${other}`}
-              disabled={!canSwitch || busy}
-              onClick={() => onLoadout(other, pickCls, pickGun)}
-              title={canSwitch ? '' : 'That team is full'}
-            >
-              Switch to {TEAM_NAME[other]}
-            </button>}
-          </div>
-          <Swiper
-            items={CLASS_IDS}
-            value={pickCls}
-            onChange={(c) => pick(c, pickGun)}
-            accent={(c) => CLASSES[c].color}
-            label={(c) => (
-              <>
-                <span className="cs-icon">{CLASS_ICON[c]}</span> {CLASSES[c].name}
-              </>
-            )}
-            noun="runner"
-          >
-            <GaragePreview cls={pickCls} skin={me.skin ?? 'standard'} effect={me.effect ?? 'none'} team={me.team} weapon={pickGun} />
-          </Swiper>
-          <div className="muted small">{CLASSES[pickCls].tagline}</div>
-          <h3 className="lobby-gun-title">Your laser gun</h3>
-          <GunSwipePicker value={pickGun} onChange={(w) => pick(pickCls, w)} />
-        </section>
-      )}
 
       <div className="sticky-cta lobby-cta">
         {isHost ? (
@@ -341,5 +435,43 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
         )}
       </div>
     </main>
+  );
+}
+
+/** A small summary card for one lobby choice; tap to open its picker (host-only choices are info for others). */
+function PickCard({
+  label,
+  value,
+  art,
+  accent,
+  open,
+  onClick,
+  note,
+}: {
+  label: string;
+  value: string;
+  art: React.ReactNode;
+  accent: string;
+  open: boolean;
+  onClick?: () => void;
+  note?: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={`pick-card ${open ? 'open' : ''} ${onClick ? '' : 'info'}`}
+      style={{ '--accent': accent } as React.CSSProperties}
+      onClick={onClick}
+      disabled={!onClick}
+      aria-expanded={onClick ? open : undefined}
+    >
+      <span className="pk-art">{art}</span>
+      <span className="pk-text">
+        <span className="pk-label">{label}</span>
+        <b className="pk-value">{value}</b>
+        {note && <span className="pk-note">{note}</span>}
+      </span>
+      {onClick && <span className="pk-chev" aria-hidden="true">{open ? '▴' : '▾'}</span>}
+    </button>
   );
 }
