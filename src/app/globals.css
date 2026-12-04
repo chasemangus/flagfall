@@ -247,10 +247,47 @@ h3 {
   font-family: var(--display);
   letter-spacing: 0.05em;
 }
-.how ol {
+.how-quick {
+  list-style: none;
+  margin: 12px 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.how-quick li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.4;
+}
+.how-ic {
+  flex: none;
+  width: 26px;
+  text-align: center;
+  font-size: 1.15rem;
+}
+.how-more {
+  margin-top: 2px;
+}
+.how-full {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+.how-full h4 {
+  margin: 14px 0 6px;
+  font-family: var(--display);
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+.how-full ul {
   margin: 0;
-  padding-left: 20px;
-  line-height: 1.55;
+  padding-left: 18px;
+  line-height: 1.5;
+  display: grid;
+  gap: 4px;
 }
 
 /* ---------- buttons */
