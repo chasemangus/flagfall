@@ -3024,7 +3024,7 @@ h3 {
 .gs-cards {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(118px, 1fr);
+  grid-auto-columns: minmax(var(--colw, 118px), 1fr);
   gap: 10px;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
@@ -3276,12 +3276,12 @@ h3 {
 
 /* Gun row inside regular panels (lobby, bot-match setup) */
 .panel .gs-cards {
-  grid-auto-columns: minmax(112px, 1fr);
+  grid-auto-columns: minmax(var(--colw, 112px), 1fr);
 }
 @media (min-width: 760px) {
   .panel .gs-cards {
     overflow-x: auto;
-    grid-auto-columns: minmax(112px, 1fr);
+    grid-auto-columns: minmax(var(--colw, 112px), 1fr);
   }
 }
 .panel .gs-card b {
@@ -3348,4 +3348,84 @@ h3 {
   color: color-mix(in srgb, var(--c) 60%, #fff);
   background: color-mix(in srgb, var(--c) 22%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 60%, transparent);
+}
+
+/* Character + map cards inside the slidable rail */
+.gs-cards > .ccard {
+  scroll-snap-align: center;
+}
+.gs-cards > .ccard .cc-name {
+  font-size: 1.08rem;
+}
+.gs-cards > .ccard .cc-emblem {
+  width: 22px;
+  height: 22px;
+}
+.gs-cards > .map-card {
+  scroll-snap-align: center;
+  height: 100%;
+}
+.cs-mini .gs-mini-head b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cs-emblem {
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+}
+.cs-abs {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.cs-ab {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.cs-ab .cc-ab-icon {
+  flex: none;
+  width: 30px;
+  height: 30px;
+}
+.cs-ab-desc {
+  display: block;
+  opacity: 0.85;
+  margin-top: 1px;
+}
+.ms-mini {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.ms-prev {
+  flex: none;
+  width: min(42%, 190px);
+  height: auto;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gun) 50%, transparent);
+}
+.ms-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.ms-fact {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--gun) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gun) 45%, transparent);
+}
+@media (max-width: 520px) {
+  .ms-mini {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ms-prev {
+    width: 100%;
+  }
 }

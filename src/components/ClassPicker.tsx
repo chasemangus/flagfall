@@ -10,6 +10,7 @@ import engineerArt from '../assets/classes/engineer.webp';
 import guardianArt from '../assets/classes/guardian.webp';
 import shadowArt from '../assets/classes/shadow.webp';
 import { CLASSES, CLASS_IDS } from '../game/constants';
+import CardRail from './CardRail';
 import type { ClassId, Team } from '../game/types';
 
 const src = (a: unknown): string => (typeof a === 'string' ? a : (a as { src: string }).src);
@@ -116,26 +117,27 @@ export default function ClassPicker({
   skins?: Partial<Record<ClassId, string>>;
 }) {
   return (
-    <div className="ccards" role="radiogroup" aria-label="Choose your class">
-      {CLASS_IDS.map((id) => {
-        const c = CLASSES[id];
-        const th = THEME[id];
-        const on = id === value;
-        const abs = [c.ability, c.ability2].filter(Boolean) as { name: string; cooldown: number }[];
-        return (
-          <button
-            key={id}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            aria-label={`${c.name}: ${c.tagline}`}
-            disabled={disabled}
-            className={`ccard ${on ? 'on' : ''}`}
-            style={{ '--edge': th.edge, '--glow': th.glow, '--name': th.name } as React.CSSProperties}
-            onClick={() => onChange(id)}
-          >
+    <>
+      <CardRail
+        items={CLASS_IDS.map((id) => ({
+          id,
+          label: `${CLASSES[id].name}: ${CLASSES[id].tagline}`,
+          color: THEME[id].edge,
+          vars: { '--edge': THEME[id].edge, '--glow': THEME[id].glow, '--name': THEME[id].name },
+        }))}
+        value={value}
+        onChange={onChange}
+        label="Choose your class"
+        noun="characters"
+        colWidth={150}
+        disabled={disabled}
+        cardClass={(_, on) => `ccard ${on ? 'on' : ''}`}
+        renderCard={(id, on) => {
+          const c = CLASSES[id];
+          const abs = [c.ability, c.ability2].filter(Boolean) as { name: string; cooldown: number }[];
+          return (
             <span className="cc-frame">
-              <img className="cc-art" src={th.art} alt="" draggable={false} />
+              <img className="cc-art" src={THEME[id].art} alt="" draggable={false} />
               <span className="cc-head">
                 <span className="cc-emblem">{EMBLEM[id]}</span>
                 <span className="cc-name">{c.name}</span>
@@ -152,11 +154,44 @@ export default function ClassPicker({
                   </span>
                 ))}
               </span>
-              {on && <span className="cc-check" aria-hidden="true">✓</span>}
+              {on && (
+                <span className="cc-check" aria-hidden="true">
+                  ✓
+                </span>
+              )}
             </span>
-          </button>
-        );
-      })}
+          );
+        }}
+      />
+      <ClassSummary id={value} />
+    </>
+  );
+}
+
+/** The chosen character spelled out: what they're good at and exactly what each ability does. */
+export function ClassSummary({ id }: { id: ClassId }) {
+  const c = CLASSES[id];
+  const abs = [c.ability, c.ability2].filter(Boolean) as { name: string; cooldown: number; desc: string }[];
+  return (
+    <div className="gs-mini cs-mini" style={{ '--gun': THEME[id].edge } as React.CSSProperties}>
+      <div className="gs-mini-head">
+        <b>
+          <span className="cs-emblem">{EMBLEM[id]}</span>
+          {c.name}
+        </b>
+        <span className="small">{c.tagline}</span>
+      </div>
+      <div className="cs-abs">
+        {abs.map((a, i) => (
+          <div key={a.name} className="cs-ab">
+            <span className="cc-ab-icon">{ABILITY_ICONS[id][i]}</span>
+            <span>
+              <b>{a.name}</b> <span className="muted small">· {a.cooldown}s cooldown</span>
+              <span className="small cs-ab-desc">{a.desc}</span>
+            </span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { MAX_PLAYERS } from '../game/constants';
 import type { ClassId, Team } from '../game/types';
 import type { RoomState } from '../lib/rooms';
 import ClassPicker from './ClassPicker';
-import MapPicker, { MapPreview, type MapChoice } from './MapPicker';
+import MapPicker, { MapSummary, type MapChoice } from './MapPicker';
 import StepSlider from './StepSlider';
 import { GunRail, GunSummary } from './GunSelect';
 import { weaponOf, type WeaponId } from '../game/weapons';
@@ -107,25 +107,12 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
         <section className="panel">
           <h3>Map</h3>
           {isHost ? (
-            <MapPicker value={room.map as MapChoice} onChange={(m) => !busy && m !== room.map && onMap(m)} />
+            <MapPicker value={room.map as MapChoice} onChange={(m) => m !== room.map && onMap(m)} disabled={busy} />
           ) : (
-            <div className="map-current">
-              {room.map in MAPS ? (
-                <>
-                  <MapPreview map={MAPS[room.map as keyof typeof MAPS]} className="map-prev" />
-                  <div>
-                    <b>{MAPS[room.map as keyof typeof MAPS].name}</b>
-                    <div className="muted small">{MAPS[room.map as keyof typeof MAPS].blurb}</div>
-                  </div>
-                </>
-              ) : (
-                <div>
-                  <b>Random map</b>
-                  <div className="muted small">Rolled when the host starts the match.</div>
-                </div>
-              )}
+            <>
+              <MapSummary choice={(room.map in MAPS ? room.map : 'random') as MapChoice} />
               <div className="muted small">The host picks the map.</div>
-            </div>
+            </>
           )}
         </section>
       )}

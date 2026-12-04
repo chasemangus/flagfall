@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { buildGunModel } from '../client/avatar';
+import CardRail from './CardRail';
 import type { Profile } from '../game/progression';
 import { equipped } from '../game/progression';
 import { WEAPONS, WEAPON_IDS, type WeaponDef, type WeaponId } from '../game/weapons';
@@ -255,121 +256,24 @@ export function GunRail({
     return () => clearTimeout(t);
   }, [given]);
   const thumbs = given ?? own;
-  // ---- the card rail: arrows, edge fades, dots and a hint so nobody misses the guns off-screen
-  const rail = useRef<HTMLDivElement>(null);
-  const [more, setMore] = useState({ left: false, right: false });
-  const [seen, setSeen] = useState<Set<WeaponId>>(new Set());
-  const [swiped, setSwiped] = useState(false);
-  const measure = () => {
-    const el = rail.current;
-    if (!el) return;
-    const left = el.scrollLeft > 4;
-    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
-    setMore((m) => (m.left === left && m.right === right ? m : { left, right }));
-    if (el.scrollLeft > 40) setSwiped(true);
-    // which cards are (mostly) on screen
-    const box = el.getBoundingClientRect();
-    const vis = new Set<WeaponId>();
-    el.querySelectorAll<HTMLElement>('[data-gun]').forEach((c) => {
-      const r = c.getBoundingClientRect();
-      if (r.left >= box.left - r.width * 0.4 && r.right <= box.right + r.width * 0.4) vis.add(c.dataset.gun as WeaponId);
-    });
-    setSeen((prev) => {
-      const next = new Set(prev);
-      vis.forEach((v) => next.add(v));
-      return next.size === prev.size ? prev : next;
-    });
-  };
-  const page = (dir: 1 | -1) => {
-    const el = rail.current;
-    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: 'smooth' });
-  };
-  const pick = (id: WeaponId) => {
-    onChange(id);
-    rail.current?.querySelector<HTMLElement>(`[data-gun="${id}"]`)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-  };
-  useEffect(() => {
-    const el = rail.current;
-    if (!el) return;
-    measure();
-    window.addEventListener('resize', measure);
-    // start with the equipped gun in view, then give the row a little nudge so it reads as slidable
-    const card = el.querySelector<HTMLElement>(`[data-gun="${value}"]`);
-    if (card && card.offsetLeft + card.offsetWidth > el.clientWidth) el.scrollLeft = card.offsetLeft - el.clientWidth / 2 + card.offsetWidth / 2;
-    let t2: ReturnType<typeof setTimeout> | undefined;
-    const t1 = setTimeout(() => {
-      if (el.scrollWidth <= el.clientWidth + 4) return;
-      const back = el.scrollLeft;
-      const atEnd = back + el.clientWidth >= el.scrollWidth - 4;
-      el.scrollTo({ left: back + (atEnd ? -70 : 70), behavior: 'smooth' });
-      t2 = setTimeout(() => {
-        el.scrollTo({ left: back, behavior: 'smooth' });
-        setSwiped(false);
-      }, 550);
-    }, 700);
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-      window.removeEventListener('resize', measure);
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
   return (
-    <div className="gs-railwrap">
-      <div className={`gs-rail ${more.left ? 'more-l' : ''} ${more.right ? 'more-r' : ''}`}>
-        {more.left && (
-          <button type="button" className="gs-arrow left" aria-label="Show previous guns" onClick={() => page(-1)}>
-            ‹
-          </button>
-        )}
-        <div className="gs-cards" role="listbox" aria-label="Laser guns" ref={rail} onScroll={measure}>
-          {WEAPON_IDS.map((id) => {
-            const g = WEAPONS[id];
-            return (
-              <button
-                key={id}
-                type="button"
-                role="option"
-                aria-selected={value === id}
-                data-gun={id}
-                className={`gs-card ${value === id ? 'sel' : ''}`}
-                style={{ '--c': hex(g.ui) } as React.CSSProperties}
-                disabled={disabled}
-                onClick={() => pick(id)}
-              >
-                {id === equipped && <span className="gs-check" aria-label="Equipped">✓</span>}
-                <span className="gs-art">{thumbs[id] ? <img src={thumbs[id]} alt="" /> : <span className="gs-art-ph" />}</span>
-                <b>{g.name}</b>
-                <span className="gs-sub">{g.short}</span>
-              </button>
-            );
-          })}
-        </div>
-        {more.right && (
-          <button type="button" className="gs-arrow right" aria-label="Show more guns" onClick={() => page(1)}>
-            ›
-          </button>
-        )}
-      </div>
-      <div className="gs-dots">
-        {WEAPON_IDS.map((id) => (
-          <button
-            key={id}
-            type="button"
-            className={`gs-dot ${value === id ? 'on' : ''} ${seen.has(id) ? 'seen' : ''}`}
-            style={{ '--c': hex(WEAPONS[id].ui) } as React.CSSProperties}
-            aria-label={WEAPONS[id].name}
-            onClick={() => pick(id)}
-          />
-        ))}
-        {more.right && !swiped && (
-          <span className="gs-hint" aria-hidden="true">
-            {WEAPON_IDS.length - seen.size} more — swipe <span className="gs-hint-arrow">›</span>
-          </span>
-        )}
-      </div>
-
-    </div>
+    <CardRail
+      items={WEAPON_IDS.map((id) => ({ id, label: WEAPONS[id].name, color: hex(WEAPONS[id].ui) }))}
+      value={value}
+      onChange={onChange}
+      label="Laser guns"
+      noun="guns"
+      disabled={disabled}
+      cardClass={(_, on) => `gs-card ${on ? 'sel' : ''}`}
+      renderCard={(id) => (
+        <>
+          {id === equipped && <span className="gs-check" aria-label="Equipped">✓</span>}
+          <span className="gs-art">{thumbs[id] ? <img src={thumbs[id]} alt="" /> : <span className="gs-art-ph" />}</span>
+          <b>{WEAPONS[id].name}</b>
+          <span className="gs-sub">{WEAPONS[id].short}</span>
+        </>
+      )}
+    />
   );
 }
 

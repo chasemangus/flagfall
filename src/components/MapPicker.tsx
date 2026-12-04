@@ -3,6 +3,7 @@
 // Map choice: one card per map with a top-down layout preview drawn from the map data,
 // plus a "Random" card. Used by Play vs Bots, Custom Match and the online lobby.
 
+import CardRail from './CardRail';
 import { MAPS, MAP_IDS } from '../game/maps';
 import type { MapDef, MapId } from '../game/maps/types';
 import { THEMES } from '../client/themes';
@@ -108,43 +109,102 @@ function RandomPreview({ className }: { className?: string }) {
   );
 }
 
-export default function MapPicker({ value, onChange }: { value: MapChoice; onChange: (m: MapChoice) => void }) {
+const MAP_COLOR: Record<string, string> = {
+  neon: '#ff3bd4',
+  glacier: '#7fe3ff',
+  desert: '#ffb347',
+  volcano: '#ff5a2a',
+  jungle: '#45e07a',
+  sky: '#8ec5ff',
+  random: '#c9d4ff',
+};
+
+export default function MapPicker({ value, onChange, disabled }: { value: MapChoice; onChange: (m: MapChoice) => void; disabled?: boolean }) {
+  const choices: MapChoice[] = [...MAP_IDS, 'random'];
   return (
-    <div className="map-cards" role="radiogroup" aria-label="Map">
-      {MAP_IDS.map((id) => {
-        const m = MAPS[id];
-        return (
-          <button
-            key={id}
-            type="button"
-            role="radio"
-            aria-checked={value === id}
-            className={`map-card theme-${m.theme} ${value === id ? 'on' : ''}`}
-            onClick={() => onChange(id)}
-          >
-            <MapPreview map={m} className="map-prev" />
-            <span className="map-meta">
-              <b>{m.name}</b>
-              <span className="map-size">{m.size}</span>
+    <>
+      <CardRail
+        items={choices.map((id) => ({
+          id,
+          label: id === 'random' ? 'Random map' : MAPS[id].name,
+          color: MAP_COLOR[id === 'random' ? 'random' : MAPS[id].theme] ?? '#8ec5ff',
+        }))}
+        value={value}
+        onChange={onChange}
+        label="Map"
+        noun="maps"
+        colWidth={150}
+        disabled={disabled}
+        cardClass={(id, on) => `map-card theme-${id === 'random' ? 'random' : MAPS[id].theme} ${on ? 'on' : ''}`}
+        renderCard={(id) =>
+          id === 'random' ? (
+            <>
+              <RandomPreview className="map-prev" />
+              <span className="map-meta">
+                <b>Random</b>
+                <span className="map-size">Any</span>
+              </span>
+            </>
+          ) : (
+            <>
+              <MapPreview map={MAPS[id]} className="map-prev" />
+              <span className="map-meta">
+                <b>{MAPS[id].name}</b>
+                <span className="map-size">{MAPS[id].size}</span>
+              </span>
+            </>
+          )
+        }
+      />
+      <MapSummary choice={value} />
+    </>
+  );
+}
+
+/** The chosen map spelled out: a bigger preview, what it's like and what's on it. */
+export function MapSummary({ choice }: { choice: MapChoice }) {
+  const color = MAP_COLOR[choice === 'random' ? 'random' : MAPS[choice].theme] ?? '#8ec5ff';
+  if (choice === 'random') {
+    return (
+      <div className="gs-mini ms-mini" style={{ '--gun': color } as React.CSSProperties}>
+        <RandomPreview className="ms-prev" />
+        <div>
+          <div className="gs-mini-head">
+            <b>Random</b>
+            <span className="small">Any size</span>
+          </div>
+          <div className="small gs-mini-tag">A different arena every match, picked when it starts.</div>
+        </div>
+      </div>
+    );
+  }
+  const m = MAPS[choice];
+  const facts = [
+    m.islands?.length ? `${m.islands.length} islands` : null,
+    m.ramps.length ? `${m.ramps.length} ramps` : null,
+    m.jumpPads.length ? `${m.jumpPads.length} jump pads` : null,
+    m.turrets.length ? `${m.turrets.length} turrets` : null,
+    m.gates.length ? `${m.gates.length} timed gates` : null,
+    m.warps.length ? `${m.warps.length} warp portals` : null,
+    m.lava?.length ? 'lava' : null,
+  ].filter(Boolean);
+  return (
+    <div className="gs-mini ms-mini" style={{ '--gun': color } as React.CSSProperties}>
+      <MapPreview map={m} className="ms-prev" />
+      <div>
+        <div className="gs-mini-head">
+          <b>{m.name}</b>
+          <span className="small">{m.size}</span>
+        </div>
+        <div className="small gs-mini-tag">{m.blurb}</div>
+        <div className="ms-facts">
+          {facts.map((f) => (
+            <span key={f as string} className="ms-fact">
+              {f}
             </span>
-            <span className="map-blurb">{m.blurb}</span>
-          </button>
-        );
-      })}
-      <button
-        type="button"
-        role="radio"
-        aria-checked={value === 'random'}
-        className={`map-card theme-random ${value === 'random' ? 'on' : ''}`}
-        onClick={() => onChange('random')}
-      >
-        <RandomPreview className="map-prev" />
-        <span className="map-meta">
-          <b>Random</b>
-          <span className="map-size">Any</span>
-        </span>
-        <span className="map-blurb">A different arena every match.</span>
-      </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
