@@ -266,3 +266,53 @@ export function gunInstance(m: GunModel, length: number, ownMaterials: boolean):
   });
   return { group, materials };
 }
+
+// ------------------------------------------------------------------------------------------ props
+// Scenery props (Meshy): one mesh each, normalised here to stand on y = 0, centred, 1 unit tall, so a
+// placement matrix's scale is simply the prop's height. Many copies draw as one InstancedMesh.
+export interface PropModel {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+}
+const propCache = new Map<string, Promise<PropModel | null>>();
+
+export function loadProp(name: string): Promise<PropModel | null> {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  let p = propCache.get(name);
+  if (!p) {
+    loader ??= new GLTFLoader();
+    const l = loader;
+    p = new Promise((done) => {
+      l.load(
+        urlOf(`props/${name}.glb`),
+        (gltf) => {
+          gltf.scene.updateMatrixWorld(true);
+          const geos: THREE.BufferGeometry[] = [];
+          let material: THREE.Material | null = null;
+          gltf.scene.traverse((o) => {
+            const m = o as THREE.Mesh;
+            if (!m.isMesh) return;
+            geos.push(m.geometry.clone().applyMatrix4(m.matrixWorld));
+            material ??= m.material as THREE.Material;
+          });
+          if (!geos.length || !material) return done(null);
+          const geometry = geos[0]; // Meshy props are a single mesh
+          geometry.computeBoundingBox();
+          const b = geometry.boundingBox!;
+          const h = Math.max(0.001, b.max.y - b.min.y);
+          geometry.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
+          geometry.scale(1 / h, 1 / h, 1 / h);
+          geometry.computeBoundingSphere();
+          done({ geometry, material });
+        },
+        undefined,
+        (err) => {
+          console.warn(`[FLAGFALL] prop ${name} unavailable, keeping the simple scenery`, err);
+          done(null);
+        },
+      );
+    });
+    propCache.set(name, p);
+  }
+  return p;
+}

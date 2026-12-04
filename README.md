@@ -181,6 +181,10 @@ Walk Forward While Shooting, whose upper body is layered over the stance's legs 
 Laser guns are Meshy models too (`public/models/guns/<id>.glb`, ~3k triangles, made with `tools/meshy-prop.py`,
 normalised by `tools/pack-gun.mjs` to barrel +Z / grip at origin / 1 unit long with the muzzle point in extras); the block
 guns are the fallback, and the gun picker's cards are rendered from the models.
+Maps can use photo textures and 3D props (theme `photo` / `props`): the Jungle has seamless Meshy textures for the
+floor and stonework (`src/assets/textures`, made tileable by edge blending) and Meshy scenery in
+`public/models/props/` (tree, palm, fern bush, mossy rock, ruin pillar) drawn as instanced meshes, with the simple
+shapes as stand-ins until they load.
 The solo page loads them from `models/` next to the HTML, so publish `public/models/*.glb` as `models/*.glb`.
 
 ## 11. Known limitations / next steps

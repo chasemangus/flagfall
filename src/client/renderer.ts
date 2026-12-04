@@ -37,6 +37,7 @@ import { columnHeight, gateState, heightAt, inBounds, lowEdge, onGround, onUpper
 import { Avatar } from './avatar';
 import type { CameraRig } from './camera';
 import { rampPose } from './rampPose';
+import { loadProp } from './models';
 import type { Barrier, Bolt, GameEvent, GameView, Level, PlayerView, PowerKind, Ramp, Rect, Team, Trap, Turret } from '../game/types';
 
 
@@ -134,6 +135,8 @@ export class Renderer {
   private streakGeo = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, -0.5);
   private orbGeo = new THREE.SphereGeometry(1, 14, 10);
   private fxMats = new Map<string, THREE.Material>();
+  /** Photo textures by URL, and the repeated copies made from each (refreshed when the image arrives). */
+  private photos = new Map<string, { base: THREE.Texture; copies: THREE.Texture[]; ready: boolean }>();
   /** Short-lived glow sprites: muzzle flashes and impact flashes. */
   private flashes: { sprite: THREE.Sprite; age: number; dur: number; size: number; grow: number }[] = [];
   /** Beam Lance shots: short-lived glowing lines. */
@@ -450,6 +453,28 @@ export class Renderer {
   }
 
   /** One big painted floor across the whole arena (maps without islands). */
+  /** A repeating copy of a photo texture (loads once per URL; copies update when it arrives). */
+  private photo(url: string, rx: number, ry: number) {
+    let e = this.photos.get(url);
+    if (!e) {
+      const entry: { base: THREE.Texture; copies: THREE.Texture[]; ready: boolean } = { base: null as unknown as THREE.Texture, copies: [], ready: false };
+      entry.base = new THREE.TextureLoader().load(url, () => {
+        entry.ready = true;
+        for (const c of entry.copies) c.needsUpdate = true;
+      });
+      this.photos.set(url, entry);
+      e = entry;
+    }
+    const t = e.base.clone();
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    t.repeat.set(rx, ry);
+    if (e.ready) t.needsUpdate = true;
+    e.copies.push(t);
+    return t;
+  }
+
   private buildFloor() {
     // ---- Floor: hex tiles, panel seams, team zones, lanes, base hazard rings
     const c = document.createElement('canvas');
@@ -463,8 +488,11 @@ export class Renderer {
     const grad = g.createLinearGradient(0, 0, TW, 0);
     T.floor.stops.forEach((col, i) => grad.addColorStop(i / (T.floor.stops.length - 1), col));
     g.fillStyle = grad;
-    g.fillRect(0, 0, TW, TH);
-    if (T.floor.style === 'hex') {
+    // with a photo floor this canvas only carries the markings, laid over the photo
+    if (!T.photo) g.fillRect(0, 0, TW, TH);
+    if (T.photo) {
+      /* the photo is the ground */
+    } else if (T.floor.style === 'hex') {
       // hex tiles
       const hr = 1.15 * PX; // hex radius
       const hw = Math.sqrt(3) * hr;
@@ -574,6 +602,23 @@ export class Renderer {
     floor.receiveShadow = true;
     floor.name = 'floor';
     this.scene.add(floor);
+    if (T.photo) {
+      // realistic ground: the photo tile repeated across the arena, with the markings canvas on top
+      const ph = T.photo;
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(HALF_W * 2, HALF_D * 2),
+        new THREE.MeshStandardMaterial({ map: this.photo(ph.ground, (HALF_W * 2) / ph.groundTile, (HALF_D * 2) / ph.groundTile), roughness: 0.95, metalness: 0 }),
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      this.scene.add(ground);
+      const fm = floor.material as THREE.MeshStandardMaterial;
+      fm.transparent = true;
+      fm.depthWrite = false;
+      floor.position.y = 0.006;
+      floor.receiveShadow = false;
+      floor.renderOrder = 1;
+    }
 
     // Flowing energy veins toward each base (scrolling, additive)
     const vc = document.createElement('canvas');
@@ -746,6 +791,19 @@ export class Renderer {
     const addBox = (x: number, z: number, w: number, d: number, h: number, panelled = false) => {
       const geo = new THREE.BoxGeometry(w, h, d);
       let mat: THREE.Material = wallMat;
+      if (T.photo) {
+        // realistic stone: the photo tiled along the wall's length and up its height
+        const ph = T.photo;
+        const m = new THREE.Mesh(
+          geo,
+          std(0xffffff, { map: this.photo(ph.wall, Math.max(1, Math.round(Math.max(w, d) / ph.wallTile)), Math.max(1, Math.round(h / (ph.wallTile * 0.6)))), roughness: 0.95, metalness: 0 }),
+        );
+        m.position.set(x, h / 2, z);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        this.scene.add(m);
+        return;
+      }
       if (panelled) {
         const map = panelTex.clone();
         const em = emissiveTex.clone();
@@ -1529,14 +1587,16 @@ export class Renderer {
         g.stroke();
       }
     }
-    const tex = new THREE.CanvasTexture(c);
+    let tex: THREE.Texture = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(24, 24);
     tex.colorSpace = THREE.SRGBColorSpace;
+    if (T.photo) tex = this.photo(T.photo.ground, 700 / (T.photo.groundTile * 1.6), 700 / (T.photo.groundTile * 1.6));
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(700, 700),
       new THREE.MeshStandardMaterial({
         map: tex,
+        color: T.photo ? 0x8a9a80 : 0xffffff, // a touch darker than the arena floor
         roughness: T.id === 'glacier' ? 0.6 : 0.95,
         metalness: 0,
         emissive: T.id === 'volcano' ? 0xffffff : 0x000000,
@@ -1573,11 +1633,24 @@ export class Renderer {
       return out;
     };
     const instanced = (geo: THREE.BufferGeometry, mat: THREE.Material, list: THREE.Matrix4[]) => {
-      if (!list.length) return;
+      if (!list.length) return null;
       const im = new THREE.InstancedMesh(geo, mat, list.length);
       list.forEach((m, i) => im.setMatrixAt(i, m));
       im.instanceMatrix.needsUpdate = true;
       this.scene.add(im);
+      return im;
+    };
+    /** Realistic prop copies at `list` (scale = height); the simple shapes in `stand_ins` go once it loads. */
+    const prop = (name: string, list: THREE.Matrix4[], standIns: (THREE.Object3D | null)[], shadows = false) => {
+      if (!T.props || !list.length) return;
+      void loadProp(name).then((pm) => {
+        if (!pm || this.disposed) return;
+        const im = instanced(pm.geometry, pm.material, list);
+        if (!im) return;
+        im.castShadow = shadows;
+        im.receiveShadow = true;
+        for (const o of standIns) if (o) this.scene.remove(o);
+      });
     };
     const place = (x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw = Math.random() * Math.PI * 2, tilt = 0) => {
       q.setFromAxisAngle(up, yaw);
@@ -1719,29 +1792,89 @@ export class Renderer {
         const crowns2: THREE.Matrix4[] = [];
         const ferns: THREE.Matrix4[] = [];
         const ruins: THREE.Matrix4[] = [];
+        // where the realistic props go (scale = height in metres)
+        const treeAt: THREE.Matrix4[] = [];
+        const palmAt: THREE.Matrix4[] = [];
+        const fernAt: THREE.Matrix4[] = [];
+        const ruinAt: THREE.Matrix4[] = [];
+        const rockAt: THREE.Matrix4[] = [];
         for (const p of spots(90, 4, 80)) {
           const h = 8 + p.r * 10;
           trunks.push(place(p.x, h / 2 - 0.4, p.z, 0.5 + p.r * 0.4, h, 0.5 + p.r * 0.4, 0));
           const s = 3.5 + p.r * 3;
           crowns.push(place(p.x, h, p.z, s * 1.2, s * 0.7, s * 1.2));
           crowns2.push(place(p.x + (Math.random() - 0.5) * 2, h + s * 0.45, p.z + (Math.random() - 0.5) * 2, s * 0.8, s * 0.55, s * 0.8));
+          const H = h + s * 0.9;
+          if (Math.random() < 0.3) palmAt.push(place(p.x, -0.4, p.z, H * 0.85, H * 0.85, H * 0.85));
+          else treeAt.push(place(p.x, -0.4, p.z, H, H, H));
         }
         for (const p of spots(80, 1.5, 30)) {
           const s = 0.8 + p.r * 1.4;
           ferns.push(place(p.x, s * 0.3 - 0.3, p.z, s * 1.3, s * 0.6, s * 1.3));
+          fernAt.push(place(p.x, -0.45, p.z, s * 1.1, s * 1.1, s * 1.1));
         }
         for (const p of spots(24, 3, 30)) {
           const s = 1 + p.r * 2;
           ruins.push(place(p.x, s * 0.5 - 0.4, p.z, s * 1.4, s, s, undefined, (Math.random() - 0.5) * 0.4));
+          if (Math.random() < 0.55) ruinAt.push(place(p.x, -0.5, p.z, s * 1.8, s * 1.8, s * 1.8, undefined, (Math.random() - 0.5) * 0.15));
+          else rockAt.push(place(p.x, -0.45, p.z, s * 0.9, s * 0.9, s * 0.9));
         }
-        instanced(new THREE.CylinderGeometry(0.7, 1, 1, 7), std(0x5a3a22, { roughness: 1, metalness: 0 }), trunks);
-        instanced(new THREE.IcosahedronGeometry(1, 0), std(0x2f6a2a, { roughness: 0.9, metalness: 0, flatShading: true }), crowns);
-        instanced(new THREE.IcosahedronGeometry(1, 0), std(0x4a8a34, { roughness: 0.9, metalness: 0, flatShading: true }), crowns2);
-        instanced(new THREE.IcosahedronGeometry(1, 0), std(0x3a7a2a, { roughness: 0.9, metalness: 0, flatShading: true }), ferns);
-        instanced(new THREE.BoxGeometry(1, 1, 1), std(0x7a7a62, { roughness: 0.95, metalness: 0 }), ruins);
+        for (const p of spots(30, 2, 45)) rockAt.push(place(p.x, -0.45, p.z, 0.6 + p.r * 1.6, 0.6 + p.r * 1.6, 0.6 + p.r * 1.6));
+        const tr = instanced(new THREE.CylinderGeometry(0.7, 1, 1, 7), std(0x5a3a22, { roughness: 1, metalness: 0 }), trunks);
+        const c1 = instanced(new THREE.IcosahedronGeometry(1, 0), std(0x2f6a2a, { roughness: 0.9, metalness: 0, flatShading: true }), crowns);
+        const c2 = instanced(new THREE.IcosahedronGeometry(1, 0), std(0x4a8a34, { roughness: 0.9, metalness: 0, flatShading: true }), crowns2);
+        const fe = instanced(new THREE.IcosahedronGeometry(1, 0), std(0x3a7a2a, { roughness: 0.9, metalness: 0, flatShading: true }), ferns);
+        const ru = instanced(new THREE.BoxGeometry(1, 1, 1), std(0x7a7a62, { roughness: 0.95, metalness: 0 }), ruins);
+        prop('jungle-tree', treeAt, [tr, c1, c2]);
+        prop('jungle-palm', palmAt, []);
+        prop('jungle-fern', fernAt, [fe]);
+        prop('jungle-ruin', ruinAt, [ru]);
+        prop('jungle-rock', rockAt, []);
+        if (T.props) this.buildSunShafts();
         break;
       }
     }
+  }
+
+  /** Jungle: soft beams of sunlight slanting down through the canopy around the arena. */
+  private buildSunShafts() {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 256;
+    const g = c.getContext('2d')!;
+    const lin = g.createLinearGradient(0, 0, 0, 256);
+    lin.addColorStop(0, 'rgba(255,250,210,0)');
+    lin.addColorStop(0.25, 'rgba(255,250,210,0.55)');
+    lin.addColorStop(1, 'rgba(255,250,210,0)');
+    g.fillStyle = lin;
+    g.fillRect(0, 0, 64, 256);
+    const side = g.createLinearGradient(0, 0, 64, 0);
+    side.addColorStop(0, 'rgba(0,0,0,1)');
+    side.addColorStop(0.5, 'rgba(0,0,0,0)');
+    side.addColorStop(1, 'rgba(0,0,0,1)');
+    g.globalCompositeOperation = 'destination-out';
+    g.fillStyle = side;
+    g.fillRect(0, 0, 64, 256);
+    const tex = new THREE.CanvasTexture(c);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+    const geo = new THREE.PlaneGeometry(1, 1);
+    for (let i = 0; i < 14; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 1 + Math.random() * 0.25;
+      const x = Math.cos(a) * (HALF_W + 4) * d;
+      const z = Math.sin(a) * (HALF_D + 4) * d;
+      const w = 2.5 + Math.random() * 4;
+      const h = 20 + Math.random() * 10;
+      for (const turn of [0, Math.PI / 2]) {
+        const m = new THREE.Mesh(geo, mat);
+        m.scale.set(w, h, 1);
+        m.position.set(x, h / 2 - 1, z);
+        m.rotation.set(0, turn + a, 0.28); // slanting like late-morning sun
+        this.scene.add(m);
+      }
+    }
+    const phase = Math.random() * 6;
+    this.life.push({ update: (t) => (mat.opacity = 0.26 + Math.sin(t * 0.35 + phase) * 0.06) });
   }
 
   /** Volcano: molten lava over the LAVA hazard rects, with a dark crust rim. */
@@ -2000,7 +2133,9 @@ export class Renderer {
     this.scene.add(new THREE.LineSegments(rg, rail));
 
     // Ramps: sloped glass deck + a solid wedge underneath
-    const wedgeMat = std(T.ramp.color, T.id === 'neon' ? { emissive: 0x0b1240, emissiveIntensity: 0.8, metalness: 0.5, side: THREE.DoubleSide } : { emissive: T.ramp.emissive, emissiveIntensity: 0.4, metalness: 0.05, roughness: 0.9, side: THREE.DoubleSide });
+    const stoneOr = (fallback: THREE.Material, rx = 1 / 2.4, ry = 1 / 2.4) =>
+      T.photo ? std(0xd8d8d0, { map: this.photo(T.photo.wall, rx, ry), roughness: 0.95, metalness: 0, side: THREE.DoubleSide }) : fallback;
+    const wedgeMat = stoneOr(std(T.ramp.color, T.id === 'neon' ? { emissive: 0x0b1240, emissiveIntensity: 0.8, metalness: 0.5, side: THREE.DoubleSide } : { emissive: T.ramp.emissive, emissiveIntensity: 0.4, metalness: 0.05, roughness: 0.9, side: THREE.DoubleSide }));
     for (const r of RAMPS) {
       const ax = r.axis === 'x';
       const low = lowEdge(r);
@@ -2040,7 +2175,10 @@ export class Renderer {
     const ringMat = new THREE.MeshBasicMaterial({ color: T.pillar.ring });
     for (const p of PILLARS) {
       const h = columnHeight(p) - 0.1; // stop just under the deck or ramp it holds up
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(p.hw, p.hw, h, 12), pillarMat);
+      const col = new THREE.Mesh(
+        new THREE.CylinderGeometry(p.hw, p.hw, h, 12),
+        T.photo ? std(0xe0e0d8, { map: this.photo(T.photo.wall, 1, Math.max(1, Math.round(h / 2))), roughness: 0.95, metalness: 0 }) : pillarMat,
+      );
       col.position.set(p.x, h / 2, p.z);
       this.scene.add(col);
       for (const k of h > UPPER_Y ? [0.3, 0.55, 0.8] : [0.6]) {
@@ -2713,11 +2851,30 @@ export class Renderer {
   /** One tower obstacle, styled by theme (all styles keep the same round footprint). */
   private buildTower(t: { x: number; z: number; r: number }) {
     const T = this.T;
+    const built: THREE.Object3D[] = [];
     const add = (m: THREE.Object3D, x: number, y: number, z: number) => {
       m.position.set(x, y, z);
       this.scene.add(m);
+      built.push(m);
       return m;
     };
+    if (T.tower === 'tree' && T.props) {
+      // a realistic jungle tree replaces the simple one once its model arrives (the trunk is what you bump into)
+      void loadProp('jungle-tree').then((pm) => {
+        if (!pm || this.disposed) return;
+        const tree = new THREE.Mesh(pm.geometry, pm.material);
+        const H = 8 + (Math.abs(t.x * 7 + t.z * 3) % 2);
+        // a little stouter than the model so the trunk roughly fills the solid trunk you bump into
+        const k = Math.min(1.5, Math.max(1, (t.r * 2) / (H * 0.1)));
+        tree.scale.set(H * k, H, H * k);
+        tree.position.set(t.x, -0.2, t.z);
+        tree.rotation.y = (t.x * 13 + t.z * 7) % (Math.PI * 2);
+        tree.castShadow = true;
+        tree.receiveShadow = true;
+        this.scene.add(tree);
+        for (const o of built) this.scene.remove(o);
+      });
+    }
     switch (T.tower) {
       case 'coolant': {
         add(new THREE.Mesh(new THREE.CylinderGeometry(t.r, t.r * 1.08, 3.6, 28), std(0x232b5c, { metalness: 0.75, roughness: 0.3 })), t.x, 1.8, t.z);

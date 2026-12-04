@@ -1,6 +1,10 @@
 // Visual themes, one per map style. The renderer reads these instead of hard-coded colours;
 // the NEON theme reproduces the original look exactly.
 import type { ThemeId } from '../game/maps/types';
+import jungleGround from '../assets/textures/jungle-ground.webp';
+import jungleWall from '../assets/textures/jungle-wall.webp';
+
+const url = (a: string | { src: string }) => (typeof a === 'string' ? a : a.src);
 
 export type Skyline = 'city' | 'peaks' | 'dunes' | 'volcanoes' | 'canopy' | 'clouds';
 export type FloorStyle = 'hex' | 'snow' | 'sand' | 'basalt' | 'moss' | 'grass';
@@ -28,6 +32,10 @@ export interface Theme {
   /** Team energy veins on the floor (0 = off). */
   veins: number;
   wall: { style: WallStyle; color: number; hi: string; lo: string; seam: string; edge: number; edgeOpacity: number; trim: number | null };
+  /** Photo textures (seamless tiles) for a realistic floor and walls, metres per tile; painted look when absent. */
+  photo?: { ground: string; groundTile: number; wall: string; wallTile: number };
+  /** Realistic 3D scenery props (public/models/props/<name>.glb) replacing the simple shapes, when present. */
+  props?: boolean;
   /** Raised arena rim. */
   rimSlab: { color: number; strip: number };
   fence: string; // rgba prefix like 'rgba(110,243,255,'
@@ -234,6 +242,8 @@ export const THEMES: Record<ThemeId, Theme> = {
     warp: { rim: 0x7affc8, swirl: 'rgba(150,255,200,0.9)' },
     weather: 'fireflies',
     dust: 0xd8ff8a,
+    photo: { ground: url(jungleGround), groundTile: 3.2, wall: url(jungleWall), wallTile: 2.4 },
+    props: true,
   },
   sky: {
     id: 'sky',

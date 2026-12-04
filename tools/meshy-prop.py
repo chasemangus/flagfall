@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Meshy pipeline for a hand-held prop (FLAGFALL guns): clean reference (image-to-image) -> textured image-to-3d -> remesh.
-Usage: python3 tools/meshy-prop.py <name> <reference.png> "<redraw prompt>" [polycount]"""
+Usage: python3 tools/meshy-prop.py <name> <reference.png | -> "<prompt>" [polycount]
+(a reference of "-" draws the concept from the prompt alone with text-to-image)"""
 import json, subprocess, sys, os
 
 NAME, REF, PROMPT = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -35,13 +36,16 @@ def wait(resource, tid, proj, stage):
         raise SystemExit(f"[{NAME}] {stage} ended {t.get('status')}")
 
 
-r = run(["image-to-image", "create", "--ai-model", "nano-banana-2", "--aspect-ratio", "4:3", "--prompt", PROMPT,
-         "--reference-image-urls", REF, "--async"])
-ref_id = r["task_id"]
-PROJ = os.path.relpath(run(["project", "init", "--root", "meshy_output", "--name", f"gun-{NAME}", "--task-id", ref_id,
-                            "--task-type", "image-to-image"] + WS)["project_dir"])
+KIND = "text-to-image" if REF == "-" else "image-to-image"
+args = ["--ai-model", "nano-banana-2", "--aspect-ratio", "1:1" if REF == "-" else "4:3", "--prompt", PROMPT, "--async"]
+if REF != "-":
+    args += ["--reference-image-urls", REF]
+ref_id = run([KIND, "create"] + args)["task_id"]
+PREFIX = os.environ.get("PROP_PREFIX", "gun")
+PROJ = os.path.relpath(run(["project", "init", "--root", "meshy_output", "--name", f"{PREFIX}-{NAME}", "--task-id", ref_id,
+                            "--task-type", KIND] + WS)["project_dir"])
 log("project", PROJ)
-wait("image-to-image", ref_id, PROJ, "reference")
+wait(KIND, ref_id, PROJ, "reference")
 run(["download", "--task-json", f"{PROJ}/task_{ref_id}.json", "--kind", "image", "--output-dir", PROJ, "--project", PROJ, "--stage", "reference"] + WS)
 
 r = run(["image-to-3d", "create", "--input-task-id", ref_id, "--model-type", "standard", "--should-texture", "true", "--enable-pbr", "true",

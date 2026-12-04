@@ -9,5 +9,10 @@
   "guns/lance.glb": "/_blob/e0974bf61938a8bcc4ed38e1dca77a86",
   "guns/cryo.glb": "/_blob/9727d2ce131bff588ac94f72880b5a28",
   "guns/scatter.glb": "/_blob/ad73e78a21958ffcc4da6ca1ea202430",
-  "guns/nova.glb": "/_blob/0c8c8662890f7adc472709cc7e873534"
+  "guns/nova.glb": "/_blob/0c8c8662890f7adc472709cc7e873534",
+  "props/jungle-tree.glb": "/_blob/db6b541db24b1bccb75c88b4b749ab04",
+  "props/jungle-palm.glb": "/_blob/4726b0e894afe9f38fd89a7acaceaf9c",
+  "props/jungle-fern.glb": "/_blob/c94c7c11a44a85bd8418e537116ce597",
+  "props/jungle-rock.glb": "/_blob/f2cf1007fec38255de56a1fc1791032d",
+  "props/jungle-ruin.glb": "/_blob/d87682217606d20919fee635b66be576"
 }
