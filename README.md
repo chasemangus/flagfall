@@ -175,6 +175,9 @@ brutes) and run (runners).
 A model file is a ~10k-triangle textured, rigged body plus `idle`, `walk` and `run` clips, made with
 Meshy (image → A-pose reference → image-to-3D → remesh → rigging + idle animation), then packed with
 `tools/meshy-character.py` (the Meshy steps) and `tools/pack.sh` (resize/webp + `tools/pack-character.mjs`). Players get a team-colour rim glow on it.
+Laser guns are Meshy models too (`public/models/guns/<id>.glb`, ~3k triangles, made with `tools/meshy-prop.py`,
+normalised by `tools/pack-gun.mjs` to barrel +Z / grip at origin / 1 unit long with the muzzle point in extras); the block
+guns are the fallback, and the gun picker's cards are rendered from the models.
 The solo page loads them from `models/` next to the HTML, so publish `public/models/*.glb` as `models/*.glb`.
 
 ## 11. Known limitations / next steps

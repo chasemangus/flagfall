@@ -7,7 +7,7 @@ import { weaponOf, type WeaponDef } from '../game/weapons';
 import * as THREE from 'three';
 import { CLASSES, TEAM_COLORS } from '../game/constants';
 import { skinById } from '../game/cosmetics';
-import { cancelModel, instantiate, requestModel, type CharacterModel, type ModelInstance, type ModelKey } from './models';
+import { cancelGun, cancelModel, gunInstance, instantiate, requestGun, requestModel, type CharacterModel, type GunModel, type ModelInstance, type ModelKey } from './models';
 import type { ClassId, PlayerView, Team } from '../game/types';
 
 export type Relation = 'me' | 'friend' | 'enemy' | 'preview';
@@ -25,6 +25,9 @@ export interface AvatarOpts {
 }
 
 export const AVATAR_SCALE = 1.3;
+
+/** Length of each gun model in the hand (avatar units, before AVATAR_SCALE). */
+export const GUN_LENGTH: Record<string, number> = { pulse: 0.7, twin: 0.72, lance: 0.92, cryo: 0.72, scatter: 0.68, nova: 0.8 };
 
 /** Eye / visor glow per class (standard skin), matched to the class art. */
 const CLASS_EYES: Record<ClassId, number> = { scout: 0xff3a1f, engineer: 0x4cb8ff, guardian: 0x6ef3ff, shadow: 0xc77dff };
@@ -102,6 +105,30 @@ export class Avatar {
     if (!this.disposed) this.useModel(m);
   };
   private static tmpV = new THREE.Vector3();
+  private readonly onGun = (m: GunModel) => {
+    if (!this.disposed) this.useGun(m);
+  };
+
+  /** Swap the block blaster for the gun's realistic model (a small glow at the muzzle still flares on each shot). */
+  private useGun(m: GunModel) {
+    const w = weaponOf(this.opts.weapon);
+    for (const c of [...this.gun.children]) {
+      this.gun.remove(c);
+      c.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    }
+    const len = GUN_LENGTH[w.id] ?? 0.62;
+    const inst = gunInstance(m, len, true);
+    inst.group.position.set(0, -0.02, -0.04);
+    this.gun.add(inst.group);
+    this.mats.push(...inst.materials);
+    const hex = w.color ?? TEAM_COLORS[this.opts.team].glowHex;
+    const tip = new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 2.2, transparent: true });
+    this.mats.push(tip);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), tip);
+    glow.position.copy(m.muzzle).multiplyScalar(len).add(inst.group.position);
+    this.gun.add(glow);
+    this.gunTip = tip;
+  }
   private zSkin?: THREE.MeshStandardMaterial;
   private hitT = 1;
 
@@ -223,6 +250,10 @@ export class Avatar {
     this.armR.add(this.gun);
     this.gunTip = buildGunModel(this.gun, weaponOf(opts.weapon), team.glowHex, M);
     if (Z) this.gun.visible = false;
+    else {
+      const gm = requestGun(weaponOf(opts.weapon).id, this.onGun);
+      if (gm) this.useGun(gm);
+    }
 
     // Head base (each class adds a hood or a helmet on top)
     this.head.position.set(0, 1.6, 0);
@@ -736,6 +767,7 @@ export class Avatar {
   dispose() {
     this.disposed = true;
     cancelModel(this.modelKey, this.onModel);
+    cancelGun(weaponOf(this.opts.weapon).id, this.onGun);
     this.model?.mixer.stopAllAction();
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;

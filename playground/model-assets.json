@@ -3,5 +3,11 @@
   "engineer.glb": "/_blob/324a457b19b89635d270849942076dbe",
   "guardian.glb": "/_blob/a3b78718c9dfeb2a3eb6f438d8a681d0",
   "shadow.glb": "/_blob/6a7690d47805ba3d41132b0924922505",
-  "zombie.glb": "/_blob/7f1ed6457886ea7a5daabc49541ae2d2"
+  "zombie.glb": "/_blob/7f1ed6457886ea7a5daabc49541ae2d2",
+  "guns/pulse.glb": "/_blob/2c0bb43c5f751c0e0fb3da022ab44168",
+  "guns/twin.glb": "/_blob/767796f236e5e0bf7660fb37c5b54013",
+  "guns/lance.glb": "/_blob/e0974bf61938a8bcc4ed38e1dca77a86",
+  "guns/cryo.glb": "/_blob/9727d2ce131bff588ac94f72880b5a28",
+  "guns/scatter.glb": "/_blob/ad73e78a21958ffcc4da6ca1ea202430",
+  "guns/nova.glb": "/_blob/0c8c8662890f7adc472709cc7e873534"
 }

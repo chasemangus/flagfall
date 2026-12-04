@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { buildGunModel } from '../client/avatar';
+import { gunInstance, gunsReady, requestGun } from '../client/models';
 import CardRail from './CardRail';
 import type { Profile } from '../game/progression';
 import { equipped } from '../game/progression';
@@ -14,8 +15,10 @@ const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 
 /** A standalone gun model, posed for display (barrel pointing right). */
 function gunGroup(w: WeaponDef) {
-  const inner = new THREE.Group();
-  buildGunModel(inner, w, w.ui, (p) => new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.3, ...p }));
+  let inner = new THREE.Group();
+  const gm = requestGun(w.id);
+  if (gm) inner = gunInstance(gm, 1, false).group; // the realistic model once it has loaded
+  else buildGunModel(inner, w, w.ui, (p) => new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.3, ...p }));
   // centre it: the models run from the grip (z≈-0.05) to the muzzle (z≈0.45–0.78)
   const bb = new THREE.Box3().setFromObject(inner);
   const c = new THREE.Vector3();
@@ -44,8 +47,12 @@ function lights(scene: THREE.Scene, color: number) {
 
 // ---------------------------------------------------------------- card thumbnails (rendered once)
 let thumbCache: Partial<Record<WeaponId, string>> | null = null;
+let thumbsHaveModels = false;
+/** Card renders of every gun; call again after gunsReady() to swap in the realistic models. */
 export function renderThumbs(): Partial<Record<WeaponId, string>> {
-  if (thumbCache) return thumbCache;
+  const modelsIn = WEAPON_IDS.every((id) => !!requestGun(id));
+  if (thumbCache && (thumbsHaveModels || !modelsIn)) return thumbCache;
+  thumbsHaveModels = modelsIn;
   const out: Partial<Record<WeaponId, string>> = {};
   try {
     const canvas = document.createElement('canvas');
@@ -136,16 +143,21 @@ function GunStage({ weapon }: { weapon: WeaponId }) {
     ped.add(beam);
 
     let gun: THREE.Group | null = null;
+    let cur: WeaponId = weapon;
+    let alive = true;
+    void gunsReady().then(() => alive && show(cur)); // swap in the realistic model once it's here
     const show = (id: WeaponId) => {
       const w = WEAPONS[id];
       if (gun) {
         scene.remove(gun);
         gun.traverse((o) => {
+          if (o.userData.sharedModel) return; // shared with the model cache
           const m = o as THREE.Mesh;
           m.geometry?.dispose();
           (m.material as THREE.Material | undefined)?.dispose?.();
         });
       }
+      cur = id;
       gun = gunGroup(w);
       scene.add(gun);
       const c = new THREE.Color(w.ui);
@@ -182,6 +194,7 @@ function GunStage({ weapon }: { weapon: WeaponId }) {
     };
     raf = requestAnimationFrame(loop);
     return () => {
+      alive = false;
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
       api.current = null;
@@ -253,6 +266,7 @@ export function GunRail({
   useEffect(() => {
     if (given) return;
     const t = setTimeout(() => setOwn(renderThumbs()), 30);
+    void gunsReady().then(() => setOwn(renderThumbs()));
     return () => clearTimeout(t);
   }, [given]);
   const thumbs = given ?? own;
@@ -326,6 +340,7 @@ export default function GunSelectScreen({
   useEffect(() => {
     // render the card art after first paint so the screen opens instantly
     const t = setTimeout(() => setThumbs(renderThumbs()), 30);
+    void gunsReady().then(() => setThumbs(renderThumbs()));
     return () => clearTimeout(t);
   }, []);
   const w = WEAPONS[sel];
@@ -370,7 +385,7 @@ export default function GunSelectScreen({
             <span className="gs-ic">{StatIcon.shot}</span>
             {shotLine(w)}
           </div>
-          {w.color === null && <p className="gs-note">Glows in your team’s colour in matches.</p>}
+          {w.color === null && <p className="gs-note">Its shots and muzzle glow in your team’s colour in matches.</p>}
         </div>
       </section>
 

@@ -160,3 +160,100 @@ export function instantiate(m: CharacterModel, teamHex: number, castShadows: boo
   }
   return { root, mixer, actions, materials, rightHand: find('RightHand'), head: find('Head'), rim, rimStrength };
 }
+
+// ------------------------------------------------------------------------------------------- guns
+// Laser guns (made with Meshy): each GLB is normalised to 1 unit long, grip at the origin, barrel along +Z,
+// with its muzzle point in the root's extras. The block guns from buildGunModel stay as the fallback.
+export interface GunModel {
+  scene: THREE.Object3D;
+  muzzle: THREE.Vector3;
+}
+const GUN_IDS = ['pulse', 'twin', 'lance', 'cryo', 'scatter', 'nova'];
+const gunReady = new Map<string, GunModel>();
+const gunFailed = new Set<string>();
+const gunWaiting = new Map<string, Set<(m: GunModel) => void>>();
+let gunsSettled: Promise<void> | null = null;
+
+/** The gun model if loaded; otherwise starts loading it and calls `onReady` later (unless it fails). */
+export function requestGun(id: string, onReady?: (m: GunModel) => void): GunModel | null {
+  if (!GUN_IDS.includes(id) || gunFailed.has(id) || typeof window === 'undefined') return null;
+  const got = gunReady.get(id);
+  if (got) return got;
+  let set = gunWaiting.get(id);
+  if (!set) {
+    set = new Set();
+    gunWaiting.set(id, set);
+    loader ??= new GLTFLoader();
+    loader.load(
+      urlOf(`guns/${id}.glb`),
+      (gltf) => {
+        const top = gltf.scene.children[0];
+        const mz = (top?.userData?.muzzle as number[] | undefined) ?? [0, 0.1, 0.65];
+        const m: GunModel = { scene: gltf.scene, muzzle: new THREE.Vector3(mz[0], mz[1], mz[2]) };
+        gunReady.set(id, m);
+        for (const cb of gunWaiting.get(id) ?? []) cb(m);
+        gunWaiting.delete(id);
+      },
+      undefined,
+      (err) => {
+        console.warn(`[FLAGFALL] ${id} gun model unavailable, using the built-in gun`, err);
+        gunFailed.add(id);
+        gunWaiting.delete(id);
+      },
+    );
+  }
+  if (onReady) set.add(onReady);
+  return null;
+}
+
+export function cancelGun(id: string, onReady: (m: GunModel) => void) {
+  gunWaiting.get(id)?.delete(onReady);
+}
+
+/** Resolves once every gun has loaded or failed (for the picker's card renders). */
+export function gunsReady(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve();
+  gunsSettled ??= Promise.all(
+    GUN_IDS.map(
+      (id) =>
+        new Promise<void>((done) => {
+          if (requestGun(id, () => done()) || gunFailed.has(id)) return done();
+          // also settle on failure
+          const poll = setInterval(() => {
+            if (gunReady.has(id) || gunFailed.has(id)) {
+              clearInterval(poll);
+              done();
+            }
+          }, 250);
+        }),
+    ),
+  ).then(() => undefined);
+  return gunsSettled;
+}
+
+export const gunLoaded = (id: string) => gunReady.has(id);
+
+/** A copy of the gun `length` units long (grip at the origin, barrel +Z). Own materials when `ownMaterials`. */
+export function gunInstance(m: GunModel, length: number, ownMaterials: boolean): { group: THREE.Group; materials: THREE.MeshStandardMaterial[] } {
+  const group = new THREE.Group();
+  const body = m.scene.clone(true);
+  body.scale.setScalar(length);
+  group.add(body);
+  const materials: THREE.MeshStandardMaterial[] = [];
+  const copies = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+  body.traverse((o) => {
+    o.userData.sharedModel = true;
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || !ownMaterials) return;
+    const src = mesh.material as THREE.MeshStandardMaterial;
+    let mat = copies.get(src);
+    if (!mat) {
+      mat = src.clone();
+      mat.transparent = true;
+      copies.set(src, mat);
+      materials.push(mat);
+    }
+    mesh.material = mat;
+  });
+  return { group, materials };
+}

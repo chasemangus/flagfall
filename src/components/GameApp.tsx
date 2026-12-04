@@ -26,6 +26,7 @@ import GameScreen from './GameScreen';
 import GaragePreview from './GaragePreview';
 import { WEAPONS, WEAPON_IDS, type WeaponId } from '../game/weapons';
 import GunSelectScreen, { GunRail, GunSummary, renderThumbs } from './GunSelect';
+import { gunsReady } from '../client/models';
 import ModePicker, { MODES } from './ModePicker';
 import { HERO_SRC, MenuBackdrop, MenuIcons } from './MenuArt';
 import HowToPlay from './HowToPlay';
@@ -761,6 +762,7 @@ function GarageScreen({
   const [gunArt, setGunArt] = useState<Partial<Record<WeaponId, string>>>({});
   useEffect(() => {
     const t = setTimeout(() => setGunArt(renderThumbs()), 60);
+    void gunsReady().then(() => setGunArt(renderThumbs()));
     return () => clearTimeout(t);
   }, []);
   const [cls, setCls] = useState<ClassId>(profile.loadout.cls);
