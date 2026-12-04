@@ -112,16 +112,33 @@ async function startMatch(roomId: string, code: string, seq: number, map?: strin
     {
       sendTeam: (team, view) => {
         const ch = m.teamCh[team];
-        if (ch) void ch.send({ type: 'broadcast', event: 's', payload: view });
+        // only over the live socket (never the slow REST fallback)
+        if (ch && ch.state === 'joined') void ch.send({ type: 'broadcast', event: 's', payload: view });
       },
     },
     (result) => void finishMatch(m, result),
     { snapshotHz: SNAPSHOT_HZ, map },
   );
 
+  // Join every channel first, so the match clock (countdown) only starts once snapshots can flow.
+  const joins: Promise<string>[] = [];
+  const subscribe = (ch: RealtimeChannel) =>
+    joins.push(
+      new Promise((done) => {
+        const timer = setTimeout(() => done('TIMED_OUT'), 8000);
+        ch.subscribe((status, err) => {
+          if (status === 'SUBSCRIBED') {
+            clearTimeout(timer);
+            done(status);
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            log(`room ${code}: channel ${ch.topic} ${status}`, err?.message ?? '');
+          }
+        });
+      }),
+    );
   for (const team of ['red', 'blue'] as Team[]) {
     const ch = sb.channel(`ff:${code}:${team}`, { config: { private: true, broadcast: { self: false, ack: false } } });
-    ch.subscribe();
+    subscribe(ch);
     m.teamCh[team] = ch;
     m.channels.push(ch);
   }
@@ -129,11 +146,14 @@ async function startMatch(roomId: string, code: string, seq: number, map?: strin
     const ch = sb.channel(`ffin:${code}:${p.id}`, { config: { private: true } });
     // The topic itself identifies the sender: RLS only lets user <id> publish here.
     ch.on('broadcast', { event: 'i' }, ({ payload }) => m.runner.handleInput(p.id, payload));
-    ch.subscribe();
+    subscribe(ch);
     m.channels.push(ch);
   }
+  const t0 = Date.now();
+  const statuses = await Promise.all(joins);
+  const ok = statuses.filter((x) => x === 'SUBSCRIBED').length;
   live.set(roomId, m);
-  log(`room ${code}: match #${seq} started with ${setups.length} players`);
+  log(`room ${code}: match #${seq} started with ${setups.length} players (${ok}/${statuses.length} channels joined in ${Date.now() - t0} ms)`);
 }
 
 async function finishMatch(m: LiveMatch, r: MatchResult) {
