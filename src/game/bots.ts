@@ -19,6 +19,8 @@ import {
   TAG_RANGE,
   TURRET_HEAT_MAX,
   FLAG_ZONE_R,
+  TURRET_MUZZLE_Y,
+  UPPER_Y,
   TURRETS,
   TURRET_MOUNT_RANGE,
   UPPER_SPEED_MULT,
@@ -668,9 +670,13 @@ export class BotBrain {
         // steer the guns like a player: push sideways, harder the further off target
         const off = Math.atan2(t.aimX * dz - t.aimZ * dx, t.aimX * dx + t.aimZ * dz); // signed angle to target
         const push = Math.abs(off) < 0.03 ? 0 : Math.min(1, 0.3 + Math.abs(off) * 1.4) * Math.sign(off);
-        inp.mx = -t.aimZ * push;
-        inp.mz = t.aimX * push;
-        const aligned = (dx * t.aimX + dz * t.aimZ) / d > Math.cos((9 * Math.PI) / 180);
+        // …and tilt them up or down toward the floor the target is on
+        const want = Math.atan2(yOf(target) + 1 - (UPPER_Y + TURRET_MUZZLE_Y), d);
+        const dp = want - (t.pitch ?? 0);
+        const tilt = Math.abs(dp) < 0.04 ? 0 : Math.min(1, 0.3 + Math.abs(dp) * 2.5) * Math.sign(dp);
+        inp.mx = -t.aimZ * push + t.aimX * tilt;
+        inp.mz = t.aimX * push + t.aimZ * tilt;
+        const aligned = (dx * t.aimX + dz * t.aimZ) / d > Math.cos((9 * Math.PI) / 180) && Math.abs(dp) < 0.15;
         // automatic fire in bursts: hold the trigger while lined up, ease off before it overheats
         if (t.heat >= TURRET_HEAT_MAX * (0.55 + this.skill * 0.3)) m.turretCooling = true;
         else if (t.heat <= TURRET_HEAT_MAX * 0.2) m.turretCooling = false;

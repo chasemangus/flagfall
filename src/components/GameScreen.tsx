@@ -556,7 +556,7 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
       : undefined;
   const heatPct = myTurret ? (overheated ? 100 : Math.round((myTurret.heat / TURRET_HEAT_MAX) * 100)) : 0;
 
-  const myStatus = me ? (myTurret ? (overheated ? 'Overheated — cooling down…' : 'Turret: push left/right to swing (a little = fine aim), hold FIRE for automatic fire') : statusLine(me, v!)) : '';
+  const myStatus = me ? (myTurret ? (overheated ? 'Overheated — cooling down…' : 'Turret: left/right to swing, up/down to tilt the guns (shoot either floor), hold FIRE for automatic fire') : statusLine(me, v!)) : '';
   const winnerText =
     v?.phase === 'ended' ? (v.winner ? `${TEAM_NAME[v.winner]} TEAM WINS!` : 'DRAW!') : '';
 

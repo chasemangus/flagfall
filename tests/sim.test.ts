@@ -12,6 +12,8 @@ import {
   PLATFORMS,
   RAMPS,
   TURRET_TURN_MAX,
+  TURRET_PITCH_MIN,
+  TURRET_PITCH_MAX,
   UPPER_Y,
   TOP_Y,
   WALLS,
@@ -855,11 +857,18 @@ test('turret steering: swings at a speed set by how far you push, never snaps', 
   press(s, 'r', { mx: t.aimX - t.aimZ * 0.05, mz: t.aimZ + t.aimX * 0.05 });
   run(s, 0.5);
   assert.ok(Math.abs(heading() - h0) < 1e-6, 'tiny wobble ignored');
-  // pulling the stick behind the guns swings them round at full speed
+  // up/down on the stick tilts the guns (and doesn't swing them), within limits
   h0 = heading();
-  press(s, 'r', { mx: -t.aimX * 0.9 - t.aimZ * 0.2, mz: -t.aimZ * 0.9 + t.aimX * 0.2 });
-  run(s, DT * 3);
-  assert.ok(Math.abs(heading() - h0) / (3 * DT) > TURRET_TURN_MAX * 0.95, 'stick behind: fast swing round');
+  t.pitch = 0;
+  press(s, 'r', { mx: -t.aimX, mz: -t.aimZ }); // pull back = tilt down
+  run(s, 0.3);
+  assert.ok((t.pitch ?? 0) < -0.15, `tilted down (${(t.pitch ?? 0).toFixed(2)})`);
+  assert.ok(Math.abs(heading() - h0) < 1e-6, 'tilting does not swing the guns');
+  run(s, 2);
+  assert.ok(Math.abs((t.pitch ?? 0) - TURRET_PITCH_MIN) < 1e-9, 'stops at the lowest tilt');
+  press(s, 'r', { mx: t.aimX, mz: t.aimZ }); // push up = tilt up
+  run(s, 3);
+  assert.ok(Math.abs((t.pitch ?? 0) - TURRET_PITCH_MAX) < 1e-9, 'and at the highest');
 });
 
 test('turret: mount only upstairs, next to it, not while carrying; USE again to leave', () => {
@@ -927,6 +936,12 @@ test('turret: hits an enemy on the ground below and drops their core', () => {
   s.cores.red.state = 'carried';
   s.cores.red.carrier = 'b';
   teleport(s, 'b', -6, -8); // ground, south of the bridge (on top of nothing)
+  const t = s.turrets.find((x) => x.id === 1)!;
+  t.pitch = 0;
+  fire(s, 'r', 0, 1);
+  assert.equal(s.players.b.alive, true, 'guns level: aimed over their head');
+  t.pitch = -0.35; // tilted down at the ground
+  t.readyAt = 0;
   fire(s, 'r', 0, 1);
   assert.equal(s.players.b.alive, false, 'tagged by the turret');
   assert.equal(s.cores.red.state, 'dropped');

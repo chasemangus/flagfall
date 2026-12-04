@@ -83,7 +83,7 @@ export default function HowToPlay() {
           <h4>Turrets &amp; power-ups</h4>
           <ul>
             <li>
-              Step up to a <b>turret</b> on a bridge and press <b>MOUNT</b>. Push left/right to aim, hold FIRE for automatic fire.
+              Step up to a <b>turret</b> on a bridge and press <b>MOUNT</b>. Push left/right to swing, up/down to tilt the guns at the floor below or the deck above, and hold FIRE for automatic fire.
               It overheats after a few seconds of non-stop fire. Gunners can be tagged anywhere.
             </li>
             <li>

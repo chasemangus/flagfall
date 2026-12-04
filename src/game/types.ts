@@ -163,6 +163,8 @@ export interface Turret {
   operator: string | null;
   aimX: number;
   aimZ: number;
+  /** Gun tilt in radians (+ up, − down). Optional for older snapshots. */
+  pitch?: number;
   heat: number;
   readyAt: number;
   overheatedUntil: number;

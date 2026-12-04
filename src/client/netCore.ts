@@ -37,7 +37,7 @@ export class NetClientCore {
   /** Seq of the input that told the server I stopped; until it's acknowledged, snapshots still show me walking. */
   private stopSeq = 0;
   /** My turret aim, steered locally between snapshots. */
-  private predAim: { id: number; aimX: number; aimZ: number } | null = null;
+  private predAim: { id: number; aimX: number; aimZ: number; pitch: number } | null = null;
   private history: HistoryEntry[] = [];
   private input: PlayerInput = { mx: 0, mz: 0, tagN: 0, abN: 0, ab2N: 0, useN: 0, seq: 0 };
   private lastSent: PlayerInput | null = null;
@@ -317,8 +317,9 @@ export class NetClientCore {
     if (meLatest && meLatest.turret !== null) {
       const t = view.turrets.find((x) => x.id === meLatest.turret);
       if (t) {
-        if (!this.predAim || this.predAim.id !== t.id) this.predAim = { id: t.id, aimX: t.aimX, aimZ: t.aimZ };
-        const next = steerAim(this.predAim.aimX, this.predAim.aimZ, this.input.mx, this.input.mz, dt);
+        if (!this.predAim || this.predAim.id !== t.id) this.predAim = { id: t.id, aimX: t.aimX, aimZ: t.aimZ, pitch: t.pitch ?? 0 };
+        const next = steerAim(this.predAim.aimX, this.predAim.aimZ, this.input.mx, this.input.mz, dt, this.predAim.pitch);
+        if (Math.abs(next.pitch - (t.pitch ?? 0)) > 0.25) next.pitch += ((t.pitch ?? 0) - next.pitch) * 0.2;
         const agree = next.aimX * t.aimX + next.aimZ * t.aimZ;
         if (agree < Math.cos(0.35)) {
           next.aimX += (t.aimX - next.aimX) * 0.2;
@@ -328,7 +329,7 @@ export class NetClientCore {
           next.aimZ /= l;
         }
         this.predAim = { id: t.id, ...next };
-        view.turrets = view.turrets.map((x) => (x === t ? { ...t, aimX: next.aimX, aimZ: next.aimZ } : x));
+        view.turrets = view.turrets.map((x) => (x === t ? { ...t, aimX: next.aimX, aimZ: next.aimZ, pitch: next.pitch } : x));
       }
     } else {
       this.predAim = null;

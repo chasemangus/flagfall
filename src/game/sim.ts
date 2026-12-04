@@ -61,6 +61,10 @@ import {
   TURRET_COOL_DELAY,
   TURRET_TURN_CURVE,
   TURRET_TURN_DEADZONE,
+  TURRET_PITCH_MIN,
+  TURRET_PITCH_MAX,
+  TURRET_PITCH_RATE,
+  TURRET_PITCH_ASSIST,
   TURRET_TURN_MAX,
   UPPER_Y,
   LAVA,
@@ -218,6 +222,7 @@ export function createGame(setups: PlayerSetup[], seed = 1, opts: GameOptions = 
       // seats start facing out over the field
       aimX: 0,
       aimZ: t.z < 0 ? 1 : -1,
+      pitch: 0,
       heat: 0,
       readyAt: 0,
       overheatedUntil: 0,
@@ -450,21 +455,33 @@ function pressUse(s: GameState, p: Player) {
  * curve, so a small push makes a fine adjustment and a full push swings fast. Pushing back
  * past sideways (behind the gun) turns at full speed toward that side.
  */
-export function steerAim(aimX: number, aimZ: number, mx: number, mz: number, dt: number): { aimX: number; aimZ: number } {
+export function steerAim(
+  aimX: number,
+  aimZ: number,
+  mx: number,
+  mz: number,
+  dt: number,
+  pitch = 0,
+): { aimX: number; aimZ: number; pitch: number } {
+  // the stick is read relative to the barrel: left/right swings the guns, up/down tilts them
   const side = aimX * mz - aimZ * mx; // + means the stick points to the left of the barrel (counter-clockwise)
-  const ahead = aimX * mx + aimZ * mz;
+  const ahead = aimX * mx + aimZ * mz; // + = stick pushed along the barrel (up on screen)
+  let np = pitch;
+  const ka = Math.abs(ahead);
+  if (ka > TURRET_TURN_DEADZONE) {
+    const kk = Math.min(1, (ka - TURRET_TURN_DEADZONE) / (1 - TURRET_TURN_DEADZONE));
+    np = Math.max(TURRET_PITCH_MIN, Math.min(TURRET_PITCH_MAX, pitch + Math.sign(ahead) * TURRET_PITCH_RATE * Math.pow(kk, TURRET_TURN_CURVE) * dt));
+  }
   let k = Math.abs(side);
-  if (k < TURRET_TURN_DEADZONE && ahead >= 0) return { aimX, aimZ };
-  if (ahead < 0) k = Math.hypot(mx, mz) > 0.3 ? 1 : k; // stick pulled behind the gun: swing round fast
-  k = Math.min(1, (k - TURRET_TURN_DEADZONE * (ahead < 0 ? 0 : 1)) / (1 - TURRET_TURN_DEADZONE));
-  if (k <= 0) return { aimX, aimZ };
-  const a = Math.sign(side || 1) * TURRET_TURN_MAX * Math.pow(k, TURRET_TURN_CURVE) * dt;
+  if (k < TURRET_TURN_DEADZONE) return { aimX, aimZ, pitch: np };
+  k = Math.min(1, (k - TURRET_TURN_DEADZONE) / (1 - TURRET_TURN_DEADZONE));
+  const a = Math.sign(side) * TURRET_TURN_MAX * Math.pow(k, TURRET_TURN_CURVE) * dt;
   const c = Math.cos(a);
   const sn = Math.sin(a);
   const nx = aimX * c - aimZ * sn;
   const nz = aimX * sn + aimZ * c;
   const l = Math.hypot(nx, nz) || 1;
-  return { aimX: nx / l, aimZ: nz / l };
+  return { aimX: nx / l, aimZ: nz / l, pitch: np };
 }
 
 export function muzzleOf(t: { x: number; z: number; aimX: number; aimZ: number }) {
@@ -475,7 +492,8 @@ function fireTurret(s: GameState, p: Player) {
   const t = s.turrets.find((x) => x.id === p.turret);
   if (!t || s.time < t.readyAt || s.time < t.overheatedUntil) return;
   const m = muzzleOf(t);
-  // Aim assist: lock onto the best visible enemy in a cone, on either floor.
+  const pitch = t.pitch ?? 0;
+  // Aim assist: lock onto the best visible enemy in a cone around the barrel, on either floor.
   const cos = Math.cos((TURRET_ASSIST_DEG * Math.PI) / 180);
   let best: Player | null = null;
   let bestScore = Infinity;
@@ -487,15 +505,18 @@ function fireTurret(s: GameState, p: Player) {
     if (d < 0.5 || d > BOLT_RANGE) continue;
     const c = (dx * t.aimX + dz * t.aimZ) / d;
     if (c < cos) continue;
-    const score = d * (2 - c);
+    // …and only near where the guns are tilted (so tilting picks the floor you're shooting at)
+    const tp = Math.atan2(yOf(e) + 1 - m.y, d);
+    if (Math.abs(tp - pitch) > TURRET_PITCH_ASSIST) continue;
+    const score = d * (2 - c) * (1 + Math.abs(tp - pitch) * 2);
     if (score < bestScore) {
       bestScore = score;
       best = e;
     }
   }
-  let vx = t.aimX * BOLT_SPEED;
-  let vz = t.aimZ * BOLT_SPEED;
-  let vy = 0;
+  let vx = t.aimX * BOLT_SPEED * Math.cos(pitch);
+  let vz = t.aimZ * BOLT_SPEED * Math.cos(pitch);
+  let vy = BOLT_SPEED * Math.sin(pitch);
   if (best) {
     const dx = best.x - m.x;
     const dz = best.z - m.z;
@@ -1181,9 +1202,10 @@ export function step(s: GameState): GameEvent[] {
     if (p.turret !== null) {
       const t = s.turrets.find((x) => x.id === p.turret)!;
       const { mx, mz } = p.input;
-      const aim = steerAim(t.aimX, t.aimZ, mx, mz, DT);
+      const aim = steerAim(t.aimX, t.aimZ, mx, mz, DT, t.pitch ?? 0);
       t.aimX = aim.aimX;
       t.aimZ = aim.aimZ;
+      t.pitch = aim.pitch;
       p.fx = t.aimX;
       p.fz = t.aimZ;
       p.moving = false;

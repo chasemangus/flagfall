@@ -218,8 +218,11 @@ test('turret over the network: mount, hold still, aim, fire, hit, leave', () => 
   assert.ok(t.aimZ > 0.99);
   const pred = c.predicted()!;
   assert.ok(Math.abs(pred.x - x0) < 0.05, 'client prediction holds still while mounted');
+  // holding the stick up also tilted the guns up; let go and level them on a target at deck height
+  h.advance(200, () => c.setMove(0, 0));
+  t.pitch = 0;
   c.press('tag');
-  h.advance(1200, () => c.setMove(0, 1));
+  h.advance(1200, () => c.setMove(0, 0));
   assert.equal(s.players.b1.alive, false, 'blasted');
   const seen = h.views.get('b1')!.some((v) => v.events.some((e) => e.t === 'tag' && e.victim === 'b1' && e.turret));
   assert.ok(seen, 'victim saw the turret tag event');

@@ -247,6 +247,12 @@ export const TURRET_ASSIST_DEG = 14; // aim assist cone
 export const TURRET_TURN_MAX = 1.8; // rad/s at full deflection (~100°/s)
 export const TURRET_TURN_CURVE = 1.4; // >1 = finer control near the centre of the stick
 export const TURRET_TURN_DEADZONE = 0.08;
+/** Tilt: push the stick up/down (W/S) to raise or lower the guns. */
+export const TURRET_PITCH_MIN = -0.6; // ~35° down: rake the floor below
+export const TURRET_PITCH_MAX = 0.35; // ~20° up: reach the deck above
+export const TURRET_PITCH_RATE = 0.9; // rad/s at full push
+/** Aim assist only locks onto targets within this much (rad, ~12°) of where the guns are tilted. */
+export const TURRET_PITCH_ASSIST = 0.21;
 export const TURRET_MUZZLE_Y = 1.15; // above the deck (cannons at seated shoulder height)
 export const TURRET_MUZZLE_FWD = 1.2;
 

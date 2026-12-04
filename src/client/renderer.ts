@@ -100,7 +100,7 @@ export class Renderer {
   private boosts: THREE.Mesh[] = [];
   private turretObjs = new Map<
     number,
-    { head: THREE.Group; glow: THREE.MeshStandardMaterial; tips: THREE.MeshStandardMaterial; ring: THREE.Mesh; yaw: number }
+    { head: THREE.Group; guns: THREE.Group; glow: THREE.MeshStandardMaterial; tips: THREE.MeshStandardMaterial; ring: THREE.Mesh; yaw: number; pitch: number }
   >();
   private boltObjs = new Map<number, { mesh: THREE.Mesh; bx: number; by: number; bz: number; age: number }>();
   private boltGeo = new THREE.SphereGeometry(0.22, 10, 8);
@@ -2065,22 +2065,27 @@ export class Renderer {
       post.position.y = 0.06;
       head.add(seat, back, backFrame, post);
       const tips = std(0x6ef3ff, { emissive: 0x6ef3ff, emissiveIntensity: 1.2 });
+      // the cannons tilt together on a hinge between the armrests
+      const guns = new THREE.Group();
+      guns.position.set(0, 0.8, 0.18);
+      head.add(guns);
       for (const sx of [-1, 1]) {
         const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.7), frame);
         arm.position.set(sx * 0.5, 0.52, 0.05);
         const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.4, 0.08), frame);
         strut.position.set(sx * 0.5, 0.34, 0.05);
         const housing = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.3, 0.7), frame);
-        housing.position.set(sx * 0.66, 0.8, 0.18);
+        housing.position.set(sx * 0.66, 0, 0);
         const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.095, 1.0, 12), std(0x8a93c8, { metalness: 0.85, roughness: 0.2 }));
         barrel.rotation.x = Math.PI / 2;
-        barrel.position.set(sx * 0.66, 0.8, 0.75);
+        barrel.position.set(sx * 0.66, 0, 0.57);
         const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.1, 12), tips);
         tip.rotation.x = Math.PI / 2;
-        tip.position.set(sx * 0.66, 0.8, 1.24);
+        tip.position.set(sx * 0.66, 0, 1.06);
         const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.22, 8), cushion);
         grip.position.set(sx * 0.42, 0.68, 0.38);
-        head.add(arm, strut, housing, barrel, tip, grip);
+        guns.add(housing, barrel, tip);
+        head.add(arm, strut, grip);
       }
       const plate = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.42, 0.07), frame);
       plate.position.set(0, 0.28, 0.5);
@@ -2091,7 +2096,7 @@ export class Renderer {
       head.add(plate, trim);
       if (this.shadows) head.traverse((o) => ((o as THREE.Mesh).castShadow = (o as THREE.Mesh).isMesh));
       this.scene.add(head);
-      this.turretObjs.set(t.id, { head, glow, tips, ring, yaw: 0 });
+      this.turretObjs.set(t.id, { head, guns, glow, tips, ring, yaw: 0, pitch: 0 });
     }
   }
 
@@ -2105,6 +2110,8 @@ export class Renderer {
       while (d < -Math.PI) d += Math.PI * 2;
       o.yaw += d * Math.min(1, dt * 18);
       o.head.rotation.y = o.yaw;
+      o.pitch += ((t.pitch ?? 0) - o.pitch) * Math.min(1, dt * 18);
+      o.guns.rotation.x = -o.pitch; // + pitch = muzzles up
       const op = t.operator ? view.players.find((p) => p.id === t.operator) : undefined;
       const col = op ? TEAM_COLORS[op.team].hex : 0xffffff;
       o.glow.color.setHex(col);
