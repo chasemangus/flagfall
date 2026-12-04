@@ -24,6 +24,11 @@ export default function HowToPlay() {
         </li>
         <li>Carriers can’t shoot or tag and move a little slower — bring an escort!</li>
         <li>
+          <b>No camping:</b> a glowing ring surrounds each flag at home. Defenders get about two seconds inside it before they’re
+          pushed out, and raiders inside it can’t be tagged or shot by its defenders. Grab the flag and you get a moment to start
+          running; after that, a carrier is fair game.
+        </li>
+        <li>
           Six <b>maps</b>: Neon Skyline, Frozen Glacier, Desert Ruins, Lava Volcano (step into the lava and you burn up — respawn at
           base, and a carried flag flies home), Jungle Temple and the huge <b>Sky Islands</b>: floating islands linked by sky bridges, causeways and
           jump-pad flight routes. Mind the glowing edges: step off and you fall (respawn at base, and a carried flag flies home).

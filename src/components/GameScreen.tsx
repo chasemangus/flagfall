@@ -287,6 +287,12 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
             if (e.by === myId) buzz(30);
             break;
           }
+          case 'guardPush':
+            if (e.id === myId) {
+              buzz(20);
+              pushToast('No camping on your flag — guard it from outside the ring', '#ffd166');
+            }
+            break;
           case 'frozen':
             if (e.victim === myId) {
               play('freeze');

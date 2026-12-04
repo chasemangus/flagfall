@@ -4,6 +4,7 @@ import { weaponOf } from '../game/weapons';
 import * as THREE from 'three';
 import {
   BASE_POS,
+  FLAG_ZONE_R,
   BASE_RADIUS,
   HALF_D,
   HALF_W,
@@ -51,6 +52,8 @@ export class Renderer {
   private shadows = false;
   private lastFov = 0;
   private avatars = new Map<string, { av: Avatar; seen: boolean }>();
+  /** The no-camping ring around each flag while it sits at home. */
+  private zoneRings = new Map<Team, { group: THREE.Group; edge: THREE.MeshBasicMaterial; fill: THREE.MeshBasicMaterial }>();
   private cores = new Map<
     Team,
     {
@@ -2134,6 +2137,23 @@ export class Renderer {
 
   private buildCores() {
     for (const team of ['red', 'blue'] as Team[]) {
+      // flag ring: a glowing dashed edge and a faint fill (defenders can't camp inside it)
+      const zg = new THREE.Group();
+      const edge = new THREE.MeshBasicMaterial({ color: TEAM_COLORS[team].glowHex, transparent: true, opacity: 0.75, depthWrite: false });
+      const fill = new THREE.MeshBasicMaterial({ color: TEAM_COLORS[team].hex, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide });
+      const SEG = 28;
+      for (let i = 0; i < SEG; i++) {
+        const a0 = (i / SEG) * Math.PI * 2;
+        const dash = new THREE.Mesh(new THREE.RingGeometry(FLAG_ZONE_R - 0.12, FLAG_ZONE_R, 6, 1, a0, ((Math.PI * 2) / SEG) * 0.6), edge);
+        dash.rotation.x = -Math.PI / 2;
+        zg.add(dash);
+      }
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(FLAG_ZONE_R - 0.12, 48), fill);
+      disc.rotation.x = -Math.PI / 2;
+      zg.add(disc);
+      zg.visible = false;
+      this.scene.add(zg);
+      this.zoneRings.set(team, { group: zg, edge, fill });
       const col = TEAM_COLORS[team].hex;
       const glowCol = TEAM_COLORS[team].glowHex;
       const group = new THREE.Group();
@@ -3198,6 +3218,13 @@ export class Renderer {
       obj.dock.visible = !atBase; // the base already has its own pedestal
       obj.dock.position.set(c.hx, hy, c.hz);
       obj.dock.rotation.y += dt * 0.6;
+      const zr = this.zoneRings.get(c.team);
+      if (zr) {
+        zr.group.visible = c.state === 'home';
+        zr.group.position.set(c.x, heightAt(c.x, c.z, c.level) + 0.05, c.z);
+        zr.group.rotation.y += dt * 0.25;
+        zr.edge.opacity = 0.55 + Math.sin(this.time * 2.4) * 0.2;
+      }
       const carrier = c.carrier ? view.players.find((p) => p.id === c.carrier) : undefined;
       const hidden = !!carrier && carrier.hidden;
       obj.group.visible = !hidden;

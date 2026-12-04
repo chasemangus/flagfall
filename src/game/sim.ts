@@ -14,6 +14,10 @@ import {
   CLASSES,
   CLOAK_PROXIMITY_REVEAL,
   CORE_PICKUP_RANGE,
+  FLAG_ZONE_R,
+  FLAG_GUARD_TIME,
+  FLAG_PUSH_SPEED,
+  FLAG_GRAB_GRACE,
   CORE_RETURN_TIME,
   COUNTDOWN_TIME,
   DASH_MULT,
@@ -587,7 +591,7 @@ function updateBolts(s: GameState) {
             v.shieldUntil = s.time;
             v.invulnUntil = s.time + SHIELD_BREAK_INVULN;
             emit(s, { t: 'shieldBlock', by: b.owner, victim: v.id });
-          } else if (shooter) tagPlayer(s, shooter, v, true);
+          } else if (shooter && !flagSafe(s, v, b.team)) tagPlayer(s, shooter, v, true);
           break;
         }
       }
@@ -642,6 +646,21 @@ export function tagDist2(a: Player, v: Player) {
   return d;
 }
 
+/** Inside `team`'s flag ring (only while that flag is sitting at home). */
+export function inFlagZone(s: GameState, o: { x: number; z: number; level: Level }, team: Team) {
+  const c = s.cores[team];
+  return c.state === 'home' && sameLayer(o, c) && dist2(o.x, o.z, c.x, c.z) <= FLAG_ZONE_R * FLAG_ZONE_R;
+}
+
+/** A raider reaching for the flag: safe from that flag's defenders while inside its ring (not once they hold a flag). */
+export const flagSafe = (s: GameState, v: Player, byTeam: Team) => {
+  if (v.team === byTeam) return false;
+  if (v.carrying === null) return inFlagZone(s, v, byTeam);
+  // just grabbed it: a moment's grace to get moving, while still inside the ring
+  const c = s.cores[byTeam];
+  return (v.graceUntil ?? 0) > s.time && v.carrying === byTeam && dist2(v.x, v.z, c.hx, c.hz) <= FLAG_ZONE_R * FLAG_ZONE_R;
+};
+
 export function canTag(s: GameState, a: Player, v: Player) {
   return (
     !a.carrying &&
@@ -650,6 +669,7 @@ export function canTag(s: GameState, a: Player, v: Player) {
     v.team !== a.team &&
     v.alive &&
     !isInvuln(s, v) &&
+    !flagSafe(s, v, a.team) &&
     sameLayer(a, v) &&
     tagDist2(a, v) <= TAG_RANGE * TAG_RANGE &&
     (onHalfOf(v.x, a.team) || v.carrying !== null || v.turret !== null)
@@ -913,7 +933,7 @@ function fireBeam(s: GameState, p: Player, w: WeaponDef, ax: number, az: number,
 
 /** What a hand-blaster hit does to an enemy. */
 function blasterHit(s: GameState, shooter: Player, v: Player, w: WeaponDef) {
-  if (isInvuln(s, v)) return;
+  if (isInvuln(s, v) || flagSafe(s, v, shooter.team)) return;
   if (v.shieldUntil > s.time) {
     v.shieldUntil = s.time;
     v.invulnUntil = s.time + SHIELD_BREAK_INVULN;
@@ -1241,6 +1261,50 @@ export function step(s: GameState): GameEvent[] {
   }
 
   // Anyone standing on the ground floor outside every island falls.
+  // No camping on your own flag: a couple of seconds inside its ring, then you're pushed out.
+  if (live) {
+    for (const p of players) {
+      if (!p.alive || p.flight || p.turret !== null) {
+        p.guardT = 0;
+        continue;
+      }
+      if (inFlagZone(s, p, p.team)) {
+        const before = p.guardT ?? 0;
+        p.guardT = before + DT;
+        if (p.guardT > FLAG_GUARD_TIME) {
+          if (before <= FLAG_GUARD_TIME) emit(s, { t: 'guardPush', id: p.id });
+          const c = s.cores[p.team];
+          let dx = p.x - c.x;
+          let dz = p.z - c.z;
+          const d = Math.hypot(dx, dz);
+          if (d < 0.05) {
+            dx = p.team === 'red' ? 1 : -1; // standing right on it: out toward the middle
+            dz = 0;
+          } else {
+            dx /= d;
+            dz /= d;
+          }
+          // straight out if that's safe; otherwise the nearest direction that still leads away
+          // from the flag without walking into a wall, the lava or off an island edge
+          const obs = obstaclesOf(s);
+          for (const turn of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) {
+            const cs = Math.cos(turn);
+            const sn = Math.sin(turn);
+            const r = moveBody(p, dx * cs - dz * sn, dx * sn + dz * cs, FLAG_PUSH_SPEED, DT, obs);
+            const moved = Math.hypot(r.x - p.x, r.z - p.z) > FLAG_PUSH_SPEED * DT * 0.3;
+            const safe = r.level > 0 || (onGround(r.x, r.z, 0.3) && !inLava(r.x, r.z, -0.3));
+            if (moved && safe && dist2(r.x, r.z, c.x, c.z) >= dist2(p.x, p.z, c.x, c.z)) {
+              p.x = r.x;
+              p.z = r.z;
+              p.level = r.level;
+              break;
+            }
+          }
+        }
+      } else p.guardT = Math.max(0, (p.guardT ?? 0) - DT * 2);
+    }
+  }
+
   if (live && (ISLANDS.length || LAVA.length)) {
     for (const p of players) {
       if (!p.alive || p.flight || p.level !== 0 || p.turret !== null) continue;
@@ -1330,7 +1394,10 @@ export function step(s: GameState): GameEvent[] {
           core.carrier = p.id;
           p.carrying = team;
           p.cloakUntil = Math.min(p.cloakUntil, s.time);
-          if (wasHome) p.stats.steals++;
+          if (wasHome) {
+            p.stats.steals++;
+            p.graceUntil = s.time + FLAG_GRAB_GRACE;
+          }
           emit(s, wasHome ? { t: 'steal', by: p.id, core: team } : { t: 'pickup', by: p.id, core: team });
           break;
         }

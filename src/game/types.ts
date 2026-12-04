@@ -73,6 +73,10 @@ export interface Player {
   trail?: number[];
   /** No blaster stuns until this time. */
   zapImmuneUntil?: number;
+  /** Seconds spent inside your own flag's ring (pushed out past FLAG_GUARD_TIME). */
+  guardT?: number;
+  /** Just stole a flag: safe from its defenders until this time while still inside its ring. */
+  graceUntil?: number;
   /** Hand blaster (see weapons.ts). */
   weapon: WeaponId;
   /** Frozen solid by a Cryo Ray until this time (also counts as stunned). */
@@ -221,6 +225,7 @@ export type GameEvent =
   | { t: 'blast'; by: string }
   | { t: 'zapped'; by: string; victim: string }
   | { t: 'frozen'; by: string; victim: string }
+  | { t: 'guardPush'; id: string }
   | { t: 'explosion'; by: string; team: Team; x: number; y: number; z: number; r: number }
   | { t: 'beam'; by: string; team: Team; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
   | { t: 'shieldBlock'; by: string; victim: string }

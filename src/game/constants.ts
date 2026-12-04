@@ -33,6 +33,14 @@ export const RESPAWN_INVULN = 1.5;
 export const SHIELD_BREAK_INVULN = 0.6;
 
 export const CORE_PICKUP_RANGE = 1.3;
+/** No camping on a flag: a ring this wide (radius, m) around a flag sitting at home… */
+export const FLAG_ZONE_R = 4.5;
+/** …that its own team may only stand in this long before being pushed out… */
+export const FLAG_GUARD_TIME = 2;
+/** …at this speed (m/s). Inside the ring, raiders can't be tagged or shot by its defenders. */
+export const FLAG_PUSH_SPEED = 7;
+/** Just grabbed the flag: this long (s) of protection while still inside its ring, to get moving. */
+export const FLAG_GRAB_GRACE = 1.2;
 export const CORE_RETURN_TIME = 10;
 export const CARRY_SPEED_MULT = 0.9;
 export const DISCONNECT_TIMEOUT = 4; // seconds without input before a player counts as disconnected

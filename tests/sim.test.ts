@@ -5,6 +5,7 @@ import {
   BASE_POS,
   CLASSES,
   CORE_SPOTS,
+  FLAG_ZONE_R,
   COUNTDOWN_TIME,
   DT,
   PILLARS,
@@ -392,6 +393,38 @@ test('auto-tag follows the rules: not on their half, not while carrying, not thr
   s2.players.b.invulnUntil = s2.time + 5;
   run(s2, DT * 3);
   assert.equal(s2.players.b.alive, true, 'flag carrier did not tag; respawn protection holds');
+});
+
+test('no flag camping: a defender parked on their flag is pushed out of the ring', () => {
+  const s = duel();
+  const c = s.cores.blue;
+  teleport(s, 'r', -30, 0);
+  teleport(s, 'b', c.x + 0.5, c.z);
+  run(s, 1.5);
+  assert.ok(Math.hypot(s.players.b.x - c.x, s.players.b.z - c.z) < 1, 'a short stop is fine');
+  run(s, 1.5);
+  assert.ok(Math.hypot(s.players.b.x - c.x, s.players.b.z - c.z) > FLAG_ZONE_R - 0.2, 'pushed to the edge of the ring');
+  run(s, 3);
+  assert.ok(Math.hypot(s.players.b.x - c.x, s.players.b.z - c.z) > FLAG_ZONE_R - 0.2, 'and cannot drift back in right away');
+});
+
+test('no flag camping: a raider in the ring cannot be tagged or shot by its defenders, and can take the flag', () => {
+  const s = duel();
+  const c = s.cores.blue;
+  teleport(s, 'b', c.x + 1.2, c.z); // defender right by the flag
+  teleport(s, 'r', c.x - 2.5, c.z); // raider inside the ring, within tag reach
+  s.players.b.fx = -1;
+  s.players.b.fz = 0;
+  press(s, 'b', { tagN: 1 }); // swing / shoot at point-blank
+  run(s, 0.3);
+  assert.equal(s.players.r.alive, true, 'safe inside the ring');
+  teleport(s, 'r', c.x, c.z);
+  run(s, DT * 2);
+  assert.equal(s.players.r.carrying, 'blue', 'grabbed the flag, even with a defender right beside it');
+  run(s, 0.5);
+  assert.equal(s.players.r.carrying, 'blue', 'a moment of grace to start running');
+  run(s, 1);
+  assert.equal(s.players.r.alive, false, 'after the grace, a flag carrier in reach is fair game');
 });
 
 test('flag carriers cannot fire', () => {

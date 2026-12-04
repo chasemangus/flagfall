@@ -18,6 +18,7 @@ import {
   RAMPS,
   TAG_RANGE,
   TURRET_HEAT_MAX,
+  FLAG_ZONE_R,
   TURRETS,
   TURRET_MOUNT_RANGE,
   UPPER_SPEED_MULT,
@@ -777,6 +778,28 @@ export class BotBrain {
               pz = base.z + (az - base.z) * 0.6 + Math.sin(s.time * 0.7) * 2;
             }
             goal = { x: px, z: pz, level: 0 };
+          }
+        }
+      }
+    }
+
+    // Never camp on our own flag: anything we'd stand on inside its ring moves to the ring's edge
+    // (the flag's defenders can't hold the ring, and raiders inside it can't be tagged anyway).
+    if (myCore.state === 'home' && goal.level === myCore.level && !p.carrying) {
+      const R = FLAG_ZONE_R + 0.9;
+      const gx = goal.x - myCore.x;
+      const gz = goal.z - myCore.z;
+      if (Math.hypot(gx, gz) < R) {
+        // toward the goal (an intruder, a patrol spot), or toward us if the goal is the flag itself
+        let base = Math.hypot(gx, gz) > 0.3 ? Math.atan2(gz, gx) : Math.atan2(p.z - myCore.z, p.x - myCore.x);
+        if (!Number.isFinite(base)) base = p.team === 'red' ? 0 : Math.PI;
+        for (const turn of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.2, -2.2, Math.PI]) {
+          const x = myCore.x + Math.cos(base + turn) * R;
+          const z = myCore.z + Math.sin(base + turn) * R;
+          const ok = goal.level > 0 ? onDeck(x, z, goal.level) : onGround(x, z, 0.6) && !inLava(x, z, -0.8);
+          if (ok) {
+            goal = { x, z, level: goal.level };
+            break;
           }
         }
       }
