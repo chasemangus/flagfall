@@ -3543,3 +3543,106 @@ h3 {
 .switch.on i {
   transform: translateX(22px);
 }
+
+/* ---------- game mode cards */
+.mode-card {
+  padding-top: 14px;
+}
+.mode-icon {
+  font-size: 2.4rem;
+  line-height: 1.2;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--c) 70%, transparent));
+}
+.mode-how {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--c) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent);
+}
+.mode-how b {
+  color: var(--c);
+}
+
+/* ---------- King of the Hill / Zombie Survival HUD */
+.hill-bar {
+  display: block;
+  width: 64px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  margin-top: 3px;
+}
+.hill-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.3s;
+}
+.hill-bar.red i {
+  background: #ff3b5c;
+  box-shadow: 0 0 6px #ff3b5c;
+}
+.hill-bar.blue i {
+  background: #2f80ff;
+  box-shadow: 0 0 6px #2f80ff;
+}
+.hill-pill {
+  margin-top: 3px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(255, 200, 61, 0.6);
+}
+.hill-pill.red,
+.hill-pill.blue {
+  background: color-mix(in srgb, var(--c) 55%, transparent);
+  box-shadow: 0 0 10px var(--c);
+}
+.hill-pill.contested {
+  background: rgba(255, 200, 61, 0.35);
+  animation: hill-flash 0.6s ease-in-out infinite alternate;
+}
+.hill-pill small {
+  font-weight: 600;
+  opacity: 0.8;
+}
+@keyframes hill-flash {
+  to {
+    background: rgba(255, 200, 61, 0.65);
+  }
+}
+.hud-zombies .zw-wave {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 64px;
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: rgba(10, 30, 12, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(110, 224, 90, 0.55);
+}
+.hud-zombies .zw-wave span {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #9dff8a;
+}
+.hud-zombies .zw-wave b {
+  font-family: var(--font-hero), var(--display);
+  font-style: italic;
+  font-size: 1.6rem;
+  line-height: 1;
+  color: #e9ffe4;
+  text-shadow: 0 0 10px rgba(110, 224, 90, 0.8);
+}
+.hud-zombies .zw-wave.kills b {
+  color: #ffe9a8;
+  text-shadow: 0 0 10px rgba(255, 200, 61, 0.7);
+}

@@ -4,7 +4,7 @@
 import { DT } from '../src/game/constants';
 import { BotBrain, type BotStyle } from '../src/game/bots';
 import { createGame, setInput, step, toView } from '../src/game/sim';
-import type { GameEvent, GameState, GameView, PlayerSetup, Team } from '../src/game/types';
+import type { GameEvent, GameMode, GameState, GameView, PlayerSetup, Team } from '../src/game/types';
 
 export interface MatchTransport {
   sendTeam(team: Team, view: GameView): void;
@@ -28,6 +28,10 @@ export interface MatchOptions {
   maxInputsPerSecond?: number;
   /** Map id (see src/game/maps); defaults to Neon Skyline. */
   map?: string;
+  /** Game mode; defaults to Capture the Flag. */
+  mode?: GameMode;
+  /** King of the Hill points to win. */
+  hillTarget?: number;
   /** Server-run bots filling empty slots: which player ids they drive, and how well. */
   bots?: { ids: string[]; skill: number; style?: BotStyle };
 }
@@ -40,7 +44,7 @@ export class MatchRunner {
   private endedAt: number | null = null;
   private finished = false;
   private inputBudget = new Map<string, { windowStart: number; count: number }>();
-  private opts: Required<Omit<MatchOptions, 'map' | 'bots'>>;
+  private opts: Required<Omit<MatchOptions, 'map' | 'bots' | 'mode' | 'hillTarget'>>;
   private brain: BotBrain | null = null;
   private botIds = new Set<string>();
   rejectedInputs = 0;
@@ -58,7 +62,7 @@ export class MatchRunner {
       linger: opts.linger ?? 4,
       maxInputsPerSecond: opts.maxInputsPerSecond ?? 40,
     };
-    this.state = createGame(setups, this.opts.seed, { map: opts.map });
+    this.state = createGame(setups, this.opts.seed, { map: opts.map, mode: opts.mode, hillTarget: opts.hillTarget });
     if (opts.bots?.ids.length) {
       this.botIds = new Set(opts.bots.ids.filter((id) => this.state.players[id]));
       this.brain = new BotBrain(opts.bots.skill, opts.bots.style);

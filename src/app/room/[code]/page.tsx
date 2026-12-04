@@ -68,12 +68,17 @@ export default function RoomPage() {
       const me = view.players.find((p) => p.id === myId);
       if (!me) return;
       const enemy: Team = me.team === 'red' ? 'blue' : 'red';
+      const zombies = view.mode === 'zombies';
       const { profile, reward: r } = applyMatch(loadProfile(), {
-        won: view.winner === null || view.winner === undefined ? null : view.winner === me.team,
-        stats: me.stats,
+        won: zombies ? null : view.winner === null || view.winner === undefined ? null : view.winner === me.team,
+        // zombie kills earn their own XP and don't count toward lifetime tags
+        stats: zombies ? { ...me.stats, tags: 0, turretTags: 0 } : me.stats,
         teamScore: view.scores[me.team],
         enemyScore: view.scores[enemy],
         mode: 'online',
+        gameMode: view.mode ?? 'ctf',
+        waves: zombies ? Math.max(0, (view.zombies?.wave ?? 1) - 1) : undefined,
+        zombieKills: zombies ? me.stats.tags : undefined,
       });
       saveProfile(profile);
       setProfileXp(profile);
@@ -373,6 +378,7 @@ export default function RoomPage() {
         onStart={() => void act(() => startMatch(code))}
         onMap={(m) => void act(() => setMap(code, m))}
         onOptions={(size, skill) => void act(() => setRoomOptions(code, size, skill))}
+        onMode={(m) => void act(() => setRoomOptions(code, room.team_size ?? 4, room.bot_skill ?? 'Normal', m))}
         onLeave={leave}
         onKick={(uid) =>
           void act(async () => {

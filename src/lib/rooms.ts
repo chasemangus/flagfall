@@ -1,6 +1,6 @@
 'use client';
 
-import type { ClassId, Team } from '../game/types';
+import type { ClassId, GameMode, Team } from '../game/types';
 import { getSupabase } from './supabase';
 
 export type RoomStatus = 'lobby' | 'starting' | 'playing' | 'finished';
@@ -38,6 +38,8 @@ export interface RoomState {
   /** Players per team the match is played at; the game server fills empty slots with bots (absent before migration 0007). */
   team_size?: number;
   bot_skill?: string;
+  /** Game mode the host picked (absent before migration 0010 = Capture the Flag). */
+  mode?: GameMode;
   players: RoomPlayer[];
 }
 
@@ -60,8 +62,8 @@ export const setLoadout = (code: string, team: Team, cls: ClassId, skin?: string
     ...(weapon ? { p_weapon: weapon } : {}),
   });
 export const setReady = (code: string, ready: boolean) => rpc<void>('ff_set_ready', { p_code: code, p_ready: ready });
-export const setRoomOptions = (code: string, teamSize: number, botSkill: string) =>
-  rpc<void>('ff_set_room_options', { p_code: code, p_team_size: teamSize, p_bot_skill: botSkill });
+export const setRoomOptions = (code: string, teamSize: number, botSkill: string, mode?: GameMode) =>
+  rpc<void>('ff_set_room_options', { p_code: code, p_team_size: teamSize, p_bot_skill: botSkill, ...(mode ? { p_mode: mode } : {}) });
 export const setMap = (code: string, map: string) => rpc<void>('ff_set_map', { p_code: code, p_map: map });
 export const startMatch = (code: string) => rpc<void>('ff_start_match', { p_code: code });
 export const cancelStart = (code: string) => rpc<void>('ff_cancel_start', { p_code: code });

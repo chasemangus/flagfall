@@ -546,9 +546,9 @@ export class BotBrain {
   private chasing = new Map<string, string>(); // bot id -> enemy id it is chasing
   /** Re-planning budget per tick, so 15 bots never all search on the same frame. */
   private budgetTick = -1;
-  private budgetLeft = 0;
+  /** Route-planning budget per tick, split per team so whoever is asked first doesn't hog it. */
+  private budget: Record<Team, { left: number; expand: number }> = { red: { left: 0, expand: 0 }, blue: { left: 0, expand: 0 } };
   /** Nodes all bots may expand this tick (keeps the worst frame short on big maps). */
-  private expandLeft = 0;
 
   personalityOf(id: string) {
     return this.mem.get(id)?.personality;
@@ -585,6 +585,63 @@ export class BotBrain {
       planUntil: 0,
       mountedAt: 0,
     });
+  }
+
+  /** King of the Hill / Zombie Survival: where to go instead of the flag game. */
+  private modeGoal(s: GameState, p: Player, enemies: Player[], at: (o: { x: number; z: number; level?: Level }) => Waypoint): Waypoint | null {
+    const m = this.mem.get(p.id)!;
+    const near = (e: { x: number; z: number }) => Math.hypot(e.x - p.x, e.z - p.z);
+    if (s.mode === 'koth' && s.hill) {
+      const h = s.hill;
+      // chase anyone threatening the hill (or close to us); otherwise take the hill, spread out
+      const threats = enemies.filter((e) => Math.hypot(e.x - h.x, e.z - h.z) < h.r + 6 || near(e) < (m.personality === 'striker' ? 14 : 7));
+      if (threats.length) {
+        const e = threats.sort((a, b) => near(a) - near(b))[0];
+        return at(e);
+      }
+      const idx = [...p.id].reduce((a, c) => a + c.charCodeAt(0), 0);
+      const ang = (idx % 6) * (Math.PI / 3) + s.time * 0.15;
+      const rr = h.r * 0.45;
+      const x = h.x + Math.cos(ang) * rr;
+      const z = h.z + Math.sin(ang) * rr;
+      return { x, z, level: h.level };
+    }
+    if (s.mode === 'zombies') {
+      const zs = enemies.filter((e) => e.zombie !== undefined || s.players[e.id]?.zombie);
+      const mates = Object.values(s.players).filter((o) => !o.zombie && o.alive && o.id !== p.id);
+      const squad = mates.length
+        ? { x: mates.reduce((a, o) => a + o.x, p.x) / (mates.length + 1), z: mates.reduce((a, o) => a + o.z, p.z) / (mates.length + 1) }
+        : { x: p.x, z: p.z };
+      const closest = zs.filter((e) => layerOf(yOf(e)) === layerOf(yOf(p))).sort((a, b) => near(a) - near(b))[0];
+      if (closest) {
+        const d = near(closest);
+        const keep = 5 + this.skill * 3; // better bots keep their distance
+        if (d < keep) {
+          // too close: back off away from it (toward the squad), checking it's open ground
+          const ax = p.x - closest.x;
+          const az = p.z - closest.z;
+          const al = Math.hypot(ax, az) || 1;
+          for (const turn of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) {
+            const c = Math.cos(turn);
+            const sn = Math.sin(turn);
+            const dx = (ax / al) * c - (az / al) * sn;
+            const dz = (ax / al) * sn + (az / al) * c;
+            const x = p.x + dx * 6;
+            const z = p.z + dz * 6;
+            if (p.level > 0 ? onDeck(x, z, p.level) : onGround(x, z, 0.8) && !inLava(x, z, -0.8)) return { x, z, level: p.level };
+          }
+        }
+        // in range: close in to shooting distance (facing it), never right up to it
+        if (d < 18) {
+          const k = Math.max(0, d - keep - 1) / d;
+          return { x: p.x + (closest.x - p.x) * k, z: p.z + (closest.z - p.z) * k, level: closest.level };
+        }
+      }
+      // no zombies near: regroup with the squad, near the middle of our side
+      const home = BASE_POS[p.team];
+      return { x: (squad.x + home.x) / 2, z: (squad.z + home.z) / 2, level: 0 };
+    }
+    return null;
   }
 
   /** A nearby power-up worth a short detour, if any. */
@@ -710,7 +767,10 @@ export class BotBrain {
       }
     }
 
-    if (m.turretPlan !== null) {
+    const special = s.mode === 'koth' || s.mode === 'zombies' ? this.modeGoal(s, p, visibleEnemies, at) : null;
+    if (special) {
+      goal = special;
+    } else if (m.turretPlan !== null) {
       const t = s.turrets.find((x) => x.id === m.turretPlan)!;
       // walk up beside the seat (on the bridge side of the nook)
       const def = TURRETS.find((d) => d.id === t.id)!;
@@ -791,7 +851,7 @@ export class BotBrain {
 
     // Never camp on our own flag: anything we'd stand on inside its ring moves to the ring's edge
     // (the flag's defenders can't hold the ring, and raiders inside it can't be tagged anyway).
-    if (myCore.state === 'home' && goal.level === myCore.level && !p.carrying) {
+    if (s.mode === 'ctf' && myCore.state === 'home' && goal.level === myCore.level && !p.carrying) {
       const R = FLAG_ZONE_R + 0.9;
       const gx = goal.x - myCore.x;
       const gz = goal.z - myCore.z;
@@ -822,25 +882,30 @@ export class BotBrain {
     const throttled = !targetChanged && s.time - m.pathedAt < 0.25 + Math.max(0, far - 30) / 60;
     if (this.budgetTick !== s.tick) {
       this.budgetTick = s.tick;
-      this.budgetLeft = 4;
-      this.expandLeft = EXPAND_BUDGET;
+      const teams = new Set([...this.mem.keys()].map((bid) => s.players[bid]?.team).filter(Boolean));
+      const share = teams.size > 1 ? 0.5 : 1;
+      this.budget = {
+        red: { left: Math.ceil(4 * share), expand: EXPAND_BUDGET * share },
+        blue: { left: Math.ceil(4 * share), expand: EXPAND_BUDGET * share },
+      };
     }
+    const bud = this.budget[p.team];
     const urgent = m.path.length === 0 || m.stuckFor > 8 || targetChanged;
     const wants = (targetMoved && !throttled) || s.time >= m.repathAt || urgent;
-    if (wants && (urgent || (this.budgetLeft > 0 && this.expandLeft > 2500))) {
-      this.budgetLeft--;
+    if (wants && (urgent || (bud.left > 0 && bud.expand > 2500))) {
+      bud.left--;
       m.pathedAt = s.time;
       const exposedNow = p.team === 'red' ? p.x > -2 : p.x < 2;
       const before = pathStats.expanded;
       m.path = findPath(at(p), goal, {
-        maxExpand: Math.max(2500, this.expandLeft),
+        maxExpand: Math.max(2500, bud.expand),
         extra: obstaclesOf(s),
         avoid:
           p.carrying || (m.role === 'attack' && exposedNow)
             ? visibleEnemies.filter((e) => !e.carrying).map((e) => ({ x: e.x, z: e.z, level: layerOf(yOf(e)) }))
             : [],
       });
-      this.expandLeft -= pathStats.expanded - before;
+      bud.expand -= pathStats.expanded - before;
       m.target = goal;
       m.repathAt = s.time + (p.carrying ? 0.3 : 0.6 + rand(s) * 0.4);
       if (m.stuckFor > 8) {
@@ -918,15 +983,20 @@ export class BotBrain {
         if (rand(s) < chance) inp.tagN++;
       } else {
         const w = weaponOf(p.weapon);
-        const t = s.time - (m.shotAt ?? -9) >= Math.max(w.cooldown, 1.0 - this.skill * 0.15) ? blasterTarget(s, p, w) : null;
+        // against a horde, shoot as fast as the gun allows
+        const rhythm = s.mode === 'zombies' ? Math.max(w.cooldown, 0.45 - this.skill * 0.15) : Math.max(w.cooldown, 1.0 - this.skill * 0.15);
+        const t = s.time - (m.shotAt ?? -9) >= rhythm ? blasterTarget(s, p, w) : null;
         if (t) {
           const dist = Math.hypot(t.x - p.x, t.z - p.z);
-          const legal = w.freeze > 0 || t.carrying !== null || t.turret !== null || (p.team === 'red' ? t.x < 0 : t.x > 0);
+          const legal = s.mode !== 'ctf' || w.freeze > 0 || t.carrying !== null || t.turret !== null || (p.team === 'red' ? t.x < 0 : t.x > 0);
           // better bots wait for a closer, cleaner shot; everyone shoots more at real targets
           const reach = w.range * (0.45 + this.skill * 0.35);
           // raiders on the enemy half zap defenders out of their way
           const raiding = p.team === 'red' ? p.x > 0 : p.x < 0;
-          const chance = (legal ? 0.02 + this.skill * 0.06 : raiding ? 0.02 + this.skill * 0.05 : 0.005) * (dist < reach ? 1 : 0.2);
+          const chance =
+            s.mode === 'zombies'
+              ? (0.25 + this.skill * 0.5) * (dist < reach ? 1 : 0.5)
+              : (legal ? 0.02 + this.skill * 0.06 : raiding ? 0.02 + this.skill * 0.05 : 0.005) * (dist < reach ? 1 : 0.2);
           if (rand(s) < chance) {
             inp.tagN++;
             m.shotAt = s.time;

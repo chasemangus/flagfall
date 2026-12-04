@@ -20,12 +20,13 @@ import {
   type MatchReward,
   type Profile,
 } from '../game/progression';
-import type { ClassId, GameView, PlayerSetup, Team } from '../game/types';
+import type { ClassId, GameMode, GameView, PlayerSetup, Team } from '../game/types';
 import ClassPicker from './ClassPicker';
 import GameScreen from './GameScreen';
 import GaragePreview from './GaragePreview';
 import { WEAPONS, WEAPON_IDS, type WeaponId } from '../game/weapons';
 import GunSelectScreen, { GunRail, GunSummary, renderThumbs } from './GunSelect';
+import ModePicker from './ModePicker';
 import { HERO_SRC, MenuBackdrop, MenuIcons } from './MenuArt';
 import HowToPlay from './HowToPlay';
 import { music } from '../client/music';
@@ -54,6 +55,9 @@ export interface MatchConfig {
   botStyle: BotStyle;
   coreSpawn: 'roam' | 'base';
   map: MapChoice;
+  mode?: GameMode;
+  /** King of the Hill: points to win. */
+  hillTarget?: number;
 }
 
 type Screen = 'home' | 'bots' | 'custom' | 'friends' | 'garage' | 'guns' | 'profile' | 'achievements';
@@ -86,6 +90,8 @@ function loadCfg(): MatchConfig {
 }
 
 function buildPlayers(cfg: MatchConfig, profile: Profile): PlayerSetup[] {
+  // Zombie Survival: you and a squad of bots, all on red (the undead come from the game itself)
+  if (cfg.mode === 'zombies') cfg = { ...cfg, team: 'red' };
   const enemy: Team = cfg.team === 'red' ? 'blue' : 'red';
   const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
   const mine = equipped(profile, cfg.cls);
@@ -98,7 +104,8 @@ function buildPlayers(cfg: MatchConfig, profile: Profile): PlayerSetup[] {
   // a third of bots keep the standard Pulse Blaster, the rest carry any gun
   const pickGun = () => (Math.random() < 0.34 ? 'pulse' : WEAPON_IDS[(Math.random() * WEAPON_IDS.length) | 0]);
   for (let i = 1; i < cfg.perTeam; i++) out.push({ id: `bot${n}`, name: names[n++], team: cfg.team, cls: pickCls(), skin: pickSkin(), weapon: pickGun() });
-  for (let i = 0; i < cfg.perTeam; i++) out.push({ id: `bot${n}`, name: names[n++], team: enemy, cls: pickCls(), skin: pickSkin(), weapon: pickGun() });
+  if (cfg.mode !== 'zombies')
+    for (let i = 0; i < cfg.perTeam; i++) out.push({ id: `bot${n}`, name: names[n++], team: enemy, cls: pickCls(), skin: pickSkin(), weapon: pickGun() });
   return out;
 }
 
@@ -167,6 +174,8 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
             botStyle: match.cfg.botStyle,
             coreSpawn: match.cfg.coreSpawn,
             map: match.mapId,
+            mode: match.cfg.mode ?? 'ctf',
+            hillTarget: match.cfg.hillTarget,
           })
         : null,
     [match?.id], // eslint-disable-line
@@ -180,12 +189,17 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
       const me = view.players.find((p) => p.id === 'me');
       if (!me) return;
       const enemy: Team = me.team === 'red' ? 'blue' : 'red';
+      const zombies = view.mode === 'zombies';
       const { profile: next, reward: r } = applyMatch(profile, {
-        won: view.winner === null || view.winner === undefined ? null : view.winner === me.team,
-        stats: me.stats,
+        won: zombies ? null : view.winner === null || view.winner === undefined ? null : view.winner === me.team,
+        // zombie kills earn their own XP and don't count toward lifetime tags
+        stats: zombies ? { ...me.stats, tags: 0, turretTags: 0 } : me.stats,
         teamScore: view.scores[me.team],
         enemyScore: view.scores[enemy],
         mode: 'bots',
+        gameMode: view.mode ?? 'ctf',
+        waves: zombies ? Math.max(0, (view.zombies?.wave ?? 1) - 1) : undefined,
+        zombieKills: zombies ? me.stats.tags : undefined,
       });
       setProfile(next);
       setReward(r);
@@ -314,12 +328,17 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
 
   if (screen === 'bots' || screen === 'custom') {
     const custom = screen === 'custom';
+    const mode = cfg.mode ?? 'ctf';
     return (
       <main className="page">
         <header className="page-head">
           {back}
           <h2>{custom ? 'Custom Match' : 'Play vs Bots'}</h2>
         </header>
+        <section className="panel">
+          <h3>Game mode</h3>
+          <ModePicker value={cfg.mode ?? 'ctf'} onChange={(m) => updateCfg({ mode: m })} />
+        </section>
         <section className="panel">
           <h3>Your class</h3>
           <ClassPicker value={cfg.cls} onChange={(c) => updateCfg({ cls: c })} team={cfg.team} skins={profile.loadout.skin} />
@@ -338,8 +357,10 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
           <MapPicker value={cfg.map} onChange={(m) => updateCfg({ map: m })} />
         </section>
         <section className="panel grid-2">
-          <Seg label="Team" value={cfg.team} options={[['red', 'RED'], ['blue', 'BLUE']]} onChange={(v) => updateCfg({ team: v as Team })} teamStyle />
-          <SizeSlider value={cfg.perTeam} onChange={(n) => updateCfg({ perTeam: n })} />
+          {mode !== 'zombies' && (
+            <Seg label="Team" value={cfg.team} options={[['red', 'RED'], ['blue', 'BLUE']]} onChange={(v) => updateCfg({ team: v as Team })} teamStyle />
+          )}
+          <SizeSlider value={cfg.perTeam} onChange={(n) => updateCfg({ perTeam: n })} squad={mode === 'zombies'} />
           <StepSlider
             label="Bot skill"
             stops={DIFF_STOPS}
@@ -349,7 +370,39 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
             tick={(v) => v}
             grad="linear-gradient(90deg, #3ddc97, #ffd23f 50%, #ff3b5c)"
           />
-          {custom && (
+          {custom && mode === 'koth' && (
+            <>
+              <StepSlider
+                label="Points to win"
+                stops={HILL_STOPS}
+                value={cfg.hillTarget ?? 100}
+                onChange={(v) => updateCfg({ hillTarget: v })}
+                show={(v) => (
+                  <>
+                    <b className="v">{v}</b>
+                    <small>points · 1 a second on the hill</small>
+                  </>
+                )}
+                tick={(v) => String(v)}
+                speak={(v) => `${v} points`}
+              />
+              <StepSlider
+                label="Match length"
+                stops={LENGTH_STOPS}
+                value={cfg.matchTime}
+                onChange={(v) => updateCfg({ matchTime: v })}
+                show={(v) => (
+                  <>
+                    <b className="v">{v / 60}</b>
+                    <small>min</small>
+                  </>
+                )}
+                tick={(v) => ((v / 60) % 3 === 0 || v === 120 ? String(v / 60) : '·')}
+                speak={(v) => `${v / 60} minutes`}
+              />
+            </>
+          )}
+          {custom && mode === 'ctf' && (
             <>
               <StepSlider
                 label="Captures to win"
@@ -403,7 +456,9 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
         <button
           type="button"
           className="btn primary big sticky-cta"
-          onClick={() => start(custom ? cfg : { ...cfg, winScore: 3, matchTime: 360, botStyle: 'balanced', coreSpawn: 'roam' })}
+          onClick={() =>
+            start(custom ? cfg : { ...cfg, winScore: 3, matchTime: 360, botStyle: 'balanced', coreSpawn: 'roam', hillTarget: 100 })
+          }
         >
           ▶ Start Match
         </button>
@@ -519,24 +574,32 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
 /** Team size picker: drag from 1v1 to 8v8. */
 const DIFF_STOPS = Object.keys(DIFFICULTY) as Difficulty[];
 const CAPTURE_STOPS = Array.from({ length: 10 }, (_, i) => i + 1);
+const HILL_STOPS = [50, 75, 100, 150, 200, 300];
 const LENGTH_STOPS = Array.from({ length: 14 }, (_, i) => (i + 2) * 60); // 2–15 minutes
 const STYLE_STOPS: BotStyle[] = ['defensive', 'balanced', 'aggressive'];
 const STYLE_NAME: Record<BotStyle, string> = { defensive: 'Defensive', balanced: 'Balanced', aggressive: 'Aggressive' };
 
-function SizeSlider({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+function SizeSlider({ value, onChange, squad }: { value: number; onChange: (n: number) => void; squad?: boolean }) {
   const min = 1;
   const max = MAX_PER_TEAM;
   const pct = ((value - min) / (max - min)) * 100;
   return (
     <div className="size-slider">
       <div className="size-head">
-        <h3>Match size</h3>
-        <span className="size-value">
-          <b className="r">{value}</b>
-          <span>v</span>
-          <b className="b">{value}</b>
-          <small>{value * 2} players</small>
-        </span>
+        <h3>{squad ? 'Squad size' : 'Match size'}</h3>
+        {squad ? (
+          <span className="size-value">
+            <b className="r">{value}</b>
+            <small>{value === 1 ? 'just you' : `you + ${value - 1} bot${value > 2 ? 's' : ''}`}</small>
+          </span>
+        ) : (
+          <span className="size-value">
+            <b className="r">{value}</b>
+            <span>v</span>
+            <b className="b">{value}</b>
+            <small>{value * 2} players</small>
+          </span>
+        )}
       </div>
       <input
         type="range"
@@ -544,7 +607,7 @@ function SizeSlider({ value, onChange }: { value: number; onChange: (n: number) 
         max={max}
         step={1}
         value={value}
-        aria-label="Players per team"
+        aria-label={squad ? 'Squad size' : 'Players per team'}
         aria-valuetext={`${value} versus ${value}`}
         style={{ ['--p' as string]: `${pct}%` }}
         onChange={(e) => onChange(Number(e.currentTarget.value))}

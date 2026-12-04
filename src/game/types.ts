@@ -38,6 +38,43 @@ export interface PlayerStats {
   abilities: number;
 }
 
+/** Capture the Flag (default), King of the Hill, or co-op Zombie Survival. */
+export type GameMode = 'ctf' | 'koth' | 'zombies';
+export type ZombieKind = 'walker' | 'runner' | 'brute';
+
+/** King of the Hill: one glowing zone that scores for whoever holds it alone, and moves every so often. */
+export interface Hill {
+  spots: { x: number; z: number; level: Level }[];
+  idx: number;
+  x: number;
+  z: number;
+  level: Level;
+  r: number;
+  /** Team scoring right now (alone in the zone), or null. */
+  owner: Team | null;
+  contested: boolean;
+  /** When the hill moves to its next spot. */
+  moveAt: number;
+  /** Fraction of a point banked toward the next one. */
+  acc: number;
+  /** Points to win. */
+  target: number;
+}
+
+/** Zombie Survival: wave bookkeeping. */
+export interface ZombieWaves {
+  wave: number;
+  state: 'break' | 'wave';
+  /** Next wave starts at (during a break). */
+  nextAt: number;
+  /** Zombies still to come this wave. */
+  toSpawn: number;
+  spawnAt: number;
+  kills: number;
+  /** Zombies alive right now. */
+  alive: number;
+}
+
 export interface Player {
   id: string;
   name: string;
@@ -83,6 +120,8 @@ export interface Player {
   frozenUntil?: number;
   /** No Cryo freezes until this time. */
   freezeImmuneUntil?: number;
+  /** Zombie Survival: set on the undead (AI-driven, never respawn). */
+  zombie?: { kind: ZombieKind; hp: number; maxHp: number; biteAt: number; removeAt?: number; px?: number; pz?: number; pt?: number };
   lastAbN: number;
   lastAb2N: number;
   lastUseN: number;
@@ -228,6 +267,11 @@ export type GameEvent =
   | { t: 'zapped'; by: string; victim: string }
   | { t: 'frozen'; by: string; victim: string }
   | { t: 'guardPush'; id: string }
+  | { t: 'hillMoved'; x: number; z: number; level: Level }
+  | { t: 'hillOwner'; team: Team | null; contested: boolean }
+  | { t: 'wave'; wave: number; count: number }
+  | { t: 'waveClear'; wave: number }
+  | { t: 'zombieHit'; by: string; victim: string; hp: number }
   | { t: 'explosion'; by: string; team: Team; x: number; y: number; z: number; r: number }
   | { t: 'beam'; by: string; team: Team; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
   | { t: 'shieldBlock'; by: string; victim: string }
@@ -267,6 +311,9 @@ export interface GameState {
   coreSpawn: 'roam' | 'base';
   /** The map this match is played on. */
   mapId: string;
+  mode: GameMode;
+  hill?: Hill;
+  zombies?: ZombieWaves;
   nextId: number;
   rng: number; // deterministic RNG seed
   events: GameEvent[]; // events produced during the most recent step()
@@ -300,6 +347,9 @@ export interface PlayerView {
   stunned: boolean;
   frozen?: boolean;
   weapon?: WeaponId;
+  /** Zombie Survival: this is a zombie (and its health, 0..1). */
+  zombie?: ZombieKind;
+  hp?: number;
   dashing: boolean;
   field: boolean;
   airborne: boolean;
@@ -341,6 +391,9 @@ export interface GameView {
   coreSpawn: 'roam' | 'base';
   /** The map this match is played on. */
   mapId: string;
+  mode?: GameMode;
+  hill?: Omit<Hill, 'spots'>;
+  zombies?: ZombieWaves;
   revealActive: boolean;
   events: GameEvent[];
 }
@@ -364,4 +417,8 @@ export interface GameOptions {
   coreSpawn?: 'roam' | 'base';
   /** Which map to play (see src/game/maps). Defaults to Neon Skyline. */
   map?: string;
+  /** Game mode (default Capture the Flag). Zombie Survival puts every player on red. */
+  mode?: GameMode;
+  /** King of the Hill: points to win (default 100). */
+  hillTarget?: number;
 }

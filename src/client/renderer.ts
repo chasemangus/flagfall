@@ -55,6 +55,14 @@ export class Renderer {
   private lastFov = 0;
   private avatars = new Map<string, { av: Avatar; seen: boolean }>();
   /** The no-camping ring around each flag while it sits at home. */
+  private hill?: {
+    group: THREE.Group;
+    edge: THREE.MeshBasicMaterial;
+    fill: THREE.MeshBasicMaterial;
+    beam: THREE.MeshBasicMaterial;
+    dashes: THREE.Group;
+    r: number;
+  };
   private zoneRings = new Map<Team, { group: THREE.Group; edge: THREE.MeshBasicMaterial; fill: THREE.MeshBasicMaterial }>();
   private cores = new Map<
     Team,
@@ -3077,6 +3085,55 @@ export class Renderer {
     }
   }
 
+  /** King of the Hill: a gold ring + disc + light beam that turns team colour while held. */
+  private updateHill(view: GameView, dt: number) {
+    const h = view.mode === 'koth' ? view.hill : undefined;
+    if (!h) {
+      if (this.hill) this.hill.group.visible = false;
+      return;
+    }
+    if (!this.hill || this.hill.r !== h.r) {
+      if (this.hill) this.scene.remove(this.hill.group);
+      const group = new THREE.Group();
+      const add = { transparent: true, depthWrite: false, side: THREE.DoubleSide } as const;
+      const edge = new THREE.MeshBasicMaterial({ color: 0xffc83d, opacity: 0.85, ...add });
+      const fill = new THREE.MeshBasicMaterial({ color: 0xffc83d, opacity: 0.16, ...add });
+      const beam = new THREE.MeshBasicMaterial({ color: 0xffc83d, opacity: 0.12, blending: THREE.AdditiveBlending, ...add });
+      const ringM = new THREE.Mesh(new THREE.RingGeometry(h.r - 0.22, h.r, 64), edge);
+      ringM.rotation.x = -Math.PI / 2;
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(h.r - 0.22, 64), fill);
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.y = -0.01;
+      const dashes = new THREE.Group();
+      const SEG = 16;
+      for (let i = 0; i < SEG; i++) {
+        const a0 = (i / SEG) * Math.PI * 2;
+        const d = new THREE.Mesh(new THREE.RingGeometry(h.r - 0.8, h.r - 0.55, 4, 1, a0, ((Math.PI * 2) / SEG) * 0.55), edge);
+        d.rotation.x = -Math.PI / 2;
+        dashes.add(d);
+      }
+      const wall = new THREE.Mesh(new THREE.CylinderGeometry(h.r, h.r, 2.2, 64, 1, true), beam);
+      wall.position.y = 1.1;
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 40, 16, 1, true), beam);
+      pillar.position.y = 20;
+      group.add(ringM, disc, dashes, wall, pillar);
+      this.scene.add(group);
+      this.hill = { group, edge, fill, beam, dashes, r: h.r };
+    }
+    const o = this.hill;
+    o.group.visible = true;
+    o.group.position.set(h.x, heightAt(h.x, h.z, h.level) + 0.06, h.z);
+    o.dashes.rotation.y += dt * (h.owner && !h.contested ? 0.9 : 0.3);
+    const col = h.contested ? (Math.sin(this.time * 10) > 0 ? 0xffffff : 0xffc83d) : h.owner ? TEAM_COLORS[h.owner].hex : 0xffc83d;
+    o.edge.color.setHex(col);
+    o.fill.color.setHex(col);
+    o.beam.color.setHex(col);
+    const pulse = Math.sin(this.time * (h.owner ? 4 : 2));
+    o.edge.opacity = 0.7 + pulse * 0.2;
+    o.fill.opacity = (h.owner ? 0.22 : 0.12) + pulse * 0.05;
+    o.beam.opacity = (h.owner ? 0.16 : 0.09) + pulse * 0.03;
+  }
+
   ring(x: number, z: number, color: number, max = 6, dur = 0.7, y = 0) {
     const mesh = new THREE.Mesh(
       new THREE.RingGeometry(0.85, 1, 48),
@@ -3294,6 +3351,16 @@ export class Renderer {
           if (by && !by.hidden) this.burst(by.x, by.y + 1.2, by.z, 0xffffff, 25, 5);
           break;
         }
+        case 'zombieHit': {
+          const v = P(e.victim);
+          this.avatars.get(e.victim)?.av.hit();
+          if (v) this.burst(v.x, v.y + 1.2, v.z, 0x9dff5a, e.hp > 0 ? 8 : 20, 4);
+          break;
+        }
+        case 'hillMoved': {
+          this.ring(e.x, e.z, 0xffc83d, 7, 0.9, heightAt(e.x, e.z, e.level));
+          break;
+        }
         case 'respawn': {
           const p = P(e.id);
           if (p) {
@@ -3320,7 +3387,7 @@ export class Renderer {
       let entry = this.avatars.get(p.id);
       if (!entry) {
         const relation = p.id === this.myId ? 'me' : p.team === view.viewer ? 'friend' : 'enemy';
-        const av = new Avatar({ team: p.team, cls: p.cls, skin: p.skin, weapon: p.weapon, relation, castShadows: this.shadows });
+        const av = new Avatar({ team: p.team, cls: p.cls, skin: p.skin, weapon: p.weapon, relation, castShadows: this.shadows, zombie: p.zombie });
         this.scene.add(av.root);
         entry = { av, seen: true };
         this.avatars.set(p.id, entry);
@@ -3331,7 +3398,7 @@ export class Renderer {
       entry.av.update(p, dt, t, {
         viewer: view.viewer,
         celebrate: celebrateTeam === p.team,
-        showLabel: !(isMe && this.rig.mode === 'chase'),
+        showLabel: !(isMe && this.rig.mode === 'chase') && !p.zombie,
         friendlyDecoy,
       });
       const tc = TEAM_COLORS[p.team];
@@ -3358,8 +3425,24 @@ export class Renderer {
       }
     }
 
-    // Cores
+    // King of the Hill zone
+    this.updateHill(view, dt);
+
+    // Cores (Capture the Flag only)
+    const ctf = !view.mode || view.mode === 'ctf';
     for (const c of view.cores) {
+      const o = this.cores.get(c.team);
+      if (o) {
+        o.group.visible = ctf;
+        o.dock.visible = ctf;
+        o.beacon.visible = ctf && o.beacon.visible;
+        o.timer.visible = ctf && o.timer.visible;
+        o.light.visible = ctf;
+      }
+      const zr0 = this.zoneRings.get(c.team);
+      if (zr0 && !ctf) zr0.group.visible = false;
+    }
+    if (ctf) for (const c of view.cores) {
       const obj = this.cores.get(c.team)!;
       // where this core lives right now (it moves to a new spot after each capture)
       const hy = heightAt(c.hx, c.hz, c.hlevel);

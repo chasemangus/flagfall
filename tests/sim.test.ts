@@ -1059,10 +1059,11 @@ test('Guardian Force Field blocks tags and turret bolts, then expires', () => {
   const s = solo('guardian', 'scout');
   // red guardian on BLUE's half, so the blue scout is allowed to tag it
   teleport(s, 'a', 10, 5);
-  teleport(s, 'e', 11, 5);
+  teleport(s, 'e', 16, 5); // out of auto-tag reach until the field is up
   press(s, 'a', { ab2N: 1 });
   run(s, DT * 2);
   assert.ok(toView(s, 'blue').players.find((p) => p.id === 'a')!.field);
+  teleport(s, 'e', 11, 5);
   press(s, 'e', { tagN: 1 });
   run(s, DT * 2);
   assert.equal(s.players.a.alive, true, 'force field blocked the tag');

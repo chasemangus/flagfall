@@ -13,7 +13,7 @@
 import './env';
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import { DT } from '../src/game/constants';
-import type { ClassId, PlayerSetup, Team } from '../src/game/types';
+import type { ClassId, GameMode, PlayerSetup, Team } from '../src/game/types';
 import { MatchRunner, type MatchResult } from './match';
 import { BOT_SKILLS, fillWithBots, type BotSkillName } from './roster';
 
@@ -84,11 +84,15 @@ async function claimRooms() {
       .maybeSingle();
     if (claimErr || !claimed) continue; // another server got it
     const c = claimed as { match_map?: string | null; team_size?: number | null; bot_skill?: string | null };
-    await startMatch(claimed.id, claimed.code, claimed.match_seq, c.match_map ?? undefined, c.team_size ?? 0, c.bot_skill ?? 'Normal');
+    // game mode (migration 0010); a database without the column just plays Capture the Flag
+    const { data: modeRow } = await sb.from('rooms').select('mode').eq('id', claimed.id).maybeSingle();
+    const raw = (modeRow as { mode?: string } | null)?.mode;
+    const mode: GameMode = raw === 'koth' || raw === 'zombies' ? raw : 'ctf';
+    await startMatch(claimed.id, claimed.code, claimed.match_seq, c.match_map ?? undefined, c.team_size ?? 0, c.bot_skill ?? 'Normal', mode);
   }
 }
 
-async function startMatch(roomId: string, code: string, seq: number, map?: string, teamSize = 0, botSkill = 'Normal') {
+async function startMatch(roomId: string, code: string, seq: number, map?: string, teamSize = 0, botSkill = 'Normal', mode: GameMode = 'ctf') {
   const { data: roster, error } = await sb
     .from('room_players')
     .select('user_id, name, team, class, skin, effect, weapon')
@@ -108,11 +112,11 @@ async function startMatch(roomId: string, code: string, seq: number, map?: strin
     weapon: (p.weapon as string | null) ?? 'pulse',
   }));
   // Fill the empty slots with bots (team_size 0 = people only, e.g. a database without migration 0007).
-  const { setups, botIds } = teamSize > 0 ? fillWithBots(humans, teamSize) : { setups: humans, botIds: [] as string[] };
+  const { setups, botIds } = teamSize > 0 ? fillWithBots(humans, teamSize, mode) : { setups: humans, botIds: [] as string[] };
   const skill = BOT_SKILLS[botSkill as BotSkillName] ?? BOT_SKILLS.Normal;
 
   const m: LiveMatch = { roomId, code, seq, channels: [], teamCh: {}, runner: null as unknown as MatchRunner };
-  log(`room ${code}: starting on map ${map ?? 'neon'}`);
+  log(`room ${code}: starting ${mode} on map ${map ?? 'neon'}`);
   m.runner = new MatchRunner(
     setups,
     {
@@ -123,7 +127,7 @@ async function startMatch(roomId: string, code: string, seq: number, map?: strin
       },
     },
     (result) => void finishMatch(m, result),
-    { snapshotHz: SNAPSHOT_HZ, map, bots: botIds.length ? { ids: botIds, skill } : undefined },
+    { snapshotHz: SNAPSHOT_HZ, map, mode, bots: botIds.length ? { ids: botIds, skill } : undefined },
   );
 
   // Join every channel first, so the match clock (countdown) only starts once snapshots can flow.

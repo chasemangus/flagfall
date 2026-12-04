@@ -8,6 +8,7 @@ const QUICK: [string, React.ReactNode][] = [
   ['🎯', <>Hold <b>FIRE</b> to shoot. Hits <b>tag</b> enemies on your half (or flag carriers anywhere).</>],
   ['💥', <>Run into an enemy on your half to tag them, no button needed.</>],
   ['⚡', <>Use your two <b>abilities</b>, grab power-ups, take ramps, pads and turrets.</>],
+  ['👑', <>Other modes: <b>King of the Hill</b> (hold the zone) and co-op <b>Zombie Survival</b> (last the waves).</>],
   ['📱', <>Left thumb moves, right side looks around. Pick your gun in the <b>Garage</b>.</>],
 ];
 
@@ -40,6 +41,24 @@ export default function HowToPlay() {
             <li>Touch the enemy flag to take it, carry it to your own base to score. First to 3 captures wins (6 min, then overtime).</li>
             <li>Carriers can’t shoot or tag and run a little slower, so bring an escort.</li>
             <li>Touch your own dropped flag to send it home (it also goes back by itself after 10 s).</li>
+          </ul>
+
+          <h4>Game modes</h4>
+          <ul>
+            <li>
+              <b>🚩 Capture the Flag</b>: the classic, described above.
+            </li>
+            <li>
+              <b>👑 King of the Hill</b>: stand in the glowing ring with no enemies inside to score <b>1 point a second</b>. Both
+              teams inside means it’s contested and nobody scores. The hill moves every minute. Tag anyone, anywhere, no half rule.
+              First to the target (100 by default) wins.
+            </li>
+            <li>
+              <b>🧟 Zombie Survival</b>: your whole squad against waves that keep getting bigger. Runners show up from wave 3 and
+              tough brutes from wave 5. A bite knocks you out for 6 s. If the whole squad is down at once, it’s over. You earn XP
+              for each wave survived and each zombie taken out.
+            </li>
+            <li>Choose the mode in Play vs Bots or Custom Match. Online, the host picks it in the lobby.</li>
           </ul>
 
           <h4>Tagging</h4>

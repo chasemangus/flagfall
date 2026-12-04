@@ -2,6 +2,8 @@
 // no Math.random(), no DOM. The game server runs this; solo mode runs the
 // same code locally; the client also borrows the movement code for prediction.
 
+import { HILL_TARGET_DEFAULT, hillTick, makeHill } from './modes/koth';
+import { ZOMBIE_DOWN_TIME, ZOMBIE_NAME, ZOMBIE_SPEED, makeWaves, zombiesPost, zombiesPre, type ZombieApi } from './modes/zombies';
 import { DEFAULT_WEAPON, FREEZE_IMMUNE, isWeaponId, weaponOf, type WeaponDef } from './weapons';
 import {
   AEGIS_RADIUS,
@@ -84,6 +86,7 @@ import { FALL_RESPAWN, ISLANDS, jumpApex, JUMP_PADS, JUMP_PAD_RADIUS, PILLARS, W
 import type {
   Bolt,
   Core,
+  ZombieKind,
   Barrier,
   Decoy,
   GameEvent,
@@ -195,6 +198,9 @@ export function ensureMap(s: { mapId: string }) {
 
 export function createGame(setups: PlayerSetup[], seed = 1, opts: GameOptions = {}): GameState {
   const mapId = useMap(opts.map).id;
+  const mode = opts.mode === 'koth' || opts.mode === 'zombies' ? opts.mode : 'ctf';
+  // Zombie Survival is co-op: everyone is on red, the undead are blue
+  if (mode === 'zombies') setups = setups.map((s) => ({ ...s, team: 'red' as Team }));
   const players: Record<string, Player> = {};
   for (const team of ['red', 'blue'] as Team[]) {
     const members = setups.filter((s) => s.team === team);
@@ -230,13 +236,17 @@ export function createGame(setups: PlayerSetup[], seed = 1, opts: GameOptions = 
     bolts: [],
     decoys: [],
     winScore: Math.max(1, Math.min(9, Math.round(opts.winScore ?? WIN_SCORE))),
-    matchTime: Math.max(60, Math.min(900, opts.matchTime ?? MATCH_TIME)),
+    // Zombie Survival has no clock: it lasts until the squad is overrun
+    matchTime: mode === 'zombies' ? 360000 : Math.max(60, Math.min(900, opts.matchTime ?? MATCH_TIME)),
     revealUntil: { red: 0, blue: 0 },
     nextId: 100,
     rng: scrambleSeed(seed),
     events: [],
     coreSpawn: opts.coreSpawn === 'base' ? 'base' : 'roam',
     mapId,
+    mode,
+    ...(mode === 'koth' ? { hill: makeHill(opts.hillTarget ?? HILL_TARGET_DEFAULT) } : {}),
+    ...(mode === 'zombies' ? { zombies: makeWaves() } : {}),
   };
   for (const team of ['red', 'blue'] as Team[]) state.cores[team] = homeCore(team, pickSpot(state, team, -1));
   return state;
@@ -311,6 +321,7 @@ export function speedOf(
 }
 
 function playerSpeed(state: GameState, p: Player) {
+  if (p.zombie) return speedOf({ cls: 'scout', carrying: null, speedy: false, dashing: false, deck: false }) * ZOMBIE_SPEED[p.zombie.kind];
   return speedOf({
     cls: p.cls,
     carrying: p.carrying,
@@ -368,7 +379,7 @@ function tagPlayer(s: GameState, attacker: Player, victim: Player, viaTurret = f
   dropCore(s, victim);
   leaveTurret(s, victim);
   victim.alive = false;
-  victim.respawnAt = s.time + RESPAWN_TIME;
+  victim.respawnAt = s.time + (attacker.zombie ? ZOMBIE_DOWN_TIME : RESPAWN_TIME);
   victim.cloakUntil = 0;
   victim.shieldUntil = 0;
   victim.dashUntil = 0;
@@ -379,6 +390,59 @@ function tagPlayer(s: GameState, attacker: Player, victim: Player, viaTurret = f
   victim.frozenUntil = 0;
   attacker.stats.tags++;
   emit(s, viaTurret ? { t: 'tag', by: attacker.id, victim: victim.id, dropped, turret: true } : { t: 'tag', by: attacker.id, victim: victim.id, dropped });
+}
+
+/** Any hit that would tag someone. Zombies lose health instead and stay down for good. */
+function hitPlayer(s: GameState, attacker: Player, victim: Player, viaTurret = false, dmg = 1) {
+  const z = victim.zombie;
+  if (!z) {
+    tagPlayer(s, attacker, victim, viaTurret);
+    return;
+  }
+  z.hp -= dmg;
+  if (z.hp > 0) {
+    emit(s, { t: 'zombieHit', by: attacker.id, victim: victim.id, hp: z.hp / z.maxHp });
+    return;
+  }
+  victim.alive = false;
+  victim.respawnAt = Number.POSITIVE_INFINITY;
+  z.removeAt = s.time + 1.6;
+  attacker.stats.tags++;
+  if (viaTurret) attacker.stats.turretTags++;
+  if (s.zombies) s.zombies.kills++;
+  emit(s, viaTurret ? { t: 'tag', by: attacker.id, victim: victim.id, dropped: null, turret: true } : { t: 'tag', by: attacker.id, victim: victim.id, dropped: null });
+}
+
+/** Zombie Survival: a new zombie shambles in. */
+function spawnZombie(s: GameState, kind: ZombieKind, x: number, z: number, hp: number): Player {
+  const id = `z${s.nextId++}`;
+  const p = makePlayer({ id, name: ZOMBIE_NAME[kind], team: 'blue', cls: kind === 'brute' ? 'guardian' : kind === 'runner' ? 'scout' : 'engineer', skin: 'zombie' }, 0, 1);
+  const r = resolveGround(x, z, obstaclesOf(s));
+  p.x = r.x;
+  p.z = r.z;
+  p.zombie = { kind, hp, maxHp: hp, biteAt: s.time + 0.8 };
+  p.lastInputAt = s.time;
+  p.invulnUntil = s.time + 0.6; // rising from the ground
+  s.players[id] = p;
+  return p;
+}
+
+function zombieApi(s: GameState): ZombieApi {
+  return {
+    emit: (e) => emit(s, e),
+    rand: () => rand(s),
+    spawn: (kind, x, z, hp) => spawnZombie(s, kind, x, z, hp),
+    bite: (z, h) => {
+      if (h.shieldUntil > s.time) {
+        h.shieldUntil = s.time;
+        h.invulnUntil = s.time + SHIELD_BREAK_INVULN;
+        emit(s, { t: 'shieldBlock', by: z.id, victim: h.id });
+      } else tagPlayer(s, z, h);
+    },
+    sameLayer: (a, b) => sameLayer(a, b),
+    invuln: (p) => isInvuln(s, p),
+    stunned: (p) => isStunned(s, p),
+  };
 }
 
 /** Stepped off an island into the void: the core you carried goes straight back to its spot. */
@@ -400,6 +464,11 @@ function fallOff(s: GameState, p: Player, lava = false) {
   p.fieldUntil = 0;
   p.stunUntil = 0;
   p.frozenUntil = 0;
+  if (p.zombie) {
+    // a zombie that wanders off an edge or into the lava is gone for good
+    p.respawnAt = Number.POSITIVE_INFINITY;
+    p.zombie.removeAt = s.time + 1.6;
+  }
   emit(s, { t: 'fell', id: p.id, x: round2(p.x), z: round2(p.z), dropped, ...(lava ? { lava: true } : {}) });
 }
 
@@ -614,7 +683,7 @@ function updateBolts(s: GameState) {
             v.shieldUntil = s.time;
             v.invulnUntil = s.time + SHIELD_BREAK_INVULN;
             emit(s, { t: 'shieldBlock', by: b.owner, victim: v.id });
-          } else if (shooter && !flagSafe(s, v, b.team)) tagPlayer(s, shooter, v, true);
+          } else if (shooter && !flagSafe(s, v, b.team)) hitPlayer(s, shooter, v, true);
           break;
         }
       }
@@ -671,6 +740,7 @@ export function tagDist2(a: Player, v: Player) {
 
 /** Inside `team`'s flag ring (only while that flag is sitting at home). */
 export function inFlagZone(s: GameState, o: { x: number; z: number; level: Level }, team: Team) {
+  if (s.mode !== 'ctf') return false;
   const c = s.cores[team];
   return c.state === 'home' && sameLayer(o, c) && dist2(o.x, o.z, c.x, c.z) <= FLAG_ZONE_R * FLAG_ZONE_R;
 }
@@ -695,7 +765,7 @@ export function canTag(s: GameState, a: Player, v: Player) {
     !flagSafe(s, v, a.team) &&
     sameLayer(a, v) &&
     tagDist2(a, v) <= TAG_RANGE * TAG_RANGE &&
-    (onHalfOf(v.x, a.team) || v.carrying !== null || v.turret !== null)
+    (s.mode !== 'ctf' || onHalfOf(v.x, a.team) || v.carrying !== null || v.turret !== null)
   );
 }
 
@@ -823,7 +893,7 @@ function meleeTag(s: GameState, p: Player, range: number): boolean {
     emit(s, { t: 'shieldBlock', by: p.id, victim: best!.id });
     return true;
   }
-  tagPlayer(s, p, best!);
+  hitPlayer(s, p, best!);
   return true;
 }
 
@@ -840,7 +910,7 @@ function pressTag(s: GameState, p: Player) {
 
 /** Running into someone you're allowed to tag tags them, no button needed. */
 function autoTag(s: GameState, p: Player) {
-  if (!canAct(s, p) || s.time < p.tagReadyAt) return;
+  if (s.mode === 'zombies' || !canAct(s, p) || s.time < p.tagReadyAt) return; // (zombies bite instead)
   meleeTag(s, p, AUTO_TAG_RANGE);
 }
 
@@ -972,8 +1042,8 @@ function blasterHit(s: GameState, shooter: Player, v: Player, w: WeaponDef) {
     emit(s, { t: 'frozen', by: shooter.id, victim: v.id });
     return;
   }
-  if (onHalfOf(v.x, shooter.team) || v.carrying !== null || v.turret !== null) {
-    tagPlayer(s, shooter, v);
+  if (s.mode !== 'ctf' || onHalfOf(v.x, shooter.team) || v.carrying !== null || v.turret !== null) {
+    hitPlayer(s, shooter, v);
     return;
   }
   // can't tag them on their own half, but a laser to the chest still stings
@@ -1111,7 +1181,6 @@ export function step(s: GameState): GameEvent[] {
   s.time = Math.round((s.time + DT) * 1e6) / 1e6;
   s.tick++;
   s.events = [];
-  const players = Object.values(s.players);
 
   // Phase transitions
   if (s.phase === 'countdown' && s.time >= s.phaseEndsAt) {
@@ -1130,6 +1199,12 @@ export function step(s: GameState): GameEvent[] {
   }
 
   const live = s.phase === 'playing' || s.phase === 'overtime';
+  const zapi = s.mode === 'zombies' ? zombieApi(s) : null;
+  if (live && zapi) zombiesPre(s, zapi); // waves, spawns, and where every zombie walks
+  // Who acts first in a tick rotates, so nobody always wins a simultaneous tag by list order.
+  const listed = Object.values(s.players);
+  const off = listed.length ? s.tick % listed.length : 0;
+  const players = off ? listed.slice(off).concat(listed.slice(0, off)) : listed;
 
   for (const p of players) {
     // Remember where everyone was (lag-forgiving tags).
@@ -1143,6 +1218,11 @@ export function step(s: GameState): GameEvent[] {
       p.connected = false;
       dropCore(s, p);
       leaveTurret(s, p);
+    }
+    // Zombies don't respawn: once their fall / collapse plays out, they're gone
+    if (p.zombie && !p.alive) {
+      if (s.time >= (p.zombie.removeAt ?? 0)) delete s.players[p.id];
+      continue;
     }
     // Respawn
     if (!p.alive && s.time >= p.respawnAt) {
@@ -1360,8 +1440,23 @@ export function step(s: GameState): GameEvent[] {
       }
     }
 
-    // Cores
-    for (const team of ['red', 'blue'] as Team[]) {
+    // King of the Hill / Zombie Survival
+    if (s.mode === 'koth') {
+      let won = hillTick(s, DT, (e) => emit(s, e));
+      // overtime: the next point decides it
+      if (!won && s.phase === 'overtime' && s.scores.red !== s.scores.blue) won = s.scores.red > s.scores.blue ? 'red' : 'blue';
+      if (won) {
+        endMatch(s, won);
+        return s.events;
+      }
+    }
+    if (zapi && zombiesPost(s, zapi)) {
+      endMatch(s, 'blue'); // overrun
+      return s.events;
+    }
+
+    // Cores (Capture the Flag only)
+    for (const team of s.mode === 'ctf' ? (['red', 'blue'] as Team[]) : []) {
       const core = s.cores[team];
       if (core.state === 'carried') {
         const c = core.carrier ? s.players[core.carrier] : undefined;
@@ -1441,7 +1536,7 @@ export function step(s: GameState): GameEvent[] {
         continue;
       }
       const p = players.find(
-        (q) => q.alive && !q.flight && sameLayer(q, pu) && dist2(q.x, q.z, pu.x, pu.z) <= (POWERUP_RANGE + PLAYER_RADIUS) ** 2,
+        (q) => q.alive && !q.flight && !q.zombie && sameLayer(q, pu) && dist2(q.x, q.z, pu.x, pu.z) <= (POWERUP_RANGE + PLAYER_RADIUS) ** 2,
       );
       if (!p) continue;
       pu.active = false;
@@ -1529,6 +1624,7 @@ export function toView(s: GameState, viewer: Team, events: GameEvent[] = s.event
       speedy: p.speedUntil > s.time,
       stunned: isStunned(s, p),
       ...((p.frozenUntil ?? 0) > s.time ? { frozen: true } : {}),
+      ...(p.zombie ? { zombie: p.zombie.kind, hp: round2(p.zombie.hp / p.zombie.maxHp) } : {}),
       weapon: p.weapon,
       dashing: p.dashUntil > s.time,
       field: p.fieldUntil > s.time,
@@ -1570,6 +1666,9 @@ export function toView(s: GameState, viewer: Team, events: GameEvent[] = s.event
     winScore: s.winScore,
     coreSpawn: s.coreSpawn,
     mapId: s.mapId,
+    ...(s.mode !== 'ctf' ? { mode: s.mode } : {}),
+    ...(s.hill ? { hill: (({ spots: _spots, ...h }) => h)(s.hill) } : {}),
+    ...(s.zombies ? { zombies: { ...s.zombies } } : {}),
     revealActive,
     events: events.filter((e) => eventVisible(s, e, viewer)),
   };

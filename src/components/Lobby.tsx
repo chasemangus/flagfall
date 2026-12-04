@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { MAX_PLAYERS } from '../game/constants';
-import type { ClassId, Team } from '../game/types';
+import type { ClassId, GameMode, Team } from '../game/types';
+import ModePicker, { MODES } from './ModePicker';
 import type { RoomState } from '../lib/rooms';
 import ClassPicker from './ClassPicker';
 import MapPicker, { MapSummary, type MapChoice } from './MapPicker';
@@ -25,18 +26,23 @@ interface Props {
   onKick: (userId: string) => void;
   onMap: (map: MapChoice) => void;
   onOptions: (teamSize: number, botSkill: string) => void;
+  onMode: (mode: GameMode) => void;
 }
 
 const SIZE_STOPS = [1, 2, 3, 4, 5, 6, 7, 8];
 const SKILL_STOPS = ['Rookie', 'Easy', 'Normal', 'Hard', 'Expert'];
 
-export default function Lobby({ room, myId, online, busy, onLoadout, onReady, onStart, onLeave, onKick, onMap, onOptions }: Props) {
+export default function Lobby({ room, myId, online, busy, onLoadout, onReady, onStart, onLeave, onKick, onMap, onOptions, onMode }: Props) {
   const [copied, setCopied] = useState(false);
   useEffect(() => music.play('menu'), []);
   const me = room.players.find((p) => p.user_id === myId);
   const myGun = weaponOf(me?.weapon).id;
   const isHost = room.host_id === myId;
-  const count = (t: Team) => room.players.filter((p) => p.team === t).length;
+  // Game mode (absent on databases without migration 0010: Capture the Flag only)
+  const mode: GameMode = room.mode ?? 'ctf';
+  const coop = mode === 'zombies';
+  // in co-op everyone plays in one squad, whatever team they picked
+  const count = (t: Team) => (coop ? (t === 'red' ? room.players.length : 0) : room.players.filter((p) => p.team === t).length);
   const red = count('red');
   const blue = count('blue');
   const other: Team = me?.team === 'red' ? 'blue' : 'red';
@@ -60,7 +66,7 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
     }, 350);
   };
   const teamSize = Math.max(withBots ? draft.size : 0, red, blue);
-  const bots = (t: Team) => (withBots ? Math.max(0, teamSize - count(t)) : 0);
+  const bots = (t: Team) => (withBots && !(coop && t === 'blue') ? Math.max(0, teamSize - count(t)) : 0);
   const startProblem =
     room.players.length < (withBots ? 1 : 2)
       ? 'Need at least 2 players'
@@ -119,25 +125,42 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
         </section>
       )}
 
+      {room.mode && (
+        <section className="panel">
+          <h3>Game mode</h3>
+          {isHost ? (
+            <ModePicker value={mode} onChange={(m) => m !== mode && onMode(m)} disabled={busy} />
+          ) : (
+            <>
+              <p className="mode-how small" style={{ '--c': MODES[mode].color } as React.CSSProperties}>
+                <b>
+                  {MODES[mode].icon} {MODES[mode].name}:
+                </b>{' '}
+                {MODES[mode].how}
+              </p>
+              <div className="muted small">The host picks the mode.</div>
+            </>
+          )}
+        </section>
+      )}
+
       {withBots && (
         <section className="panel">
           {isHost ? (
             <>
               <StepSlider
-                label="Match size"
+                label={coop ? 'Squad size' : 'Match size'}
                 stops={SIZE_STOPS}
                 value={draft.size}
                 onChange={(v) => changeOptions(v, draft.skill)}
                 show={(v) => (
                   <>
-                    <b className="v">
-                      {Math.max(v, red, blue)}v{Math.max(v, red, blue)}
-                    </b>
+                    <b className="v">{coop ? Math.max(v, red) : `${Math.max(v, red, blue)}v${Math.max(v, red, blue)}`}</b>
                     <small>{bots('red') + bots('blue') ? `${bots('red') + bots('blue')} bots fill in` : 'no bots'}</small>
                   </>
                 )}
                 tick={(v) => String(v)}
-                speak={(v) => `${v} versus ${v}`}
+                speak={(v) => (coop ? `squad of ${v}` : `${v} versus ${v}`)}
               />
               <StepSlider
                 label="Bot skill"
@@ -152,7 +175,7 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
           ) : (
             <div className="row between">
               <h3>
-                Match size: {teamSize}v{teamSize}
+                {coop ? `Squad size: ${teamSize}` : `Match size: ${teamSize}v${teamSize}`}
               </h3>
               <span className="muted small">
                 {bots('red') + bots('blue') ? `${bots('red') + bots('blue')} ${room.bot_skill} bots fill in` : 'no bots'}
@@ -176,13 +199,13 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
       )}
 
       <section className="teams">
-        {(['red', 'blue'] as Team[]).map((team) => (
+        {(coop ? (['red'] as Team[]) : (['red', 'blue'] as Team[])).map((team) => (
           <div key={team} className={`team-col team-${team}`}>
             <div className="team-head">
-              {TEAM_NAME[team]} <span>{withBots ? `${count(team)}/${teamSize}` : count(team)}</span>
+              {coop ? 'Your squad' : TEAM_NAME[team]} <span>{withBots ? `${count(team)}/${teamSize}` : count(team)}</span>
             </div>
             {room.players
-              .filter((p) => p.team === team)
+              .filter((p) => coop || p.team === team)
               .map((p) => {
                 const isOnline = online.has(p.user_id) || p.user_id === myId;
                 return (
@@ -227,7 +250,7 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
         <section className="panel">
           <div className="row between">
             <h3>Your runner</h3>
-            <button
+            {!coop && <button
               type="button"
               className={`btn small team-${other}`}
               disabled={!canSwitch || busy}
@@ -235,7 +258,7 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
               title={canSwitch ? '' : 'Teams must stay balanced'}
             >
               Switch to {TEAM_NAME[other]}
-            </button>
+            </button>}
           </div>
           <ClassPicker value={me.class} onChange={(c) => onLoadout(me.team, c)} disabled={busy} team={me.team} />
           <h3 className="lobby-gun-title">Your laser gun</h3>

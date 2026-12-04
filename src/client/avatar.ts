@@ -2,6 +2,7 @@
 
 // Character models + animation. Used by the in-game renderer and the Garage preview.
 
+import type { ZombieKind } from '../game/types';
 import { weaponOf, type WeaponDef } from '../game/weapons';
 import * as THREE from 'three';
 import { CLASSES, TEAM_COLORS } from '../game/constants';
@@ -18,6 +19,8 @@ export interface AvatarOpts {
   weapon?: string;
   relation: Relation;
   castShadows: boolean;
+  /** Zombie Survival: draw a shambling green zombie of this kind instead of a soldier. */
+  zombie?: ZombieKind;
 }
 
 export const AVATAR_SCALE = 1.3;
@@ -88,12 +91,17 @@ export class Avatar {
   private castT = 1;
   private castColor = new THREE.Color(0xffffff);
   trailAcc = 0;
+  private sizeK = 1;
+  private zSkin?: THREE.MeshStandardMaterial;
+  private hitT = 1;
 
   constructor(private opts: AvatarOpts) {
     const team = TEAM_COLORS[opts.team];
     const cls = CLASSES[opts.cls];
     const skin = skinById(opts.skin);
     const accent = skin.trim ?? new THREE.Color(cls.color).getHex();
+    const Z = opts.zombie;
+    this.sizeK = Z === 'brute' ? 1.35 : Z === 'runner' ? 0.92 : 1;
     const M = (p: THREE.MeshStandardMaterialParameters) => {
       const m = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.25, transparent: true, ...p });
       this.mats.push(m);
@@ -111,8 +119,35 @@ export class Avatar {
     const accentM = M({ color: accent, emissive: accent, emissiveIntensity: 1.6 });
     const visor = M({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 2.6, roughness: 0.1 });
     const mask = M({ color: 0x07080d, metalness: 0.4, roughness: 0.35 });
+    if (Z) {
+      // rotting skin, torn grey-green rags, sickly glowing eyes
+      const skinHex = Z === 'brute' ? 0x5f7a3c : Z === 'runner' ? 0x88a04a : 0x6f8f4a;
+      armor.color.setHex(skinHex);
+      armor.emissive.setHex(0x1d3a10);
+      armor.emissiveIntensity = 0.35;
+      armor.roughness = 0.95;
+      armor.metalness = 0;
+      metal.color.setHex(0x3c3a2c);
+      metal.metalness = 0.05;
+      metal.roughness = 0.95;
+      plate.color.setHex(skinHex);
+      plate.metalness = 0;
+      plate.roughness = 0.9;
+      suit.color.setHex(0x2c3324);
+      cloth.color.setHex(0x3e4632);
+      const eye = Z === 'runner' ? 0xffd23a : Z === 'brute' ? 0xff3a1f : 0xc8ff3a;
+      visor.color.setHex(eye);
+      visor.emissive.setHex(eye);
+      for (const g of [glow, accentM]) {
+        g.color.setHex(0x9dff5a);
+        g.emissive.setHex(0x9dff5a);
+        g.emissiveIntensity = 0.8;
+      }
+      mask.color.setHex(0x4a5e33);
+      this.zSkin = armor;
+    }
     const coreHex = opts.cls === 'guardian' ? 0xffa030 : accent;
-    this.coreLight = M({ color: coreHex, emissive: coreHex, emissiveIntensity: 2 });
+    this.coreLight = M({ color: Z ? 0x9dff5a : coreHex, emissive: Z ? 0x9dff5a : coreHex, emissiveIntensity: 2 });
 
     const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, parent: THREE.Object3D = this.body) => {
       const o = new THREE.Mesh(g, m);
@@ -177,6 +212,7 @@ export class Avatar {
     this.gun.position.set(0, -0.52, 0.04);
     this.armR.add(this.gun);
     this.gunTip = buildGunModel(this.gun, weaponOf(opts.weapon), team.glowHex, M);
+    if (Z) this.gun.visible = false;
 
     // Head base (each class adds a hood or a helmet on top)
     this.head.position.set(0, 1.6, 0);
@@ -248,7 +284,7 @@ export class Avatar {
     this.ring.position.y = 0.04;
     this.ring.visible = rel !== 'preview';
     this.root.add(this.ring);
-    if (rel === 'enemy') {
+    if (rel === 'enemy' && !Z) {
       this.marker = new THREE.Mesh(
         new THREE.ConeGeometry(0.16, 0.3, 4),
         new THREE.MeshBasicMaterial({ color: team.glowHex, transparent: true, depthWrite: false }),
@@ -279,7 +315,7 @@ export class Avatar {
         if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true;
       });
     }
-    this.root.scale.setScalar(AVATAR_SCALE);
+    this.root.scale.setScalar(AVATAR_SCALE * this.sizeK);
   }
 
   private addClassParts(
@@ -404,6 +440,11 @@ export class Avatar {
     }
   }
 
+  /** Zombie took a hit but is still up: flash bright and stagger. */
+  hit() {
+    this.hitT = 0;
+  }
+
   punch() {
     this.punchT = 0;
   }
@@ -518,6 +559,25 @@ export class Avatar {
       this.coreLight.emissive.copy(this.castColor);
       this.coreLight.emissiveIntensity = 2 + k * 6;
     } else this.coreLight.emissiveIntensity = 2;
+    if (this.opts.zombie) {
+      // the classic shamble: arms out in front, hunched forward, head lolling
+      const lurch = running ? Math.sin(this.walk * 0.5) : Math.sin(time * 1.3);
+      this.armL.rotation.set(-1.45 + lurch * 0.12, 0, -0.1 + lurch * 0.06);
+      this.armR.rotation.set(-1.4 - lurch * 0.12, 0, 0.1 + lurch * 0.06);
+      this.body.rotation.x += 0.22;
+      this.body.rotation.z += lurch * 0.08;
+      this.head.rotation.set(0.25, 0, 0.3 + lurch * 0.1);
+      this.gun.visible = false;
+      if (this.hitT < 1) {
+        this.hitT = Math.min(1, this.hitT + dt * 4);
+        const k = 1 - this.hitT;
+        this.body.rotation.x -= 0.4 * k;
+        if (this.zSkin) {
+          this.zSkin.emissive.setRGB(0.11 + k, 0.23 + k, 0.06 + k);
+          this.zSkin.emissiveIntensity = 0.35 + k * 1.5;
+        }
+      }
+    }
     // Scarf flow
     this.scarf.forEach((seg, i) => {
       const u = seg.userData as { base: number; lift: number; ripple: number };
@@ -542,7 +602,7 @@ export class Avatar {
     this.wasAlive = p.alive;
     this.spawnT = Math.min(1, this.spawnT + dt * 3);
     const pop = this.spawnT < 1 ? 0.3 + 0.7 * (1 - Math.pow(1 - this.spawnT, 3)) + Math.sin(this.spawnT * Math.PI) * 0.15 : 1;
-    this.root.scale.setScalar(AVATAR_SCALE * pop);
+    this.root.scale.setScalar(AVATAR_SCALE * this.sizeK * pop);
 
     // Opacity
     let op = 1;

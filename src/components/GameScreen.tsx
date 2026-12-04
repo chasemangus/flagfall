@@ -205,6 +205,18 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
       for (const e of events) {
         switch (e.t) {
           case 'tag':
+            if (v.mode === 'zombies') {
+              const biter = v.players.find((p) => p.id === e.by);
+              if (e.victim === myId) {
+                play('tagged');
+                buzz(60);
+                pushBanner('BITTEN!', '#7dff6a', `by a ${biter?.name ?? 'zombie'} — back in 6 seconds`, 1800);
+              } else if (biter?.zombie) {
+                play('tagged');
+                pushToast(`${name(v, e.victim)} was bitten!`, '#7dff6a');
+              } else if (e.by === myId) play('tag'); // a zombie dropped (the kill counter shows it)
+              break;
+            }
             if (e.victim === myId) {
               play('tagged');
               buzz(45);
@@ -290,6 +302,31 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
             if (e.by === myId) buzz(30);
             break;
           }
+          case 'wave':
+            play('alarm');
+            pushBanner(`WAVE ${e.wave}`, '#7dff6a', `${e.count} zombies incoming${e.wave === 3 ? ' — runners join in' : e.wave === 5 ? ' — watch out for brutes' : ''}`, 2200);
+            break;
+          case 'waveClear':
+            play('capture');
+            pushBanner('WAVE CLEARED', '#ffd23f', 'Next wave in 8 seconds — regroup!', 2000);
+            break;
+          case 'zombieHit':
+            if (e.by === myId) play('zap');
+            break;
+          case 'hillMoved':
+            play('alarm');
+            pushBanner('THE HILL MOVED', '#ffc83d', 'Follow the beam and take it!', 1700);
+            break;
+          case 'hillOwner':
+            if (e.contested) pushToast('The hill is contested!', '#ffc83d');
+            else if (e.team === myTeam) {
+              play('steal');
+              pushToast('Your team holds the hill! +1 a second', TEAM_COLORS[myTeam].glow);
+            } else if (e.team) {
+              play('alarm');
+              pushToast(`${TEAM_NAME[e.team]} holds the hill — push them off!`, TEAM_COLORS[e.team].glow);
+            }
+            break;
           case 'guardPush':
             if (e.id === myId) {
               buzz(20);
@@ -476,7 +513,12 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
     return () => music.play('menu');
   }, []);
   const phase = v?.phase;
-  const flagMoving = !!v?.cores.some((c) => c.state === 'carried');
+  const flagMoving =
+    v?.mode === 'zombies'
+      ? v.zombies?.state === 'wave'
+      : v?.mode === 'koth'
+        ? !!v.hill?.contested || !!v.hill?.owner
+        : !!v?.cores.some((c) => c.state === 'carried');
   const finalSeconds = !!v && v.phase === 'playing' && v.phaseEndsAt - v.time < 30;
   useEffect(() => {
     if (!phase) return;
@@ -558,13 +600,78 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
 
   const myStatus = me ? (myTurret ? (overheated ? 'Overheated — cooling down…' : 'Turret: left/right to swing, up/down to tilt the guns (shoot either floor), hold FIRE for automatic fire') : statusLine(me, v!)) : '';
   const winnerText =
-    v?.phase === 'ended' ? (v.winner ? `${TEAM_NAME[v.winner]} TEAM WINS!` : 'DRAW!') : '';
+    v?.phase !== 'ended'
+      ? ''
+      : v.mode === 'zombies'
+        ? `OVERRUN AT WAVE ${v.zombies?.wave ?? 1}`
+        : v.winner
+          ? `${TEAM_NAME[v.winner]} TEAM WINS!`
+          : 'DRAW!';
 
   return (
     <div className="game-root">
       <canvas ref={canvasRef} className="game-canvas" />
 
-      {v && (
+      {v && v.mode === 'zombies' && v.zombies && (
+        <div className="hud-top hud-zombies">
+          <div className="zw-wave">
+            <span>WAVE</span>
+            <b>{Math.max(1, v.zombies.wave)}</b>
+          </div>
+          <div className="timer">
+            <div className="timer-phase">
+              {v.phase === 'countdown' ? 'GET READY' : v.phase === 'ended' ? 'OVERRUN' : v.zombies.state === 'break' ? 'NEXT WAVE IN' : 'ZOMBIES LEFT'}
+            </div>
+            <div className="timer-clock">
+              {v.phase === 'ended'
+                ? '—'
+                : v.zombies.state === 'break'
+                  ? Math.max(0, Math.ceil((Number.isFinite(v.zombies.nextAt) ? v.zombies.nextAt : v.time + 3) - v.time))
+                  : v.zombies.alive + v.zombies.toSpawn}
+            </div>
+          </div>
+          <div className="zw-wave kills">
+            <span>KILLS</span>
+            <b>{v.zombies.kills}</b>
+          </div>
+        </div>
+      )}
+      {v && v.mode === 'koth' && v.hill && (
+        <div className="hud-top hud-koth">
+          <div className={`score score-red ${driver.myTeam === 'red' ? 'mine' : ''}`}>
+            <div className="score-col">
+              <span className="score-num">{v.scores.red}</span>
+              <span className="hill-bar red">
+                <i style={{ width: `${Math.min(100, (v.scores.red / v.hill.target) * 100)}%` }} />
+              </span>
+            </div>
+          </div>
+          <div className="timer">
+            <div className={`timer-phase ${v.phase === 'overtime' ? 'ot' : ''}`}>
+              {v.phase === 'countdown' ? 'GET READY' : v.phase === 'overtime' ? 'OVERTIME' : v.phase === 'ended' ? 'FINAL' : `FIRST TO ${v.hill.target}`}
+            </div>
+            <div className={`timer-clock ${v.phase === 'playing' && v.phaseEndsAt - v.time < 30 ? 'low' : ''}`}>
+              {v.phase === 'ended' ? '0:00' : fmtTime(v.phaseEndsAt - v.time)}
+            </div>
+            <div
+              className={`hill-pill ${v.hill.contested ? 'contested' : v.hill.owner ?? 'free'}`}
+              style={v.hill.owner ? ({ '--c': TEAM_COLORS[v.hill.owner].main } as React.CSSProperties) : undefined}
+            >
+              👑 {v.hill.contested ? 'CONTESTED' : v.hill.owner ? `${TEAM_NAME[v.hill.owner]} HOLDS` : 'HILL OPEN'}
+              {Number.isFinite(v.hill.moveAt) && v.phase !== 'ended' && <small> · moves in {Math.max(0, Math.ceil(v.hill.moveAt - v.time))}s</small>}
+            </div>
+          </div>
+          <div className={`score score-blue ${driver.myTeam === 'blue' ? 'mine' : ''}`}>
+            <div className="score-col">
+              <span className="score-num">{v.scores.blue}</span>
+              <span className="hill-bar blue">
+                <i style={{ width: `${Math.min(100, (v.scores.blue / v.hill.target) * 100)}%` }} />
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+      {v && (v.mode ?? 'ctf') === 'ctf' && (
         <div className="hud-top">
           <div className={`score score-red ${driver.myTeam === 'red' ? 'mine' : ''}`}>
             <CoreIcon team="red" view={v} />
@@ -735,37 +842,62 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
           <div className="panel scoreboard" onClick={(e) => e.stopPropagation()}>
             {showEnd && (
               <div className="victory">
-                <div className="victory-title" style={{ color: v.winner ? TEAM_COLORS[v.winner].glow : '#fff' }}>
+                <div className="victory-title" style={{ color: v.mode === 'zombies' ? '#7dff6a' : v.winner ? TEAM_COLORS[v.winner].glow : '#fff' }}>
                   {winnerText}
                 </div>
                 <div className="victory-sub">
-                  {v.winner === driver.myTeam ? 'Victory! Great run.' : v.winner ? 'Defeat — get them next time.' : 'Nobody broke through.'}
+                  {v.mode === 'zombies'
+                    ? `Survived ${Math.max(0, (v.zombies?.wave ?? 1) - 1)} full wave${(v.zombies?.wave ?? 1) - 1 === 1 ? '' : 's'} · ${v.zombies?.kills ?? 0} zombies dropped`
+                    : v.winner === driver.myTeam
+                      ? 'Victory! Great run.'
+                      : v.winner
+                        ? 'Defeat — get them next time.'
+                        : 'Nobody broke through.'}
                 </div>
-                <div className="victory-score">
-                  <span style={{ color: TEAM_COLORS.red.main }}>{v.scores.red}</span>
-                  <span className="dash">—</span>
-                  <span style={{ color: TEAM_COLORS.blue.main }}>{v.scores.blue}</span>
-                </div>
+                {v.mode !== 'zombies' && (
+                  <div className="victory-score">
+                    <span style={{ color: TEAM_COLORS.red.main }}>{v.scores.red}</span>
+                    <span className="dash">—</span>
+                    <span style={{ color: TEAM_COLORS.blue.main }}>{v.scores.blue}</span>
+                  </div>
+                )}
                 <Mvp view={v} />
               </div>
             )}
             {!showEnd && (
               <div className="board-head">
-                <span style={{ color: TEAM_COLORS.red.glow }}>RED {v.scores.red}</span>
-                <span className="muted">{v.phase === 'ended' ? 'FINAL' : fmtTime(v.phaseEndsAt - v.time)}</span>
-                <span style={{ color: TEAM_COLORS.blue.glow }}>{v.scores.blue} BLUE</span>
+                {v.mode === 'zombies' ? (
+                  <>
+                    <span style={{ color: '#7dff6a' }}>WAVE {Math.max(1, v.zombies?.wave ?? 1)}</span>
+                    <span className="muted">{v.zombies?.kills ?? 0} zombies dropped</span>
+                  </>
+                ) : (
+                  <>
+                    <span style={{ color: TEAM_COLORS.red.glow }}>RED {v.scores.red}</span>
+                    <span className="muted">{v.phase === 'ended' ? 'FINAL' : fmtTime(v.phaseEndsAt - v.time)}</span>
+                    <span style={{ color: TEAM_COLORS.blue.glow }}>{v.scores.blue} BLUE</span>
+                  </>
+                )}
               </div>
             )}
             <div className={`board-teams ${v.players.length > 8 ? 'dense' : ''}`}>
-              {(['red', 'blue'] as Team[]).map((team) => (
+              {(v.mode === 'zombies' ? (['red'] as Team[]) : (['red', 'blue'] as Team[])).map((team) => (
                 <div key={team} className={`board-team board-${team}`}>
                   <div className="board-team-head">
-                    <span>{TEAM_NAME[team]}</span>
-                    <span className="board-cols">
-                      <span title="Captures">CAP</span>
-                      <span title="Steals">STL</span>
-                      <span title="Tags">TAG</span>
-                    </span>
+                    <span>{v.mode === 'zombies' ? 'SQUAD' : TEAM_NAME[team]}</span>
+                    {v.mode === 'ctf' || !v.mode ? (
+                      <span className="board-cols">
+                        <span title="Captures">CAP</span>
+                        <span title="Steals">STL</span>
+                        <span title="Tags">TAG</span>
+                      </span>
+                    ) : (
+                      <span className="board-cols">
+                        <span />
+                        <span title="Times tagged">{v.mode === 'zombies' ? 'BIT' : 'OUT'}</span>
+                        <span title={v.mode === 'zombies' ? 'Zombies dropped' : 'Tags'}>{v.mode === 'zombies' ? 'KILL' : 'TAG'}</span>
+                      </span>
+                    )}
                   </div>
                   {v.players
                     .filter((p) => p.team === team)
@@ -777,11 +909,19 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
                           {p.id === driver.myId ? `${p.name} (you)` : p.name}
                           {!p.connected && <span className="offline"> offline</span>}
                         </span>
-                        <span className="board-cols">
-                          <b>{p.stats.captures}</b>
-                          <span>{p.stats.steals}</span>
-                          <span>{p.stats.tags}</span>
-                        </span>
+                        {v.mode === 'ctf' || !v.mode ? (
+                          <span className="board-cols">
+                            <b>{p.stats.captures}</b>
+                            <span>{p.stats.steals}</span>
+                            <span>{p.stats.tags}</span>
+                          </span>
+                        ) : (
+                          <span className="board-cols">
+                            <span />
+                            <span>{p.stats.tagged}</span>
+                            <b>{p.stats.tags}</b>
+                          </span>
+                        )}
                       </div>
                     ))}
                 </div>
@@ -835,9 +975,18 @@ function teamOf(v: GameView, id: string): Team {
 }
 
 function statusLine(me: PlayerView, v: GameView) {
-  if (v.phase === 'countdown') return `You are ${CLASSES[me.cls].name} on ${TEAM_NAME[me.team]} — steal the enemy flag!`;
+  if (v.phase === 'countdown')
+    return v.mode === 'zombies'
+      ? `You are ${CLASSES[me.cls].name} — stick together and survive the waves!`
+      : v.mode === 'koth'
+        ? `You are ${CLASSES[me.cls].name} on ${TEAM_NAME[me.team]} — take the hill and hold it!`
+        : `You are ${CLASSES[me.cls].name} on ${TEAM_NAME[me.team]} — steal the enemy flag!`;
   if (!me.connected) return 'Reconnecting…';
-  if (!me.alive) return `Respawning in ${Math.max(0, Math.ceil(me.respawnAt - v.time))}…`;
+  if (!me.alive) return `${v.mode === 'zombies' ? 'Back on your feet' : 'Respawning'} in ${Math.max(0, Math.ceil(me.respawnAt - v.time))}…`;
+  if (v.mode === 'koth' && v.hill) {
+    const onHill = me.level === v.hill.level && Math.hypot(me.x - v.hill.x, me.z - v.hill.z) <= v.hill.r;
+    if (onHill) return v.hill.contested ? 'On the hill — contested! Clear them off' : 'On the hill — holding it scores +1 a second';
+  }
   if (me.stunned) return 'Stunned!';
   if (me.carrying) return 'Carrying the flag — get home! (you can’t tag)';
   const myCore = v.cores.find((c) => c.team === me.team);
@@ -993,7 +1142,18 @@ function drawMinimap(c: HTMLCanvasElement | null, v: GameView, myId: string, rig
     g.fillStyle = op ? TEAM_COLORS[op.team].glow : '#ffffff';
     g.fillRect(X(t.x) - 3 * k, Z(t.z) - 3 * k, 6 * k, 6 * k);
   }
-  for (const core of v.cores) {
+  // King of the Hill: the hill, tinted by whoever holds it
+  if (v.hill) {
+    const h = v.hill;
+    g.beginPath();
+    g.ellipse(X(h.x), Z(h.z), h.r * sx, h.r * sz, 0, 0, Math.PI * 2);
+    g.fillStyle = h.contested ? 'rgba(255,200,61,0.35)' : h.owner ? (h.owner === 'red' ? 'rgba(255,59,92,0.4)' : 'rgba(47,128,255,0.4)') : 'rgba(255,200,61,0.18)';
+    g.fill();
+    g.lineWidth = 1.6 * k;
+    g.strokeStyle = '#ffc83d';
+    g.stroke();
+  }
+  for (const core of (v.mode ?? 'ctf') === 'ctf' ? v.cores : []) {
     const carrier = core.carrier ? v.players.find((p) => p.id === core.carrier) : undefined;
     if (carrier?.hidden) continue;
     // a little flag: white pole with a team-coloured pennant
@@ -1025,7 +1185,7 @@ function drawMinimap(c: HTMLCanvasElement | null, v: GameView, myId: string, rig
     const isMe = p.id === myId;
     const px = X(p.x);
     const pz = Z(p.z);
-    g.fillStyle = TEAM_COLORS[p.team].main;
+    g.fillStyle = p.zombie ? '#6ee05a' : TEAM_COLORS[p.team].main;
     g.strokeStyle = p.level === 2 ? '#ffd36e' : p.level === 1 ? '#bff8ff' : '#ffffff';
     g.lineWidth = 1.5 * k;
     if (isMe) {

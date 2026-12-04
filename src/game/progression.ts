@@ -73,11 +73,24 @@ export interface MatchSummary {
   teamScore: number;
   enemyScore: number;
   mode: 'bots' | 'online';
+  /** Which game was played (default Capture the Flag). */
+  gameMode?: 'ctf' | 'koth' | 'zombies';
+  /** Zombie Survival: waves survived and zombies dropped. */
+  waves?: number;
+  zombieKills?: number;
 }
 
 export function matchXp(m: MatchSummary) {
   const s = m.stats;
   const parts: { label: string; xp: number }[] = [{ label: 'Match played', xp: 50 }];
+  if (m.gameMode === 'zombies') {
+    const w = Math.max(0, m.waves ?? 0);
+    if (w) parts.push({ label: `Waves survived ×${w}`, xp: w * 20 });
+    if (m.zombieKills) parts.push({ label: `Zombies dropped ×${m.zombieKills}`, xp: Math.min(400, m.zombieKills * 3) });
+    const total = parts.reduce((a, p) => a + p.xp, 0);
+    const mult = m.mode === 'online' ? 1.25 : 1;
+    return { parts, total: Math.round(total * mult), mult };
+  }
   if (m.won === true) parts.push({ label: 'Victory', xp: 100 });
   else if (m.won === null) parts.push({ label: 'Draw', xp: 40 });
   if (s.captures) parts.push({ label: `Captures ×${s.captures}`, xp: s.captures * 40 });
