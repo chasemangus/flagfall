@@ -135,6 +135,66 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
         </div>
       </section>
 
+      {/* both teams side by side, right under the room code */}
+      <section className="teams">
+        {(coop ? (['red'] as Team[]) : (['red', 'blue'] as Team[])).map((team) => (
+          <div key={team} className={`team-col team-${team}`}>
+            <div className="team-head">
+              {coop ? 'Your squad' : TEAM_NAME[team]}
+              <span className="team-head-right">
+                {!coop && me && me.team !== team && (
+                  <button
+                    type="button"
+                    className={`btn tiny team-join team-${team}`}
+                    disabled={busy || count(team) >= TEAM_CAP}
+                    onClick={() => onLoadout(team, pickCls, pickGun)}
+                  >
+                    {count(team) >= TEAM_CAP ? 'Full' : 'Join'}
+                  </button>
+                )}
+                <span>{withBots ? `${count(team)}/${Math.max(teamSize, count(team))}` : count(team)}</span>
+              </span>
+            </div>
+            {room.players
+              .filter((p) => coop || p.team === team)
+              .map((p) => {
+                const isOnline = online.has(p.user_id) || p.user_id === myId;
+                return (
+                  <div key={p.user_id} className={`player-card ${p.user_id === myId ? 'me' : ''}`}>
+                    <span className={`dot ${isOnline ? 'on' : 'off'}`} title={isOnline ? 'Online' : 'Offline'} />
+                    <span className="pc-icon">{CLASS_ICON[p.class]}</span>
+                    <span className="pc-name" title={p.user_id === myId ? `${p.name} (you)` : p.name}>
+                      {p.name}
+                    </span>
+                    <span
+                      className="pc-gun"
+                      style={{ '--c': `#${weaponOf(p.weapon).ui.toString(16).padStart(6, '0')}` } as React.CSSProperties}
+                      title={weaponOf(p.weapon).name}
+                    >
+                      {weaponOf(p.weapon).name.split(' ')[0]}
+                    </span>
+                    <span className={`pc-ready ${p.ready || p.user_id === room.host_id ? 'yes' : ''}`}>
+                      {p.user_id === room.host_id ? 'HOST' : p.ready ? 'READY' : '…'}
+                    </span>
+                    {isHost && p.user_id !== myId && !isOnline && (
+                      <button type="button" className="kick" onClick={() => onKick(p.user_id)} title="Remove offline player">
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            {Array.from({ length: bots(team) }, (_, i) => (
+              <div key={`bot${i}`} className="player-card bot-slot">
+                <span className="pc-icon">🤖</span>
+                <span className="pc-name">Bot</span>
+                <span className="pc-ready">{draft.skill.toUpperCase()}</span>
+              </div>
+            ))}
+          </div>
+        ))}
+      </section>
+
       {/* Map: the host chooses; hidden on databases that predate map support */}
       {room.map && (
         <section className="panel">
@@ -223,66 +283,6 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
         </section>
       )}
 
-      <section className="teams">
-        {(coop ? (['red'] as Team[]) : (['red', 'blue'] as Team[])).map((team) => (
-          <div key={team} className={`team-col team-${team}`}>
-            <div className="team-head">
-              {coop ? 'Your squad' : TEAM_NAME[team]}
-              <span className="team-head-right">
-                {!coop && me && me.team !== team && (
-                  <button
-                    type="button"
-                    className={`btn tiny team-join team-${team}`}
-                    disabled={busy || count(team) >= TEAM_CAP}
-                    onClick={() => onLoadout(team, pickCls, pickGun)}
-                  >
-                    {count(team) >= TEAM_CAP ? 'Full' : 'Join'}
-                  </button>
-                )}
-                <span>{withBots ? `${count(team)}/${Math.max(teamSize, count(team))}` : count(team)}</span>
-              </span>
-            </div>
-            {room.players
-              .filter((p) => coop || p.team === team)
-              .map((p) => {
-                const isOnline = online.has(p.user_id) || p.user_id === myId;
-                return (
-                  <div key={p.user_id} className={`player-card ${p.user_id === myId ? 'me' : ''}`}>
-                    <span className={`dot ${isOnline ? 'on' : 'off'}`} title={isOnline ? 'Online' : 'Offline'} />
-                    <span className="pc-icon">{CLASS_ICON[p.class]}</span>
-                    <span className="pc-name">
-                      {p.name}
-                      {p.user_id === room.host_id && ' 👑'}
-                      {p.user_id === myId && <em> (you)</em>}
-                    </span>
-                    <span
-                      className="pc-gun"
-                      style={{ '--c': `#${weaponOf(p.weapon).ui.toString(16).padStart(6, '0')}` } as React.CSSProperties}
-                      title={weaponOf(p.weapon).name}
-                    >
-                      {weaponOf(p.weapon).name.split(' ')[0]}
-                    </span>
-                    <span className={`pc-ready ${p.ready || p.user_id === room.host_id ? 'yes' : ''}`}>
-                      {p.user_id === room.host_id ? 'HOST' : p.ready ? 'READY' : '…'}
-                    </span>
-                    {isHost && p.user_id !== myId && !isOnline && (
-                      <button type="button" className="kick" onClick={() => onKick(p.user_id)} title="Remove offline player">
-                        ✕
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            {Array.from({ length: bots(team) }, (_, i) => (
-              <div key={`bot${i}`} className="player-card bot-slot">
-                <span className="pc-icon">🤖</span>
-                <span className="pc-name">Bot</span>
-                <span className="pc-ready">{draft.skill.toUpperCase()}</span>
-              </div>
-            ))}
-          </div>
-        ))}
-      </section>
 
       {me && (
         <section className="panel">

@@ -791,8 +791,9 @@ h3 {
 }
 .teams {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  /* each team exactly half: long names get an ellipsis instead of pushing Blue off screen */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
 }
 .team-col {
   border-radius: var(--radius);
@@ -3900,4 +3901,53 @@ h3 {
   padding: 0;
   display: grid;
   gap: 8px;
+}
+
+/* compact team lists: everything fits in half a phone width */
+.teams .team-col {
+  padding: 8px;
+  gap: 6px;
+  min-height: 0;
+  min-width: 0;
+}
+.teams .team-head {
+  font-size: 0.85rem;
+  gap: 4px;
+  min-width: 0;
+}
+.teams .player-card {
+  padding: 6px 7px;
+  gap: 5px;
+  font-size: 0.8rem;
+}
+.teams .player-card.me {
+  outline: 2px solid rgba(255, 255, 255, 0.75);
+}
+.teams .pc-gun {
+  padding: 0 5px;
+  font-size: 0.62rem;
+}
+.teams .pc-ready {
+  font-size: 0.58rem;
+}
+.teams .pc-icon {
+  font-size: 0.85rem;
+}
+.teams .btn.tiny.team-join {
+  padding: 2px 8px;
+  font-size: 0.66rem;
+}
+/* a person's row: name on top, gun + status underneath (bot rows stay on one line) */
+.teams .player-card:not(.bot-slot) {
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+.teams .player-card:not(.bot-slot) .pc-name {
+  flex: 1 1 calc(100% - 40px);
+}
+.teams .player-card:not(.bot-slot) .pc-gun {
+  margin-left: 13px;
+}
+.teams .player-card:not(.bot-slot) .pc-ready {
+  margin-left: auto;
 }
