@@ -431,4 +431,88 @@ test('abandoned match (everyone offline) is aborted by the server', () => {
   assert.ok(h.result?.aborted, 'aborted');
 });
 
+// ---------------------------------------------------------------- smoothness over a jittery mobile network
+/** A real server match and a phone client with 60–150 ms one-way delay (random per message). */
+function jitteryMatch(map: string, seed: number, drive: (t: number) => [number, number], secs: number) {
+  let rng = seed;
+  const rand = () => (rng = (rng * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const lat = () => 60 + rand() * 90;
+  const toClient: { at: number; v: GameView }[] = [];
+  const toServer: { at: number; i: PlayerInput }[] = [];
+  let simMs = 0;
+  const r = new MatchRunner(
+    [
+      { id: 'a', name: 'A', team: 'red', cls: 'scout' },
+      { id: 'b', name: 'B', team: 'blue', cls: 'scout' },
+    ],
+    { sendTeam: (t, v) => t === 'red' && toClient.push({ at: simMs + lat(), v: JSON.parse(JSON.stringify(v)) }) },
+    () => {},
+    { map, seed: 3 },
+  );
+  const core = new NetClientCore('a', 'red', (i) => toServer.push({ at: simMs + lat(), i: { ...i } }), 10);
+  const frames: { t: number; me: { x: number; z: number }; opp: { x: number; z: number }; stick: [number, number] }[] = [];
+  for (let f = 0; f < 60 * secs; f++) {
+    const now = f * (1000 / 60);
+    while (simMs + DT * 1000 <= now) {
+      simMs += DT * 1000;
+      toServer.sort((p, q) => p.at - q.at);
+      while (toServer.length && toServer[0].at <= simMs) r.handleInput('a', toServer.shift()!.i, simMs);
+      const tb = simMs / 1000;
+      r.handleInput('b', { mx: Math.cos(tb * 0.9), mz: Math.sin(tb * 0.9), tagN: 0, abN: 0, ab2N: 0, useN: 0, seq: f }, simMs);
+      r.tick();
+    }
+    toClient.sort((p, q) => p.at - q.at);
+    while (toClient.length && toClient[0].at <= now) core.receive(toClient.shift()!.v, now);
+    const stick = drive(now / 1000);
+    core.setMove(stick[0], stick[1]);
+    const v = core.update(now)?.view;
+    const me = v?.players.find((p) => p.id === 'a');
+    const opp = v?.players.find((p) => p.id === 'b');
+    if (me && opp && r.state.phase === 'playing' && me.alive && opp.alive) frames.push({ t: now / 1000, me: { x: me.x, z: me.z }, opp: { x: opp.x, z: opp.z }, stick });
+  }
+  return frames;
+}
+const kink = (a: { x: number; z: number }, b: { x: number; z: number }, c: { x: number; z: number }) =>
+  Math.hypot(b.x - (a.x + c.x) / 2, b.z - (a.z + c.z) / 2);
+
+test('online: my runner and the other players stay smooth over a jittery mobile network', () => {
+  const fr = jitteryMatch('neon', 7, (t) => [Math.cos(t * 1.3), Math.sin(t * 1.3)], 20);
+  let worstMe = 0;
+  let worstOpp = 0;
+  for (let i = 1; i < fr.length - 1; i++) {
+    worstMe = Math.max(worstMe, kink(fr[i - 1].me, fr[i].me, fr[i + 1].me));
+    worstOpp = Math.max(worstOpp, kink(fr[i - 1].opp, fr[i].opp, fr[i + 1].opp));
+  }
+  // a smooth curve at 10 m/s bends by ~0.003 m per frame; corrections used to jump 0.4–0.7 m
+  assert.ok(worstMe < 0.2, `my runner never jumps (worst ${worstMe.toFixed(3)} m)`);
+  assert.ok(worstOpp < 0.1, `the other player never skips (worst ${worstOpp.toFixed(3)} m)`);
+});
+
+test('online: stopping is clean — no hopping back and forth while standing still', () => {
+  // run 1.1 s, stand 1.5 s, in four directions
+  const drive = (t: number): [number, number] => {
+    if (t % 2.6 >= 1.1) return [0, 0];
+    const d = [[1, 0], [0, 1], [-1, 0], [0, -1]][Math.floor(t / 2.6) % 4];
+    return [d[0], d[1]];
+  };
+  const fr = jitteryMatch('neon', 11, drive, 26);
+  let reversals = 0;
+  let worstStep = 0;
+  let prev: { x: number; z: number } | null = null;
+  for (let i = 1; i < fr.length; i++) {
+    // (skip the countdown boundary: a runner already moving when the match starts eases onto the server once)
+    const still = fr[i].t > 6 && fr[i].stick[0] === 0 && fr[i].stick[1] === 0 && fr[i].t % 2.6 > 1.15;
+    if (!still) {
+      prev = null;
+      continue;
+    }
+    const st = { x: fr[i].me.x - fr[i - 1].me.x, z: fr[i].me.z - fr[i - 1].me.z };
+    worstStep = Math.max(worstStep, Math.hypot(st.x, st.z));
+    if (prev && Math.hypot(st.x, st.z) > 0.005 && Math.hypot(prev.x, prev.z) > 0.005 && st.x * prev.x + st.z * prev.z < 0) reversals++;
+    prev = st;
+  }
+  assert.equal(reversals, 0, 'never pulled back and forth after stopping');
+  assert.ok(worstStep < 0.15, `any settling is a gentle ease, not a jump (worst ${worstStep.toFixed(3)} m per frame)`);
+});
+
 console.log(`\n${passed} tests passed`);

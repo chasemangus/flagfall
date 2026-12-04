@@ -24,10 +24,18 @@ export class NetClientCore {
   private buffer: GameView[] = [];
   private latest: GameView | null = null;
   private lastRecvMs = 0;
-  private offset: number | null = null; // serverTime - localTime (seconds)
+  private offset: number | null = null; // serverTime - localTime (seconds), best estimate
+  /** The offset actually used for rendering: follows `offset` gently so time never jumps. */
+  private viewOffset: number | null = null;
   private interval = 0.1; // estimated seconds between snapshots
   private pendingEvents: GameEvent[] = [];
   private pred: { x: number; z: number; level: Level } | null = null;
+  /** Correction still to blend into the prediction (spread over a few frames, never one jump). */
+  private corr = { x: 0, z: 0 };
+  /** Last predicted run speed (m/s): tolerances scale with it. */
+  private lastSpeed = 8;
+  /** Seq of the input that told the server I stopped; until it's acknowledged, snapshots still show me walking. */
+  private stopSeq = 0;
   /** My turret aim, steered locally between snapshots. */
   private predAim: { id: number; aimX: number; aimZ: number } | null = null;
   private history: HistoryEntry[] = [];
@@ -93,31 +101,54 @@ export class NetClientCore {
     if (!me) return;
     if (!this.pred || !canMove(v, me)) {
       this.pred = { x: me.x, z: me.z, level: me.level };
+      this.corr = { x: 0, z: 0 };
       this.history = [];
       return;
     }
     const idx = this.history.findIndex((h) => h.seq === me.seq);
     const ref = idx >= 0 ? this.history[idx] : null;
-    const ex = me.x - (ref ? ref.x : this.pred.x);
-    const ez = me.z - (ref ? ref.z : this.pred.z);
+    // error = where the server put me minus where I expected to be (including what's still blending in)
+    // Compare like with like: where the server stood when it began applying input `seq` (ax/az)
+    // against where I stood when I sent it. (Older servers only send their current position.)
+    const sx = ref && me.ax !== undefined ? me.ax : me.x;
+    const sz = ref && me.az !== undefined ? me.az : me.z;
+    const ex = sx - (ref ? ref.x : this.pred.x);
+    const ez = sz - (ref ? ref.z : this.pred.z);
     const e = Math.hypot(ex, ez);
-    if (e > 3.5) {
-      // Way off (blocked by a barrier, knocked back, etc.): snap.
+    // Network timing wobble makes a small error normal, and a bigger one the faster you run.
+    const speed = this.lastSpeed;
+    if (e > Math.max(4, speed * 0.55)) {
+      // Way off (blocked by a barrier, knocked back, teleported…): snap.
       this.pred = { x: me.x, z: me.z, level: me.level };
+      this.corr = { x: 0, z: 0 };
       this.history = [];
       return;
     }
-    const DEADZONE = 0.5;
+    const DEADZONE = 0.35 + speed * 0.035;
     if (e > DEADZONE) {
-      const k = ((e - DEADZONE) / e) * 0.5;
-      this.pred.x += ex * k;
-      this.pred.z += ez * k;
-      for (const h of this.history) {
-        h.x += ex * k;
-        h.z += ez * k;
-      }
-    }
+      // Aim to remove the part of the error beyond the deadzone, blended in over the next frames.
+      // (Replaces any unfinished correction rather than adding to it: that error is measured again here.)
+      const k = (e - DEADZONE) / e;
+      this.corr = { x: ex * k, z: ez * k };
+    } else this.corr = { x: 0, z: 0 };
     if (idx >= 0) this.history = this.history.slice(idx + 1);
+  }
+
+  /** Blend part of the pending correction into the prediction (and the expectations still in flight). */
+  private applyCorrection(dt: number) {
+    if (!this.pred || (!this.corr.x && !this.corr.z)) return;
+    const f = 1 - Math.exp(-dt * 7); // ~2/3 of it within 150 ms, smoothly
+    const dx = this.corr.x * f;
+    const dz = this.corr.z * f;
+    this.pred.x += dx;
+    this.pred.z += dz;
+    for (const h of this.history) {
+      h.x += dx;
+      h.z += dz;
+    }
+    this.corr.x -= dx;
+    this.corr.z -= dz;
+    if (Math.hypot(this.corr.x, this.corr.z) < 0.005) this.corr = { x: 0, z: 0 };
   }
 
   ended() {
@@ -140,52 +171,32 @@ export class NetClientCore {
     this.lastFrameMs = nowMs;
     const L = this.latest;
 
-    // --- prediction for my runner
     const meLatest = L?.players.find((p) => p.id === this.myId);
-    const moving = Math.hypot(this.input.mx, this.input.mz) > 0.05;
-    let speed = 0;
-    if (L && meLatest && this.pred && canMove(L, meLatest)) {
-      speed = speedOf({
-        cls: meLatest.cls,
-        carrying: meLatest.carrying,
-        speedy: meLatest.speedy,
-        dashing: meLatest.dashing,
-        deck: onDeck(this.pred.x, this.pred.z, this.pred.level),
-      });
-      if (moving) {
-        this.pred = moveBody(this.pred, this.input.mx, this.input.mz, speed, dt, [...L.barriers, ...activeGates(L.time)]);
-        const m = Math.hypot(this.input.mx, this.input.mz);
-        this.facing = { x: this.input.mx / m, z: this.input.mz / m };
-      } else {
-        // Idle: settle exactly onto the server position (and floor).
-        const k = Math.min(1, dt * 6);
-        this.pred.x += (meLatest.x - this.pred.x) * k;
-        this.pred.z += (meLatest.z - this.pred.z) * k;
-        if (Math.hypot(meLatest.x - this.pred.x, meLatest.z - this.pred.z) < 0.3) this.pred.level = meLatest.level;
-      }
-    }
+    const stickMoving = Math.hypot(this.input.mx, this.input.mz) > 0.05;
 
-    // --- input send policy (bounded rate, heartbeat while idle)
+    // --- input send policy: starts/stops go out at once, steering changes up to 20×/s,
+    //     a steady stream while running, and a heartbeat while idle
     const gap = 1000 / this.inputHz;
     const since = nowMs - this.lastSendMs;
-    const startedOrStopped = !!this.lastSent && Math.hypot(this.lastSent.mx, this.lastSent.mz) > 0.05 !== moving;
+    const sentMoving = !!this.lastSent && Math.hypot(this.lastSent.mx, this.lastSent.mz) > 0.05;
+    const startedOrStopped = !!this.lastSent && sentMoving !== stickMoving;
     const changed =
       !this.lastSent ||
-      Math.abs(this.lastSent.mx - this.input.mx) + Math.abs(this.lastSent.mz - this.input.mz) > 0.15;
+      Math.abs(this.lastSent.mx - this.input.mx) + Math.abs(this.lastSent.mz - this.input.mz) > 0.12;
     const due =
       this.actionPending ||
-      (startedOrStopped && since >= 40) ||
-      (changed && since >= gap) ||
-      (moving && since >= gap) ||
+      (startedOrStopped && since >= 16) ||
+      (changed && since >= 50) ||
+      (stickMoving && since >= gap) ||
       since >= 400;
     if (due) {
       this.input.seq++;
       const payload = { ...this.input };
+      if (!stickMoving && sentMoving) this.stopSeq = payload.seq;
+      // Where I stand right now is where the server will stand when it starts applying this input:
+      // it reports that spot back (ax/az), so the two can be compared exactly.
       if (this.pred) {
-        // Record where we expect to be when the server applies this input
-        // (half an input interval ahead) so reconciliation isn't biased.
-        const lead = moving ? (speed * gap) / 2000 : 0;
-        this.history.push({ seq: payload.seq, x: this.pred.x + this.input.mx * lead, z: this.pred.z + this.input.mz * lead });
+        this.history.push({ seq: payload.seq, x: this.pred.x, z: this.pred.z });
         if (this.history.length > 60) this.history.shift();
       }
       this.send(payload);
@@ -194,10 +205,49 @@ export class NetClientCore {
       this.actionPending = false;
     }
 
+    // --- prediction for my runner: replay exactly the input the server has been sent
+    const mx = this.lastSent?.mx ?? 0;
+    const mz = this.lastSent?.mz ?? 0;
+    const moving = Math.hypot(mx, mz) > 0.05;
+    if (stickMoving) {
+      const m = Math.hypot(this.input.mx, this.input.mz);
+      this.facing = { x: this.input.mx / m, z: this.input.mz / m };
+    }
+    if (L && meLatest && this.pred && canMove(L, meLatest)) {
+      const speed = speedOf({
+        cls: meLatest.cls,
+        carrying: meLatest.carrying,
+        speedy: meLatest.speedy,
+        dashing: meLatest.dashing,
+        deck: onDeck(this.pred.x, this.pred.z, this.pred.level),
+      });
+      this.lastSpeed = speed;
+      if (moving) {
+        this.applyCorrection(dt);
+        this.pred = moveBody(this.pred, mx, mz, speed, dt, [...L.barriers, ...activeGates(L.time)]);
+      } else if (meLatest.seq >= this.stopSeq) {
+        // Standing still and the server has seen me stop: ease onto where it stopped me (and its floor).
+        const k = Math.min(1, dt * 6);
+        this.pred.x += (meLatest.x - this.pred.x) * k;
+        this.pred.z += (meLatest.z - this.pred.z) * k;
+        this.corr = { x: 0, z: 0 };
+        if (Math.hypot(meLatest.x - this.pred.x, meLatest.z - this.pred.z) < 0.3) this.pred.level = meLatest.level;
+      }
+      // (Stopped but not yet acknowledged: hold still. Snapshots in flight still show me walking,
+      //  first behind and then ahead of here; chasing them made the runner hop back and forth.)
+    }
+
     if (!L || this.offset === null) return null;
 
     // --- interpolation for everything else
-    const renderT = nowMs / 1000 + this.offset - (this.interval * 1.6 + 0.03);
+    // Ease the render clock toward the latest offset estimate (at most ±6% speed) instead of jumping,
+    // so other players never skip ahead when an unusually fast snapshot arrives.
+    if (this.viewOffset === null || Math.abs(this.offset - this.viewOffset) > 0.5) this.viewOffset = this.offset;
+    else {
+      const step = Math.max(-dt * 0.06, Math.min(dt * 0.06, this.offset - this.viewOffset));
+      this.viewOffset += step;
+    }
+    const renderT = nowMs / 1000 + this.viewOffset - (this.interval * 1.6 + 0.03);
     let a: GameView = this.buffer[0];
     let b: GameView = this.buffer[0];
     for (let i = 0; i < this.buffer.length; i++) {

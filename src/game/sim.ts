@@ -880,6 +880,13 @@ export function step(s: GameState): GameEvent[] {
       continue;
     }
 
+    // Remember where we stood when a new input first takes effect (phones reconcile against this).
+    if (p.ackSeq !== p.input.seq) {
+      p.ackSeq = p.input.seq;
+      p.ackX = p.x;
+      p.ackZ = p.z;
+    }
+
     // Movement (or aiming, while on a turret)
     if (p.turret !== null) {
       const t = s.turrets.find((x) => x.id === p.turret)!;
@@ -1164,6 +1171,7 @@ export function toView(s: GameState, viewer: Team, events: GameEvent[] = s.event
       abReadyAt: friendly ? p.abReadyAt : 0,
       ab2ReadyAt: friendly ? p.ab2ReadyAt : 0,
       seq: friendly ? p.input.seq : 0,
+      ...(friendly && p.ackSeq === p.input.seq && p.ackX !== undefined ? { ax: round2(p.ackX), az: round2(p.ackZ ?? 0) } : {}),
       turret: p.turret,
       stats: { ...p.stats },
     };

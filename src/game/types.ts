@@ -76,6 +76,10 @@ export interface Player {
   warpReadyAt: number;
   /** When this player fell off an island (0 = not falling). */
   fellAt?: number;
+  /** Where this player stood when the server started using input `ackSeq` (for client reconciliation). */
+  ackSeq?: number;
+  ackX?: number;
+  ackZ?: number;
   stats: PlayerStats;
 }
 
@@ -277,6 +281,9 @@ export interface PlayerView {
   abReadyAt: number;
   ab2ReadyAt: number;
   seq: number;
+  /** Position when the server began applying input `seq` (lets the owner's phone compare like with like). */
+  ax?: number;
+  az?: number;
   turret: number | null;
   stats: PlayerStats;
 }
