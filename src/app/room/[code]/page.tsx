@@ -37,6 +37,7 @@ const FRIENDLY: Record<string, string> = {
   not_member: 'You are no longer in this room.',
   not_host: 'Only the host can do that.',
   unbalanced: 'Teams must stay balanced.',
+  team_full: 'That team is full (8 players).',
   not_enough_players: 'Need at least one more player (or bots).',
   players_not_ready: 'Everyone needs to be ready.',
   bad_state: 'The room changed — try again.',

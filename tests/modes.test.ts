@@ -252,6 +252,19 @@ test('Zombie Survival rooms put everyone, bots included, in one squad', () => {
   assert.equal(ctf.setups.length, 8);
 });
 
+test('friends on the same team: bots even the match out to the bigger side', () => {
+  const humans: PlayerSetup[] = [
+    { id: 'u1', name: 'Ann', team: 'red', cls: 'scout' },
+    { id: 'u2', name: 'Bo', team: 'red', cls: 'guardian' },
+    { id: 'u3', name: 'Cy', team: 'red', cls: 'shadow' },
+  ];
+  const { setups } = fillWithBots(humans, 2);
+  const red = setups.filter((p) => p.team === 'red').length;
+  const blue = setups.filter((p) => p.team === 'blue').length;
+  assert.equal(red, 3);
+  assert.equal(blue, 3, 'blue gets three bots');
+});
+
 console.log(`\n${passed} tests passed`);
 if (failed.length) {
   console.error(`${failed.length} failed: ${failed.join(' | ')}`);

@@ -46,7 +46,9 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
   const red = count('red');
   const blue = count('blue');
   const other: Team = me?.team === 'red' ? 'blue' : 'red';
-  const canSwitch = !!me && Math.abs(count(other) + 1 - (count(me.team) - 1)) <= 1;
+  // Pick either team while it has room: bots fill whatever's left, so people don't need to split evenly.
+  const TEAM_CAP = 8;
+  const canSwitch = !!me && count(other) < TEAM_CAP;
   const notReady = room.players.filter((p) => p.user_id !== room.host_id && !p.ready);
   // Bots fill empty slots (databases without migration 0007 have no team_size: people only).
   const withBots = typeof room.team_size === 'number';
@@ -202,7 +204,20 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
         {(coop ? (['red'] as Team[]) : (['red', 'blue'] as Team[])).map((team) => (
           <div key={team} className={`team-col team-${team}`}>
             <div className="team-head">
-              {coop ? 'Your squad' : TEAM_NAME[team]} <span>{withBots ? `${count(team)}/${teamSize}` : count(team)}</span>
+              {coop ? 'Your squad' : TEAM_NAME[team]}
+              <span className="team-head-right">
+                {!coop && me && me.team !== team && (
+                  <button
+                    type="button"
+                    className={`btn tiny team-join team-${team}`}
+                    disabled={busy || count(team) >= TEAM_CAP}
+                    onClick={() => onLoadout(team, me.class)}
+                  >
+                    {count(team) >= TEAM_CAP ? 'Full' : 'Join'}
+                  </button>
+                )}
+                <span>{withBots ? `${count(team)}/${Math.max(teamSize, count(team))}` : count(team)}</span>
+              </span>
             </div>
             {room.players
               .filter((p) => coop || p.team === team)
@@ -255,7 +270,7 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
               className={`btn small team-${other}`}
               disabled={!canSwitch || busy}
               onClick={() => onLoadout(other, me.class)}
-              title={canSwitch ? '' : 'Teams must stay balanced'}
+              title={canSwitch ? '' : 'That team is full'}
             >
               Switch to {TEAM_NAME[other]}
             </button>}

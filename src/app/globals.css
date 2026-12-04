@@ -3688,3 +3688,25 @@ h3 {
 .tiles.hero-tiles > :last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
+
+/* Lobby: join the other team straight from its list */
+.team-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.btn.tiny.team-join {
+  padding: 3px 10px;
+  min-height: 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  border-radius: 999px;
+}
+.btn.team-join.team-red {
+  background: var(--red, #ff3b5c);
+  color: #fff;
+}
+.btn.team-join.team-blue {
+  background: var(--blue, #3b8bff);
+  color: #fff;
+}
