@@ -7,6 +7,7 @@ import { weaponOf, type WeaponDef } from '../game/weapons';
 import * as THREE from 'three';
 import { CLASSES, TEAM_COLORS } from '../game/constants';
 import { skinById } from '../game/cosmetics';
+import { cancelModel, instantiate, requestModel, type CharacterModel, type ModelInstance } from './models';
 import type { ClassId, PlayerView, Team } from '../game/types';
 
 export type Relation = 'me' | 'friend' | 'enemy' | 'preview';
@@ -92,6 +93,15 @@ export class Avatar {
   private castColor = new THREE.Color(0xffffff);
   trailAcc = 0;
   private sizeK = 1;
+  /** Realistic model (when this class has one and it has loaded); the block body is hidden then. */
+  private model: ModelInstance | null = null;
+  private runW = 0;
+  private walkW = 0;
+  private disposed = false;
+  private readonly onModel = (m: CharacterModel) => {
+    if (!this.disposed) this.useModel(m);
+  };
+  private static tmpV = new THREE.Vector3();
   private zSkin?: THREE.MeshStandardMaterial;
   private hitT = 1;
 
@@ -316,6 +326,46 @@ export class Avatar {
       });
     }
     this.root.scale.setScalar(AVATAR_SCALE * this.sizeK);
+
+    if (!Z) {
+      const m = requestModel(opts.cls, this.onModel);
+      if (m) this.useModel(m);
+    }
+  }
+
+  /** Swap the block body for the class's realistic model (keeps rings, labels, shields and the gun). */
+  private useModel(m: CharacterModel) {
+    if (this.model) return;
+    const inst = instantiate(m, TEAM_COLORS[this.opts.team].hex, this.opts.castShadows);
+    inst.rimStrength.value = this.opts.relation === 'enemy' ? 1.15 : this.opts.relation === 'preview' ? 0.55 : 0.85;
+    for (const c of this.body.children) c.visible = false;
+    this.body.add(inst.root);
+    this.body.add(this.gun); // follows the model's right hand (see update)
+    this.gun.rotation.set(0, 0, 0);
+    this.mats.push(...inst.materials);
+    this.model = inst;
+  }
+
+  /** Blend idle / walk / run, then keep the blaster in the model's right hand, pointing ahead. */
+  private animateModel(p: PlayerView, dt: number, running: boolean, fast: boolean) {
+    const md = this.model!;
+    const moving = running && p.alive && p.turret === null;
+    const walkT = moving && !!p.carrying ? 1 : 0;
+    const runT = moving && !p.carrying ? 1 : 0;
+    const k = Math.min(1, dt * 9);
+    this.runW += (runT - this.runW) * k;
+    this.walkW += (walkT - this.walkW) * k;
+    md.actions.run?.setEffectiveWeight(this.runW).setEffectiveTimeScale(fast ? 1.4 : 1.05);
+    md.actions.walk?.setEffectiveWeight(this.walkW).setEffectiveTimeScale(1.3);
+    md.actions.idle?.setEffectiveWeight(Math.max(0, 1 - this.runW - this.walkW));
+    md.mixer.update(dt);
+    if (md.rightHand) {
+      this.root.updateMatrixWorld(true);
+      const v = md.rightHand.getWorldPosition(Avatar.tmpV);
+      this.body.worldToLocal(v);
+      this.gun.position.set(v.x, v.y - 0.06, v.z + 0.04);
+      this.gun.rotation.set(0, 0, 0);
+    }
   }
 
   private addClassParts(
@@ -502,6 +552,12 @@ export class Avatar {
     this.torso.scale.y = (this.opts.cls === 'guardian' ? 1.04 : 1) * (1 + (running ? 0 : Math.sin(time * 2.2 + this.walk) * 0.015));
     this.body.rotation.x = running ? (fast ? 0.22 : 0.12) : 0;
     this.body.rotation.z = Math.max(-0.25, Math.min(0.25, -this.yawVel * 0.04));
+    if (this.model) {
+      // the model's own clips carry the bob and lean
+      this.body.position.y = 0;
+      this.body.rotation.x = running ? 0.03 : 0;
+      this.body.rotation.z *= 0.6;
+    }
     if (p.stunned && !p.frozen) this.body.rotation.z = Math.sin(time * 12) * 0.16;
     if (!running && !p.alive) legSwing = 0;
     this.legL.rotation.x = legSwing;
@@ -549,7 +605,7 @@ export class Avatar {
     } else if (this.gunTip) this.gunTip.emissiveIntensity = 2.2;
     // keep the blaster pointing forward whatever the arm is doing; hide it in the turret seat
     this.gun.visible = p.turret === null;
-    this.gun.rotation.x = -this.armR.rotation.x;
+    if (!this.model) this.gun.rotation.x = -this.armR.rotation.x;
     // Ability cast
     if (this.castT < 1) {
       this.castT = Math.min(1, this.castT + dt * 2.4);
@@ -604,6 +660,8 @@ export class Avatar {
     const pop = this.spawnT < 1 ? 0.3 + 0.7 * (1 - Math.pow(1 - this.spawnT, 3)) + Math.sin(this.spawnT * Math.PI) * 0.15 : 1;
     this.root.scale.setScalar(AVATAR_SCALE * this.sizeK * pop);
 
+    if (this.model) this.animateModel(p, dt, running, fast);
+
     // Opacity
     let op = 1;
     if (p.cloaked) op = p.team === ctx.viewer ? 0.35 : 0.5 + Math.sin(time * 20) * 0.15;
@@ -645,8 +703,16 @@ export class Avatar {
   }
 
   dispose() {
+    this.disposed = true;
+    if (!this.opts.zombie) cancelModel(this.opts.cls, this.onModel);
+    this.model?.mixer.stopAllAction();
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;
+      if (o.userData.sharedModel) {
+        // meshes and textures are shared with the model cache: only this player's material copies go
+        if (m.isMesh) (m.material as THREE.Material).dispose();
+        return;
+      }
       m.geometry?.dispose();
       const mat = m.material as THREE.Material | undefined;
       if (mat) {

@@ -166,6 +166,15 @@ Controls — phone: drag on the left half to move (floating joystick), drag on t
 | 4. Abilities, power-ups, animations | `src/game/sim.ts` (`useAbility`, power-ups), renderer (walk cycles, death/respawn, particles, shields, victory confetti and camera orbit), `src/client/audio.ts` (synthesized SFX) |
 | 5. Sync, controls, reconnection, security tests | `tests/`, `server/match.ts` (flood limits, abandonment), reconnection logic in `netDriver.ts`/`netCore.ts` and `ff_join_room` |
 
+## 10b. Character models (Meshy)
+
+Classes with a realistic model load it from `public/models/<class>.glb` (so far: Scout); the rest, and
+zombies, use the built-in block characters, which are also the fallback if a model fails to load.
+A model file is a ~10k-triangle textured, rigged body plus `idle`, `walk` and `run` clips, made with
+Meshy (image → A-pose reference → image-to-3D → remesh → rigging + idle animation), then packed with
+`gltf-transform resize/webp` and `tools/pack-character.mjs`. Players get a team-colour rim glow on it.
+The solo page loads them from `models/` next to the HTML, so publish `public/models/*.glb` as `models/*.glb`.
+
 ## 11. Known limitations / next steps
 
 - The 3D renderer and Supabase wiring were written against the three.js r176 and supabase-js 2.x APIs; run `npm install && npm run build` once to confirm against the exact versions you install.

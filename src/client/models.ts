@@ -1,0 +1,152 @@
+'use client';
+
+// Realistic character models (made with Meshy) that replace the built-in block characters, one
+// class at a time. Each GLB holds a ~10k-triangle textured, rigged body and its idle / walk / run
+// clips. Models load once in the background; avatars show the block character until theirs is ready.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { ClassId } from '../game/types';
+
+/** Classes that have a model so far, and its file name. */
+const FILES: Partial<Record<ClassId, string>> = { scout: 'scout.glb' };
+
+export interface CharacterModel {
+  scene: THREE.Object3D;
+  clips: Record<'idle' | 'walk' | 'run', THREE.AnimationClip | undefined>;
+  /** Uniform scale that makes the model the block character's height. */
+  scale: number;
+  /** Offset that stands its feet on y = 0 (after scaling). */
+  lift: number;
+}
+
+/** Where the model files are served (the solo page sets a relative path). */
+function base() {
+  const b = (globalThis as { __FF_MODEL_BASE?: string }).__FF_MODEL_BASE;
+  return b ?? '/models/';
+}
+
+/** Matches the block character (helmet top ≈ 1.9 before the shared avatar scale). */
+const TARGET_HEIGHT = 1.9;
+
+const ready = new Map<ClassId, CharacterModel>();
+const failed = new Set<ClassId>();
+const waiting = new Map<ClassId, Set<(m: CharacterModel) => void>>();
+let loader: GLTFLoader | null = null;
+
+export const hasModel = (cls: ClassId) => !!FILES[cls] && !failed.has(cls);
+
+/** The model if it has loaded; otherwise starts loading it and calls `onReady` later (unless it fails). */
+export function requestModel(cls: ClassId, onReady: (m: CharacterModel) => void): CharacterModel | null {
+  const file = FILES[cls];
+  if (!file || failed.has(cls) || typeof window === 'undefined') return null;
+  const got = ready.get(cls);
+  if (got) return got;
+  let set = waiting.get(cls);
+  if (!set) {
+    set = new Set();
+    waiting.set(cls, set);
+    loader ??= new GLTFLoader();
+    loader.load(
+      base() + file,
+      (gltf) => {
+        const scene = gltf.scene;
+        scene.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(scene);
+        const h = Math.max(0.01, box.max.y - box.min.y);
+        const scale = TARGET_HEIGHT / h;
+        const clip = (n: string) => gltf.animations.find((a) => a.name === n);
+        const m: CharacterModel = { scene, clips: { idle: clip('idle'), walk: clip('walk'), run: clip('run') }, scale, lift: -box.min.y * scale };
+        ready.set(cls, m);
+        for (const cb of waiting.get(cls) ?? []) cb(m);
+        waiting.delete(cls);
+      },
+      undefined,
+      (err) => {
+        console.warn(`[FLAGFALL] ${cls} model unavailable, using the built-in character`, err);
+        failed.add(cls);
+        waiting.delete(cls);
+      },
+    );
+  }
+  set.add(onReady);
+  return null;
+}
+
+/** Stop waiting for a model (the avatar went away first). */
+export function cancelModel(cls: ClassId, onReady: (m: CharacterModel) => void) {
+  waiting.get(cls)?.delete(onReady);
+}
+
+export interface ModelInstance {
+  root: THREE.Object3D;
+  mixer: THREE.AnimationMixer;
+  actions: Partial<Record<'idle' | 'walk' | 'run', THREE.AnimationAction>>;
+  materials: THREE.MeshStandardMaterial[];
+  rightHand: THREE.Object3D | null;
+  head: THREE.Object3D | null;
+  rim: { value: THREE.Color };
+  rimStrength: { value: number };
+}
+
+/** A posable copy with its own materials (opacity / team glow per player; textures and meshes shared). */
+export function instantiate(m: CharacterModel, teamHex: number, castShadows: boolean): ModelInstance {
+  const root = new THREE.Group();
+  const body = cloneSkinned(m.scene);
+  body.scale.setScalar(m.scale);
+  body.position.y = m.lift;
+  root.add(body);
+  const rim = { value: new THREE.Color(teamHex) };
+  const rimStrength = { value: 0.9 };
+  const materials: THREE.MeshStandardMaterial[] = [];
+  const copies = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+  body.traverse((o) => {
+    o.userData.sharedModel = true; // geometry + textures belong to the cache (see Avatar.dispose)
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = castShadows;
+    mesh.frustumCulled = false; // skinned bounds don't follow the animation
+    const src = mesh.material as THREE.MeshStandardMaterial;
+    let mat = copies.get(src);
+    if (!mat) {
+      mat = src.clone();
+      mat.transparent = true;
+      mat.side = THREE.FrontSide;
+      // Team trim: a glowing rim light in the team colour around the silhouette
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.uRim = rim;
+        sh.uniforms.uRimK = rimStrength;
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform vec3 uRim;\nuniform float uRimK;')
+          .replace(
+            '#include <emissivemap_fragment>',
+            '#include <emissivemap_fragment>\n' +
+              'float ffRim = 1.0 - abs(dot(normalize(vViewPosition), normal));\n' +
+              'totalEmissiveRadiance += uRim * uRimK * pow(ffRim, 2.6);',
+          );
+      };
+      mat.customProgramCacheKey = () => 'ff-rim';
+      copies.set(src, mat);
+      materials.push(mat);
+    }
+    mesh.material = mat;
+  });
+  const find = (name: string) => {
+    let hit: THREE.Object3D | null = null;
+    body.traverse((o) => {
+      if (!hit && o.name === name) hit = o;
+    });
+    return hit as THREE.Object3D | null;
+  };
+  const mixer = new THREE.AnimationMixer(body);
+  const actions: ModelInstance['actions'] = {};
+  for (const k of ['idle', 'walk', 'run'] as const) {
+    const c = m.clips[k];
+    if (!c) continue;
+    const a = mixer.clipAction(c);
+    a.play();
+    a.setEffectiveWeight(k === 'idle' ? 1 : 0);
+    actions[k] = a;
+  }
+  return { root, mixer, actions, materials, rightHand: find('RightHand'), head: find('Head'), rim, rimStrength };
+}

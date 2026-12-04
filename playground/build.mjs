@@ -2,12 +2,31 @@
 // Usage (after npm install): node playground/build.mjs
 // three.js is loaded from jsdelivr at runtime; everything else is inlined.
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+// three.js itself stays external (CDN); its addons (GLTFLoader, SkeletonUtils) are bundled from a local
+// copy of the same three version, so they share that one CDN module. Looks in ./node_modules, then
+// THREE_ADDONS_DIR (e.g. a scratch `npm install three@0.160.0`).
+const addonRoots = [resolve(here, '../node_modules/three'), process.env.THREE_ADDONS_DIR, '/tmp/three160/node_modules/three'].filter(Boolean);
+const threeAddons = {
+  name: 'three-addons',
+  setup(b) {
+    b.onResolve({ filter: /^three$/ }, () => ({ path: 'three', external: true }));
+    b.onResolve({ filter: /^three\// }, (args) => {
+      const sub = args.path.slice('three/'.length);
+      for (const r of addonRoots) {
+        const full = resolve(r, sub);
+        if (existsSync(full)) return { path: full };
+      }
+      return { errors: [{ text: `three addon ${args.path} not found: npm install three@0.160.0 (or set THREE_ADDONS_DIR)` }] };
+    });
+  },
+};
 
 const result = await build({
   entryPoints: [resolve(here, 'main.tsx')],
@@ -17,7 +36,7 @@ const result = await build({
   minify: true,
   write: false,
   target: 'es2020',
-  external: ['three'],
+  plugins: [threeAddons],
   loader: { '.webp': 'dataurl' },
   nodePaths: (process.env.NODE_PATH || '').split(':').filter(Boolean),
   define: { 'process.env.NODE_ENV': '"production"' },
@@ -46,6 +65,7 @@ ${css}
 <body>
 <div id="root"><div id="boot">Loading FLAGFALL…</div></div>
 <script type="module">
+window.__FF_MODEL_BASE='models/'; // character models are published next to this page (public/models/*.glb → models/)
 window.addEventListener('error',e=>{const b=document.getElementById('boot');if(b)b.textContent='Could not start: '+e.message});
 ${js}
 </script>
