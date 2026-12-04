@@ -58,7 +58,7 @@ export default function HowToPlay() {
               tough brutes from wave 5. A bite knocks you out for 6 s. If the whole squad is down at once, it’s over. You earn XP
               for each wave survived and each zombie taken out.
             </li>
-            <li>Choose the mode in Play vs Bots or Custom Match. Online, the host picks it in the lobby.</li>
+            <li>Choose the mode in Play vs Bots (Quick Play uses the last one you picked). Online, the host picks it in the lobby.</li>
           </ul>
 
           <h4>Tagging</h4>

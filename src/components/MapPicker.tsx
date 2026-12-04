@@ -1,7 +1,7 @@
 'use client';
 
 // Map choice: one card per map with a top-down layout preview drawn from the map data,
-// plus a "Random" card. Used by Play vs Bots, Custom Match and the online lobby.
+// plus a "Random" card. Used by Play vs Bots and the online lobby.
 
 import CardRail from './CardRail';
 import { MAPS, MAP_IDS } from '../game/maps';

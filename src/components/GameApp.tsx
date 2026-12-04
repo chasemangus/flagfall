@@ -26,7 +26,7 @@ import GameScreen from './GameScreen';
 import GaragePreview from './GaragePreview';
 import { WEAPONS, WEAPON_IDS, type WeaponId } from '../game/weapons';
 import GunSelectScreen, { GunRail, GunSummary, renderThumbs } from './GunSelect';
-import ModePicker from './ModePicker';
+import ModePicker, { MODES } from './ModePicker';
 import { HERO_SRC, MenuBackdrop, MenuIcons } from './MenuArt';
 import HowToPlay from './HowToPlay';
 import { music } from '../client/music';
@@ -251,12 +251,14 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
 
   // ------------------------------------------------------------------ screens
   if (screen === 'home') {
-    const quick = () => start({ ...DEFAULT_CFG, cls: profile.loadout.cls, team: Math.random() < 0.5 ? 'red' : 'blue', map: cfg.map });
+    // one tap: a standard 2v2 vs bots in your last-picked mode and map
+    const quickMode = cfg.mode ?? 'ctf';
+    const quick = () =>
+      start({ ...DEFAULT_CFG, cls: profile.loadout.cls, team: Math.random() < 0.5 ? 'red' : 'blue', map: cfg.map, mode: quickMode, hillTarget: 100 });
     const quickMap = cfg.map === 'random' ? 'a random map' : (MAPS[cfg.map as keyof typeof MAPS]?.name ?? 'Neon Skyline');
     const tiles: { id: Screen; icon: keyof typeof MenuIcons; title: string; sub: string }[] = [
       { id: 'friends', icon: 'friends', title: 'Play With Friends', sub: online ? 'Private room code' : 'Needs the online app' },
-      { id: 'bots', icon: 'robot', title: 'Play vs Bots', sub: '1v1 to 8v8' },
-      { id: 'custom', icon: 'gear', title: 'Custom Match', sub: 'Rules, length, bot style' },
+      { id: 'bots', icon: 'robot', title: 'Play vs Bots', sub: 'Mode, map, bots & rules' },
       { id: 'garage', icon: 'helmet', title: 'Character Garage', sub: 'Laser guns, skins & trails' },
       { id: 'profile', icon: 'stats', title: 'Player Profile', sub: `${profile.wins}W · ${profile.losses}L` },
       { id: 'achievements', icon: 'trophy', title: 'Achievements', sub: `${profile.achievements.length}/${ACHIEVEMENTS.length} earned` },
@@ -298,7 +300,7 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
               <span className="qh-text">
                 <span className="qh-title">Quick Play</span>
                 <small>
-                  2v2 vs bots as {CLASSES[profile.loadout.cls].name} · {quickMap}
+                  {quickMode === 'zombies' ? 'Zombie Survival, squad of 2' : `${MODES[quickMode].name} · 2v2 vs bots`} · {quickMap}
                 </small>
               </span>
             </span>
@@ -326,14 +328,20 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
     return <FriendsScreen back={back} online={online} profile={profile} setProfile={setProfile} />;
   }
 
+  // (the old Custom Match screen is folded in here; its link still works)
   if (screen === 'bots' || screen === 'custom') {
-    const custom = screen === 'custom';
     const mode = cfg.mode ?? 'ctf';
+    const rulesSummary =
+      mode === 'zombies'
+        ? 'Endless waves'
+        : mode === 'koth'
+          ? `First to ${cfg.hillTarget ?? 100} · ${cfg.matchTime / 60} min`
+          : `First to ${cfg.winScore} · ${cfg.matchTime / 60} min · ${STYLE_NAME[cfg.botStyle]}`;
     return (
       <main className="page">
         <header className="page-head">
           {back}
-          <h2>{custom ? 'Custom Match' : 'Play vs Bots'}</h2>
+          <h2>Play vs Bots</h2>
         </header>
         <section className="panel">
           <h3>Game mode</h3>
@@ -370,7 +378,15 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
             tick={(v) => v}
             grad="linear-gradient(90deg, #3ddc97, #ffd23f 50%, #ff3b5c)"
           />
-          {custom && mode === 'koth' && (
+        </section>
+        {mode !== 'zombies' && (
+        <details className="panel rules-panel">
+          <summary>
+            <span>Match rules</span>
+            <small>{rulesSummary}</small>
+          </summary>
+          <div className="grid-2">
+          {mode === 'koth' && (
             <>
               <StepSlider
                 label="Points to win"
@@ -402,7 +418,7 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
               />
             </>
           )}
-          {custom && mode === 'ctf' && (
+          {mode === 'ctf' && (
             <>
               <StepSlider
                 label="Captures to win"
@@ -452,14 +468,10 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
               />
             </>
           )}
-        </section>
-        <button
-          type="button"
-          className="btn primary big sticky-cta"
-          onClick={() =>
-            start(custom ? cfg : { ...cfg, winScore: 3, matchTime: 360, botStyle: 'balanced', coreSpawn: 'roam', hillTarget: 100 })
-          }
-        >
+          </div>
+        </details>
+        )}
+        <button type="button" className="btn primary big sticky-cta" onClick={() => start(cfg)}>
           ▶ Start Match
         </button>
       </main>
