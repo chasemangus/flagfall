@@ -7,6 +7,7 @@ import type { RoomState } from '../lib/rooms';
 import ClassPicker from './ClassPicker';
 import MapPicker, { MapSummary, type MapChoice } from './MapPicker';
 import StepSlider from './StepSlider';
+import { music } from '../client/music';
 import { GunRail, GunSummary } from './GunSelect';
 import { weaponOf, type WeaponId } from '../game/weapons';
 import { MAPS } from '../game/maps';
@@ -31,6 +32,7 @@ const SKILL_STOPS = ['Rookie', 'Easy', 'Normal', 'Hard', 'Expert'];
 
 export default function Lobby({ room, myId, online, busy, onLoadout, onReady, onStart, onLeave, onKick, onMap, onOptions }: Props) {
   const [copied, setCopied] = useState(false);
+  useEffect(() => music.play('menu'), []);
   const me = room.players.find((p) => p.user_id === myId);
   const myGun = weaponOf(me?.weapon).id;
   const isHost = room.host_id === myId;

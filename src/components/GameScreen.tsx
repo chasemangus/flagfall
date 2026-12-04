@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { sound, type Sfx } from '../client/audio';
+import { music } from '../client/music';
+import { MusicToggle } from './MusicControls';
 import type { Action, DriverStatus, GameDriver } from '../client/driver';
 import { CameraRig, headingOf } from '../client/camera';
 import { gateState } from '../game/levels';
@@ -465,6 +467,24 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
 
   const v = hud?.view;
   const me = hud?.me;
+
+  // Soundtrack: the match theme, turned up when a flag is on the move, in overtime or the final
+  // 30 seconds; it fades out at the final whistle so the win / lose jingle rings out.
+  useEffect(() => {
+    music.play('match');
+    return () => music.play('menu');
+  }, []);
+  const phase = v?.phase;
+  const flagMoving = !!v?.cores.some((c) => c.state === 'carried');
+  const finalSeconds = !!v && v.phase === 'playing' && v.phaseEndsAt - v.time < 30;
+  useEffect(() => {
+    if (!phase) return;
+    if (phase === 'ended') music.play(null);
+    else {
+      music.play('match');
+      music.setIntensity(phase === 'overtime' || flagMoving || finalSeconds ? 2 : 1);
+    }
+  }, [phase, flagMoving, finalSeconds]);
   const netStatus = hud?.status ?? driver.status();
   const cls = me ? CLASSES[me.cls] : null;
   const t = v?.time ?? 0;
@@ -625,6 +645,7 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
           <button type="button" className="icon-btn" onClick={() => setBoard((b) => !b)} aria-label="Scoreboard">
             📋
           </button>
+          <MusicToggle />
           <button
             type="button"
             className="icon-btn"

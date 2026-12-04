@@ -43,6 +43,8 @@ class SoundKit {
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   muted = false;
+  /** Told when the global mute changes (the music follows it). */
+  muteListeners = new Set<(m: boolean) => void>();
 
   constructor() {
     if (typeof window !== 'undefined') this.muted = localStorage.getItem('ff_muted') === '1';
@@ -65,9 +67,18 @@ class SoundKit {
     if (this.ctx.state === 'suspended') void this.ctx.resume();
   }
 
+  /** The shared AudioContext (null until the first tap unlocks audio) and a white-noise buffer, for the music. */
+  get context(): AudioContext | null {
+    return this.ctx;
+  }
+  get noiseBuffer(): AudioBuffer | null {
+    return this.noise;
+  }
+
   setMuted(m: boolean) {
     this.muted = m;
     localStorage.setItem('ff_muted', m ? '1' : '0');
+    for (const f of this.muteListeners) f(m);
   }
 
   private tone(freq: number, dur: number, type: OscillatorType, at = 0, vol = 0.5, slideTo?: number) {

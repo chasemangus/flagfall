@@ -3466,3 +3466,80 @@ h3 {
     width: 100%;
   }
 }
+
+/* ---------- music controls */
+.music-toggle {
+  position: relative;
+}
+.music-toggle.off {
+  opacity: 0.55;
+}
+.music-toggle.off::after {
+  content: '';
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  top: 50%;
+  height: 2px;
+  background: #ff5a7a;
+  transform: rotate(-35deg);
+  border-radius: 2px;
+}
+.menu-music {
+  position: fixed;
+  top: calc(10px + var(--safe-t, 0px));
+  right: 12px;
+  z-index: 20;
+}
+.sound-settings {
+  display: grid;
+  gap: 10px;
+}
+.sound-settings h3 {
+  margin: 0 0 2px;
+}
+.ss-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+.ss-row > span {
+  flex: 1;
+}
+.ss-row input[type='range'] {
+  flex: 1.4;
+  accent-color: var(--cyan);
+}
+.ss-val {
+  width: 3.2em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.switch {
+  position: relative;
+  width: 50px;
+  height: 28px;
+  flex: none;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.switch i {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s;
+}
+.switch.on {
+  background: var(--cyan);
+}
+.switch.on i {
+  transform: translateX(22px);
+}

@@ -28,6 +28,8 @@ import { WEAPONS, WEAPON_IDS, type WeaponId } from '../game/weapons';
 import GunSelectScreen, { GunRail, GunSummary, renderThumbs } from './GunSelect';
 import { HERO_SRC, MenuBackdrop, MenuIcons } from './MenuArt';
 import HowToPlay from './HowToPlay';
+import { music } from '../client/music';
+import { MusicToggle, SoundSettings } from './MusicControls';
 import MapPicker, { resolveMap, type MapChoice } from './MapPicker';
 import StepSlider from './StepSlider';
 import { MAPS } from '../game/maps';
@@ -106,6 +108,10 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
   const [screen, setScreen] = useState<Screen>('home');
   const [match, setMatch] = useState<{ id: number; cfg: MatchConfig; mapId: string } | null>(null);
   const [reward, setReward] = useState<MatchReward | null>(null);
+  // menu theme everywhere outside a match (GameScreen switches to the match theme)
+  useEffect(() => {
+    if (!match) music.play('menu');
+  }, [match]);
 
   useEffect(() => {
     setProfileState(loadProfile());
@@ -244,6 +250,7 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
     return (
       <div className="menu-root">
         <MenuBackdrop />
+        <MusicToggle className="icon-btn menu-music" />
         <main className="page menu">
           {/* hero artwork: flag, logo, tagline, fortress and both teams charging */}
           <div className="menu-hero">
@@ -460,6 +467,7 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
             </div>
           </div>
         </section>
+        <SoundSettings />
         <section className="stat-grid">
           {stats.map(([k, v]) => (
             <div key={k} className="stat">
