@@ -25,7 +25,7 @@ import {
   LAVA,
   ISLANDS,
 } from './constants';
-import { turretRects, onGround, beyondLow, lateralWithin, layerOf, lowEdge, onDeck, onUpper, rampHigh, rampLow } from './levels';
+import { turretRects, moveBody, onGround, beyondLow, lateralWithin, layerOf, lowEdge, onDeck, onUpper, rampHigh, rampLow } from './levels';
 import { blasterTarget, canTag, circleRectOverlap, ensureMap, hiddenFrom, muzzleOf, obstaclesOf, other, rand, yOf } from './sim';
 import type { GameState, Level, Player, PlayerInput, Rect, Team } from './types';
 
@@ -844,8 +844,13 @@ export class BotBrain {
     // Never walk off an island: if the move (with any juke) would carry us over an edge, fall back
     // to the plain path direction, and if even that looks unsafe, stand still and re-plan.
     if (ISLANDS.length && p.level === 0 && !p.flight) {
-      const safe = (vx: number, vz: number) =>
-        [0.5, 1.1].every((k) => onGround(p.x + vx * k, p.z + vz * k, 0.25)) || inRampMouth(p.x + vx, p.z + vz);
+      // Simulate the real move (walls make the body slide along them), a short and a longer step ahead.
+      const obs = obstaclesOf(s);
+      const lands = (vx: number, vz: number, t: number) => {
+        const r = moveBody(p, vx, vz, 8, t, obs);
+        return r.level > 0 || onGround(r.x, r.z, 0.25) || inRampMouth(r.x, r.z);
+      };
+      const safe = (vx: number, vz: number) => lands(vx, vz, 0.07) && lands(vx, vz, 0.14);
       if (!safe(mx, mz)) {
         const px = d > 0.2 ? dx / d : 0;
         const pz = d > 0.2 ? dz / d : 0;
