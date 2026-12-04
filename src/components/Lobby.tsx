@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MAX_PLAYERS } from '../game/constants';
 import type { ClassId, Team } from '../game/types';
 import type { RoomState } from '../lib/rooms';
 import ClassPicker from './ClassPicker';
 import MapPicker, { MapPreview, type MapChoice } from './MapPicker';
+import StepSlider from './StepSlider';
 import { MAPS } from '../game/maps';
 import { CLASS_ICON, TEAM_NAME } from './ui';
 
@@ -20,9 +21,13 @@ interface Props {
   onLeave: () => void;
   onKick: (userId: string) => void;
   onMap: (map: MapChoice) => void;
+  onOptions: (teamSize: number, botSkill: string) => void;
 }
 
-export default function Lobby({ room, myId, online, busy, onLoadout, onReady, onStart, onLeave, onKick, onMap }: Props) {
+const SIZE_STOPS = [1, 2, 3, 4, 5, 6, 7, 8];
+const SKILL_STOPS = ['Rookie', 'Easy', 'Normal', 'Hard', 'Expert'];
+
+export default function Lobby({ room, myId, online, busy, onLoadout, onReady, onStart, onLeave, onKick, onMap, onOptions }: Props) {
   const [copied, setCopied] = useState(false);
   const me = room.players.find((p) => p.user_id === myId);
   const isHost = room.host_id === myId;
@@ -32,8 +37,27 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
   const other: Team = me?.team === 'red' ? 'blue' : 'red';
   const canSwitch = !!me && Math.abs(count(other) + 1 - (count(me.team) - 1)) <= 1;
   const notReady = room.players.filter((p) => p.user_id !== room.host_id && !p.ready);
+  // Bots fill empty slots (databases without migration 0007 have no team_size: people only).
+  const withBots = typeof room.team_size === 'number';
+  // The host's sliders move instantly; the change is sent once they stop dragging.
+  const [draft, setDraft] = useState({ size: room.team_size ?? 4, skill: room.bot_skill ?? 'Normal' });
+  const sendTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!sendTimer.current) setDraft({ size: room.team_size ?? 4, skill: room.bot_skill ?? 'Normal' });
+  }, [room.team_size, room.bot_skill]);
+  useEffect(() => () => void (sendTimer.current && clearTimeout(sendTimer.current)), []);
+  const changeOptions = (size: number, skill: string) => {
+    setDraft({ size, skill });
+    if (sendTimer.current) clearTimeout(sendTimer.current);
+    sendTimer.current = setTimeout(() => {
+      sendTimer.current = null;
+      if (size !== room.team_size || skill !== room.bot_skill) onOptions(size, skill);
+    }, 350);
+  };
+  const teamSize = Math.max(withBots ? draft.size : 0, red, blue);
+  const bots = (t: Team) => (withBots ? Math.max(0, teamSize - count(t)) : 0);
   const startProblem =
-    room.players.length < 2
+    room.players.length < (withBots ? 1 : 2)
       ? 'Need at least 2 players'
       : notReady.length
         ? `Waiting for ${notReady.map((p) => p.name).join(', ')} to ready up`
@@ -103,6 +127,50 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
         </section>
       )}
 
+      {withBots && (
+        <section className="panel">
+          {isHost ? (
+            <>
+              <StepSlider
+                label="Match size"
+                stops={SIZE_STOPS}
+                value={draft.size}
+                onChange={(v) => changeOptions(v, draft.skill)}
+                show={(v) => (
+                  <>
+                    <b className="v">
+                      {Math.max(v, red, blue)}v{Math.max(v, red, blue)}
+                    </b>
+                    <small>{bots('red') + bots('blue') ? `${bots('red') + bots('blue')} bots fill in` : 'no bots'}</small>
+                  </>
+                )}
+                tick={(v) => String(v)}
+                speak={(v) => `${v} versus ${v}`}
+              />
+              <StepSlider
+                label="Bot skill"
+                stops={SKILL_STOPS}
+                value={draft.skill}
+                onChange={(v) => changeOptions(draft.size, v)}
+                show={(v) => <b className="v">{v}</b>}
+                tick={(v) => v}
+                grad="linear-gradient(90deg, #3ddc97, #ffd23f 50%, #ff3b5c)"
+              />
+            </>
+          ) : (
+            <div className="row between">
+              <h3>
+                Match size: {teamSize}v{teamSize}
+              </h3>
+              <span className="muted small">
+                {bots('red') + bots('blue') ? `${bots('red') + bots('blue')} ${room.bot_skill} bots fill in` : 'no bots'}
+              </span>
+            </div>
+          )}
+          <div className="muted small">Empty slots are played by bots. More friends can still join until the match starts.</div>
+        </section>
+      )}
+
       {room.last_result && (
         <section className="panel last-result">
           Last match:{' '}
@@ -119,7 +187,7 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
         {(['red', 'blue'] as Team[]).map((team) => (
           <div key={team} className={`team-col team-${team}`}>
             <div className="team-head">
-              {TEAM_NAME[team]} <span>{team === 'red' ? red : blue}</span>
+              {TEAM_NAME[team]} <span>{withBots ? `${count(team)}/${teamSize}` : count(team)}</span>
             </div>
             {room.players
               .filter((p) => p.team === team)
@@ -145,6 +213,13 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
                   </div>
                 );
               })}
+            {Array.from({ length: bots(team) }, (_, i) => (
+              <div key={`bot${i}`} className="player-card bot-slot">
+                <span className="pc-icon">🤖</span>
+                <span className="pc-name">Bot</span>
+                <span className="pc-ready">{draft.skill.toUpperCase()}</span>
+              </div>
+            ))}
           </div>
         ))}
       </section>

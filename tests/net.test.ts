@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { MatchRunner, type MatchResult } from '../server/match';
 import { NetClientCore } from '../src/client/netCore';
+import { fillWithBots } from '../server/roster';
 import { BotBrain } from '../src/game/bots';
 import { DT, RAMPS } from '../src/game/constants';
 import { toView } from '../src/game/sim';
@@ -513,6 +514,58 @@ test('online: stopping is clean — no hopping back and forth while standing sti
   }
   assert.equal(reversals, 0, 'never pulled back and forth after stopping');
   assert.ok(worstStep < 0.15, `any settling is a gentle ease, not a jump (worst ${worstStep.toFixed(3)} m per frame)`);
+});
+
+// ---------------------------------------------------------------- online rooms filled with bots
+test('online bots: empty slots are filled to the chosen size, nobody is ever removed', () => {
+  const human = (id: string, team: Team, name = id): PlayerSetup => ({ id, name, team, cls: 'scout' });
+  const a = fillWithBots([human('u1', 'red')], 4);
+  assert.equal(a.setups.filter((p) => p.team === 'red').length, 4);
+  assert.equal(a.setups.filter((p) => p.team === 'blue').length, 4);
+  assert.equal(a.botIds.length, 7);
+  assert.equal(new Set(a.setups.map((p) => p.id)).size, 8, 'unique ids');
+  assert.equal(new Set(a.setups.map((p) => p.name)).size, 8, 'unique names');
+  // more people than the chosen size: everyone plays, the other side is filled to match
+  const b = fillWithBots([human('u1', 'red'), human('u2', 'red'), human('u3', 'red'), human('u4', 'blue')], 2);
+  assert.equal(b.setups.filter((p) => p.team === 'red').length, 3);
+  assert.equal(b.setups.filter((p) => p.team === 'blue').length, 3);
+  // a bot never takes a person's name
+  const c = fillWithBots([human('u1', 'red', 'Volt')], 8);
+  assert.ok(!c.setups.some((p) => p.id !== 'u1' && p.name === 'Volt'));
+  assert.equal(c.setups.length, 16);
+});
+
+test('online bots: the server runs them in a real match; people cannot drive them', () => {
+  const { setups, botIds } = fillWithBots([{ id: 'u1', name: 'Me', team: 'red', cls: 'scout' }], 3);
+  let result: MatchResult | null = null;
+  const r = new MatchRunner(setups, { sendTeam() {} }, (res) => (result = res), {
+    map: 'glacier',
+    seed: 5,
+    bots: { ids: botIds, skill: 0.9 },
+  });
+  // the person just stands at base, sending heartbeats
+  let caps = 0;
+  for (let i = 0; i < 30 * 400 && !result; i++) {
+    if (i % 12 === 0) r.handleInput('u1', { mx: 0, mz: 0, tagN: 0, abN: 0, ab2N: 0, useN: 0, seq: i }, i * 34);
+    r.tick();
+    caps = r.state.scores.red + r.state.scores.blue;
+  }
+  const moved = botIds.filter((id) => {
+    const p = r.state.players[id];
+    return p.stats.steals + p.stats.captures + p.stats.tags + p.stats.returns > 0;
+  });
+  assert.ok(moved.length >= 3, `bots play (${moved.length} of ${botIds.length} did something)`);
+  assert.ok(caps > 0, 'the match produced captures');
+  assert.ok(!r.handleInput(botIds[0], { mx: 1, mz: 0, tagN: 0, abN: 0, ab2N: 0, useN: 0, seq: 999999 }, 1), 'a bot cannot be driven from outside');
+});
+
+test('online bots: when every person leaves, the match ends instead of bots playing on', () => {
+  const { setups, botIds } = fillWithBots([{ id: 'u1', name: 'Me', team: 'red', cls: 'scout' }], 2);
+  let result: MatchResult | null = null;
+  const r = new MatchRunner(setups, { sendTeam() {} }, (res) => (result = res), { seed: 2, abandonAfter: 10, bots: { ids: botIds, skill: 0.5 } });
+  for (let i = 0; i < 30 * 40 && !result; i++) r.tick(); // the person never sends anything
+  assert.ok(result, 'match finished');
+  assert.equal((result as unknown as MatchResult).aborted, true);
 });
 
 console.log(`\n${passed} tests passed`);

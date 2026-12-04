@@ -15,6 +15,7 @@ import { createClient, type RealtimeChannel, type SupabaseClient } from '@supaba
 import { DT } from '../src/game/constants';
 import type { ClassId, PlayerSetup, Team } from '../src/game/types';
 import { MatchRunner, type MatchResult } from './match';
+import { BOT_SKILLS, fillWithBots, type BotSkillName } from './roster';
 
 const URL = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SECRET_KEY;
@@ -79,24 +80,25 @@ async function claimRooms() {
       .eq('id', r.id)
       .eq('status', 'starting')
       .is('server_id', null)
-      .select('id, code, match_seq, match_map')
+      .select('id, code, match_seq, match_map, team_size, bot_skill')
       .maybeSingle();
     if (claimErr || !claimed) continue; // another server got it
-    await startMatch(claimed.id, claimed.code, claimed.match_seq, (claimed as { match_map?: string | null }).match_map ?? undefined);
+    const c = claimed as { match_map?: string | null; team_size?: number | null; bot_skill?: string | null };
+    await startMatch(claimed.id, claimed.code, claimed.match_seq, c.match_map ?? undefined, c.team_size ?? 0, c.bot_skill ?? 'Normal');
   }
 }
 
-async function startMatch(roomId: string, code: string, seq: number, map?: string) {
+async function startMatch(roomId: string, code: string, seq: number, map?: string, teamSize = 0, botSkill = 'Normal') {
   const { data: roster, error } = await sb
     .from('room_players')
     .select('user_id, name, team, class, skin, effect')
     .eq('room_id', roomId);
-  if (error || !roster || roster.length < 2) {
+  if (error || !roster || roster.length < (teamSize > 0 ? 1 : 2)) {
     log(`room ${code}: cannot start`, error?.message ?? 'not enough players');
     await sb.from('rooms').update({ status: 'lobby', server_id: null }).eq('id', roomId);
     return;
   }
-  const setups: PlayerSetup[] = roster.map((p) => ({
+  const humans: PlayerSetup[] = roster.map((p) => ({
     id: p.user_id as string,
     name: p.name as string,
     team: p.team as Team,
@@ -104,6 +106,9 @@ async function startMatch(roomId: string, code: string, seq: number, map?: strin
     skin: (p.skin as string | null) ?? 'standard',
     effect: (p.effect as string | null) ?? 'none',
   }));
+  // Fill the empty slots with bots (team_size 0 = people only, e.g. a database without migration 0007).
+  const { setups, botIds } = teamSize > 0 ? fillWithBots(humans, teamSize) : { setups: humans, botIds: [] as string[] };
+  const skill = BOT_SKILLS[botSkill as BotSkillName] ?? BOT_SKILLS.Normal;
 
   const m: LiveMatch = { roomId, code, seq, channels: [], teamCh: {}, runner: null as unknown as MatchRunner };
   log(`room ${code}: starting on map ${map ?? 'neon'}`);
@@ -117,7 +122,7 @@ async function startMatch(roomId: string, code: string, seq: number, map?: strin
       },
     },
     (result) => void finishMatch(m, result),
-    { snapshotHz: SNAPSHOT_HZ, map },
+    { snapshotHz: SNAPSHOT_HZ, map, bots: botIds.length ? { ids: botIds, skill } : undefined },
   );
 
   // Join every channel first, so the match clock (countdown) only starts once snapshots can flow.
@@ -142,7 +147,7 @@ async function startMatch(roomId: string, code: string, seq: number, map?: strin
     m.teamCh[team] = ch;
     m.channels.push(ch);
   }
-  for (const p of setups) {
+  for (const p of humans) {
     const ch = sb.channel(`ffin:${code}:${p.id}`, { config: { private: true } });
     // The topic itself identifies the sender: RLS only lets user <id> publish here.
     ch.on('broadcast', { event: 'i' }, ({ payload }) => m.runner.handleInput(p.id, payload));
@@ -153,7 +158,7 @@ async function startMatch(roomId: string, code: string, seq: number, map?: strin
   const statuses = await Promise.all(joins);
   const ok = statuses.filter((x) => x === 'SUBSCRIBED').length;
   live.set(roomId, m);
-  log(`room ${code}: match #${seq} started with ${setups.length} players (${ok}/${statuses.length} channels joined in ${Date.now() - t0} ms)`);
+  log(`room ${code}: match #${seq} started with ${humans.length} players + ${botIds.length} bots (${ok}/${statuses.length} channels joined in ${Date.now() - t0} ms)`);
 }
 
 async function finishMatch(m: LiveMatch, r: MatchResult) {

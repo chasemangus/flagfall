@@ -34,6 +34,9 @@ export interface RoomState {
   map?: string;
   /** Map actually being played (resolved when the match starts). */
   match_map?: string | null;
+  /** Players per team the match is played at; the game server fills empty slots with bots (absent before migration 0007). */
+  team_size?: number;
+  bot_skill?: string;
   players: RoomPlayer[];
 }
 
@@ -49,6 +52,8 @@ export const getRoom = (code: string) => rpc<RoomState>('ff_get_room', { p_code:
 export const setLoadout = (code: string, team: Team, cls: ClassId, skin?: string, effect?: string) =>
   rpc<void>('ff_set_loadout', { p_code: code, p_team: team, p_class: cls, p_skin: skin ?? null, p_effect: effect ?? null });
 export const setReady = (code: string, ready: boolean) => rpc<void>('ff_set_ready', { p_code: code, p_ready: ready });
+export const setRoomOptions = (code: string, teamSize: number, botSkill: string) =>
+  rpc<void>('ff_set_room_options', { p_code: code, p_team_size: teamSize, p_bot_skill: botSkill });
 export const setMap = (code: string, map: string) => rpc<void>('ff_set_map', { p_code: code, p_map: map });
 export const startMatch = (code: string) => rpc<void>('ff_start_match', { p_code: code });
 export const cancelStart = (code: string) => rpc<void>('ff_cancel_start', { p_code: code });

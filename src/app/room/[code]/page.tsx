@@ -22,6 +22,7 @@ import {
   returnToLobby,
   setLoadout,
   setMap,
+  setRoomOptions,
   setReady,
   startMatch,
   type RoomState,
@@ -35,7 +36,7 @@ const FRIENDLY: Record<string, string> = {
   not_member: 'You are no longer in this room.',
   not_host: 'Only the host can do that.',
   unbalanced: 'Teams must stay balanced.',
-  not_enough_players: 'Need at least 2 players.',
+  not_enough_players: 'Need at least one more player (or bots).',
   players_not_ready: 'Everyone needs to be ready.',
   bad_state: 'The room changed — try again.',
 };
@@ -367,6 +368,7 @@ export default function RoomPage() {
         onReady={(r) => void act(() => setReady(code, r))}
         onStart={() => void act(() => startMatch(code))}
         onMap={(m) => void act(() => setMap(code, m))}
+        onOptions={(size, skill) => void act(() => setRoomOptions(code, size, skill))}
         onLeave={leave}
         onKick={(uid) =>
           void act(async () => {

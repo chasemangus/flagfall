@@ -1,0 +1,37 @@
+// Fills empty slots in an online match with server-run bots.
+import { BOT_NAMES } from '../src/game/bots';
+import { MAX_PER_TEAM } from '../src/game/constants';
+import type { ClassId, PlayerSetup, Team } from '../src/game/types';
+
+/** Bot skill names the lobby offers, and the skill value the bot brain uses for each. */
+export const BOT_SKILLS = { Rookie: 0.1, Easy: 0.25, Normal: 0.55, Hard: 0.9, Expert: 1 } as const;
+export type BotSkillName = keyof typeof BOT_SKILLS;
+
+const CLASSES: ClassId[] = ['scout', 'engineer', 'guardian', 'shadow'];
+
+/**
+ * Tops each team up to `teamSize` with bots. A team that already has more people than that keeps
+ * them all (nobody is ever removed), and the other team is filled to match so sides stay even.
+ */
+export function fillWithBots(humans: PlayerSetup[], teamSize: number): { setups: PlayerSetup[]; botIds: string[] } {
+  const count = (t: Team) => humans.filter((p) => p.team === t).length;
+  const size = Math.min(MAX_PER_TEAM, Math.max(1, Math.round(teamSize), count('red'), count('blue')));
+  const taken = new Set(humans.map((p) => p.name.toLowerCase()));
+  const names = BOT_NAMES.filter((n) => !taken.has(n.toLowerCase()));
+  const setups = [...humans];
+  const botIds: string[] = [];
+  let n = 0;
+  for (const team of ['red', 'blue'] as Team[]) {
+    // give each team's bots a spread of classes, starting after the ones its people picked
+    const used = humans.filter((p) => p.team === team).map((p) => p.cls);
+    for (let i = count(team); i < size; i++) {
+      const cls = CLASSES.find((c) => !used.includes(c)) ?? CLASSES[(i + n) % CLASSES.length];
+      used.push(cls);
+      const id = `bot-${team}-${i}`;
+      setups.push({ id, name: names[n % names.length] ?? `Bot ${n + 1}`, team, cls });
+      botIds.push(id);
+      n++;
+    }
+  }
+  return { setups, botIds };
+}

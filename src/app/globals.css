@@ -2795,3 +2795,12 @@ h3 {
 .map-current > .muted:last-child {
   grid-column: 1 / -1;
 }
+
+/* lobby: empty slots the game server fills with bots */
+.player-card.bot-slot {
+  opacity: 0.55;
+  border-style: dashed;
+}
+.player-card.bot-slot .pc-name {
+  font-style: italic;
+}
