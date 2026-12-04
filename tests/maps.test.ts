@@ -426,6 +426,46 @@ for (const id of MAP_IDS) {
   });
 }
 
+// ---------------------------------------------------------------- lava burns
+test('volcano: walking into the lava burns you; a carried flag flies home; you respawn at base', () => {
+  const s = createGame(
+    [
+      { id: 'r', name: 'R', team: 'red', cls: 'scout' },
+      { id: 'b', name: 'B', team: 'blue', cls: 'scout' },
+    ],
+    1,
+    { map: 'volcano', coreSpawn: 'base' },
+  );
+  for (let i = 0; i < 120; i++) step(s);
+  assert.equal(s.phase, 'playing');
+  const pool = LAVA.find((l) => l.x > 10)!; // a side pool on blue's half
+  const r = s.players.r;
+  Object.assign(r, { x: pool.x - pool.hw - 1.5, z: pool.z, level: 0, carrying: 'blue' });
+  s.cores.blue.state = 'carried';
+  s.cores.blue.carrier = 'r';
+  let burned = false;
+  let lavaFlag = false;
+  for (let i = 0; i < 60 && !burned; i++) {
+    setInput(s, 'r', { ...emptyInput(), mx: 1, mz: 0, seq: 1000 + i });
+    setInput(s, 'b', { ...emptyInput(), seq: 1000 + i });
+    for (const e of step(s)) if (e.t === 'fell') {
+      burned = true;
+      lavaFlag = !!e.lava;
+    }
+  }
+  setInput(s, 'r', { ...emptyInput(), seq: 5000 }); // let go of the stick
+  assert.ok(burned, 'walked in and burned (lava is no longer a wall)');
+  assert.ok(lavaFlag, 'the event says it was lava');
+  assert.equal(r.alive, false);
+  assert.equal(s.cores.blue.state, 'home', 'the flag flew home');
+  for (let i = 0; i < 10; i++) step(s);
+  const sunk = toView(s, 'red').players.find((p) => p.id === 'r')!;
+  assert.ok(sunk.y < 0 && sunk.y > -3, 'sinks into the lava rather than dropping out of the world');
+  for (let i = 0; i < 120; i++) step(s);
+  assert.equal(r.alive, true, 'respawned');
+  assert.ok(Math.hypot(r.x - BASE_POS.red.x, r.z - BASE_POS.red.z) < BASE_RADIUS + 3, 'back at base');
+});
+
 // ---------------------------------------------------------------- smooth jump-pad flights on screen
 test('jump-pad flights draw as a smooth arc every frame (solo)', () => {
   for (const map of MAP_IDS) {

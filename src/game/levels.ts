@@ -85,6 +85,12 @@ export function columnHeight(c: { x: number; z: number; top?: Level }): number {
 
 /** Is there solid ground at (x,z)? Always true on maps without islands. With `margin` > 0 the
  *  point must be at least that far inside an island (used to keep bots and teleports off edges). */
+/** Standing in lava? `margin` > 0 shrinks the pools (a forgiving edge); < 0 grows them (for staying clear). */
+export function inLava(x: number, z: number, margin = 0.25): boolean {
+  for (const l of LAVA) if (Math.abs(x - l.x) <= l.hw - margin && Math.abs(z - l.z) <= l.hd - margin) return true;
+  return false;
+}
+
 export function onGround(x: number, z: number, margin = 0): boolean {
   if (!ISLANDS.length) return true;
   if (margin > 0 && !onGround(x, z, 0)) return false; // fast reject: out over the void
@@ -115,7 +121,7 @@ let turretRectsCache: Rect[] = [];
 function derive() {
   if (derivedFor === WALLS) return;
   derivedFor = WALLS;
-  groundSolids = WALLS.concat(PILLARS, LAVA);
+  groundSolids = WALLS.concat(PILLARS); // lava is walkable now (and deadly): see inLava
   turretRectsCache = TURRETS.map((t) => ({ x: t.x, z: t.z, hw: TURRET_HALF, hd: TURRET_HALF }));
 }
 /** Turret bases are solid on the bridge decks. */

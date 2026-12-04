@@ -1,6 +1,5 @@
 'use client';
 
-import { AUTO_FIRE_MS } from '../client/input';
 import { useEffect, useRef, useState } from 'react';
 import type { Action } from '../client/driver';
 import Icon from './icons';
@@ -19,6 +18,8 @@ export interface ButtonState {
 interface Props {
   onMove: (mx: number, mz: number) => void;
   onAction: (a: Action) => void;
+  /** FIRE held / released (automatic fire). */
+  onFireHold?: (held: boolean) => void;
   tag: ButtonState;
   ability?: ButtonState;
   ability2?: ButtonState;
@@ -40,7 +41,7 @@ export function buzz(ms = 12) {
   }
 }
 
-export default function TouchControls({ onMove, onAction, tag, ability, ability2, use, showStick, onLook }: Props) {
+export default function TouchControls({ onMove, onAction, onFireHold, tag, ability, ability2, use, showStick, onLook }: Props) {
   const pointer = useRef<number | null>(null);
   const base = useRef({ x: 0, y: 0 });
   const zoneRect = useRef<DOMRect | null>(null);
@@ -171,7 +172,7 @@ export default function TouchControls({ onMove, onAction, tag, ability, ability2
         {ability2 && <ActionButton cls="btn-ab2" state={ability2} onPress={() => press('ability2')} />}
         {ability && <ActionButton cls="btn-ab" state={ability} onPress={() => press('ability')} />}
         {use && <ActionButton cls="btn-use" state={use} onPress={() => press('use')} />}
-        <ActionButton cls="btn-tag" state={tag} onPress={() => press('tag')} big autoRepeat />
+        <ActionButton cls="btn-tag" state={tag} onPress={() => press('tag')} onHold={onFireHold} big />
       </div>
     </>
   );
@@ -182,24 +183,25 @@ function ActionButton({
   state,
   onPress,
   big,
-  autoRepeat,
+  onHold,
 }: {
   cls: string;
   state: ButtonState;
   onPress: () => void;
   big?: boolean;
-  /** Hold to keep pressing (the blaster). */
-  autoRepeat?: boolean;
+  /** Told when the button goes down / up (FIRE: hold for automatic fire). */
+  onHold?: (held: boolean) => void;
 }) {
   const [fired, setFired] = useState(false);
-  const repeat = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
-  const pressFn = useRef(onPress);
-  pressFn.current = onPress;
-  const stopRepeat = () => {
-    clearInterval(repeat.current);
-    repeat.current = undefined;
+  const holdFn = useRef(onHold);
+  holdFn.current = onHold;
+  const held = useRef(false);
+  const release = () => {
+    if (!held.current) return;
+    held.current = false;
+    holdFn.current?.(false);
   };
-  useEffect(() => stopRepeat, []);
+  useEffect(() => release, []); // eslint-disable-line react-hooks/exhaustive-deps
   const prev = useRef(state.ready);
   useEffect(() => {
     // Flash when an ability goes from ready to cooling down (= it just activated).
@@ -223,15 +225,19 @@ function ActionButton({
       onPointerDown={(e) => {
         e.preventDefault();
         onPress();
-        if (autoRepeat) {
-          (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-          stopRepeat();
-          repeat.current = setInterval(() => pressFn.current(), AUTO_FIRE_MS);
+        if (onHold) {
+          try {
+            (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); // keep firing if the thumb slides off
+          } catch {
+            /* pointer already gone */
+          }
+          held.current = true;
+          onHold(true);
         }
       }}
-      onPointerUp={stopRepeat}
-      onPointerCancel={stopRepeat}
-      onLostPointerCapture={stopRepeat}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onLostPointerCapture={release}
       onContextMenu={(e) => e.preventDefault()}
       aria-label={state.label}
     >

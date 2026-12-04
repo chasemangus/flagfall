@@ -215,11 +215,13 @@ export function useMap(id: string | undefined): MapDef {
 
 export const TURRET_HALF = 0.5; // solid base footprint (upper floor)
 export const TURRET_MOUNT_RANGE = 2.4; // reachable from the bridge edge as well as inside the nook
-export const TURRET_SHOT_GAP = 0.55; // seconds between shots
-export const TURRET_HEAT_MAX = 4; // shots in quick succession before overheating
-export const TURRET_COOL_RATE = 1 / 1.5; // heat lost per second
-export const TURRET_OVERHEAT = 5; // seconds locked out after overheating
-export const BOLT_SPEED = 28;
+export const TURRET_SHOT_GAP = 0.12; // seconds between shots (automatic: hold FIRE, ~8 shots a second)
+export const TURRET_HEAT_MAX = 28; // shots of non-stop fire (~3.4 s) before overheating
+export const TURRET_COOL_RATE = 12; // heat lost per second once you ease off the trigger
+export const TURRET_COOL_DELAY = 0.3; // seconds after the last shot before it starts cooling
+export const TURRET_OVERHEAT = 3; // seconds locked out after overheating
+export const TURRET_SPREAD_DEG = 2.5; // random spread on each automatic shot
+export const BOLT_SPEED = 34;
 export const BOLT_RANGE = 27;
 export const BOLT_HIT_RADIUS = 1.05;
 // Hand blasters live in weapons.ts (each gun has its own rate, range and punch).

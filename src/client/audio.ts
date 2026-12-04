@@ -15,6 +15,7 @@ export type Sfx =
   | 'freeze'
   | 'nova'
   | 'boom'
+  | 'burn'
   | 'steal'
   | 'alarm'
   | 'capture'
@@ -144,6 +145,11 @@ class SoundKit {
         // hollow thoomp as the bomb leaves the barrel
         this.tone(320, 0.28, 'sine', 0, 0.3, 90);
         this.tone(900, 0.2, 'triangle', 0, 0.08, 300);
+        break;
+      case 'burn':
+        // sizzle and a low whoomp
+        this.hiss(0.7, 0, 0.45, 3200);
+        this.tone(140, 0.45, 'sawtooth', 0, 0.22, 50);
         break;
       case 'boom':
         this.hiss(0.6, 0, 0.5, 600);

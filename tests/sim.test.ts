@@ -10,7 +10,6 @@ import {
   PILLARS,
   PLATFORMS,
   RAMPS,
-  TURRET_HEAT_MAX,
   TURRET_TURN_MAX,
   UPPER_Y,
   TOP_Y,
@@ -927,18 +926,33 @@ test('turret: low shots are blocked by walls; no target in the cone means no hit
   assert.equal(s2.players.b.alive, true);
 });
 
-test('turret: overheats after rapid fire', () => {
+test('turret: hold FIRE for automatic fire (~8 shots a second)', () => {
   const s = duel();
   const t = mount(s, 'r', 1);
-  for (let i = 0; i < TURRET_HEAT_MAX; i++) {
-    press(s, 'r', { tagN: (inputs.get('r')!.tagN ?? 0) + 1, mx: 1, mz: 0 });
-    run(s, 0.6);
+  let shots = 0;
+  press(s, 'r', { fire: true });
+  for (let i = 0; i < Math.round(1 / DT); i++) {
+    press(s, 'r', {});
+    step(s);
+    shots += s.events.filter((e) => e.t === 'fire').length;
   }
+  assert.ok(shots >= 7 && shots <= 9, `${shots} shots in one second`);
+  assert.ok(t.overheatedUntil <= s.time, 'one second of fire does not overheat');
+  press(s, 'r', { fire: false });
+  run(s, 1.5);
+  assert.equal(t.heat, 0, 'cools quickly once you let go');
+});
+
+test('turret: overheats after holding the trigger too long, then locks out', () => {
+  const s = duel();
+  const t = mount(s, 'r', 1);
+  press(s, 'r', { fire: true });
+  run(s, 4);
   assert.ok(t.overheatedUntil > s.time, 'overheated');
   const shots = s.bolts.length;
-  press(s, 'r', { tagN: (inputs.get('r')!.tagN ?? 0) + 1 });
-  run(s, DT * 2);
+  run(s, DT * 4);
   assert.ok(s.bolts.length <= shots, 'no shot while overheated');
+  press(s, 'r', { fire: false });
 });
 
 test('turret: shields absorb a hit; operators can be tagged anywhere and are knocked off', () => {

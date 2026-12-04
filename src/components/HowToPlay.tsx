@@ -24,8 +24,8 @@ export default function HowToPlay() {
         </li>
         <li>Carriers can’t shoot or tag and move a little slower — bring an escort!</li>
         <li>
-          Six <b>maps</b>: Neon Skyline, Frozen Glacier, Desert Ruins, Lava Volcano (you can’t walk on lava, but you can see and
-          shoot across it), Jungle Temple and the huge <b>Sky Islands</b>: floating islands linked by sky bridges, causeways and
+          Six <b>maps</b>: Neon Skyline, Frozen Glacier, Desert Ruins, Lava Volcano (step into the lava and you burn up — respawn at
+          base, and a carried flag flies home), Jungle Temple and the huge <b>Sky Islands</b>: floating islands linked by sky bridges, causeways and
           jump-pad flight routes. Mind the glowing edges: step off and you fall (respawn at base, and a carried flag flies home).
           Pick one before a match, or choose <b>Random</b>. The tips below are for Neon Skyline;
           the other maps mix the same pieces (ramps, decks, pads, gates, turrets) in their own layouts.

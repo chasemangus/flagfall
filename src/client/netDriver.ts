@@ -111,6 +111,9 @@ export class NetDriver implements GameDriver {
   press(a: Action) {
     this.core.press(a);
   }
+  setFire(held: boolean) {
+    this.core.setFire(held);
+  }
   status(): DriverStatus {
     return this.core.status(performance.now());
   }

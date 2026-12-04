@@ -17,6 +17,8 @@ export interface GameDriver {
   stop(): void;
   setMove(mx: number, mz: number): void;
   press(action: Action): void;
+  /** FIRE held down (automatic fire). */
+  setFire?(held: boolean): void;
   frame(nowMs: number): FrameResult | null;
   status(): DriverStatus;
 }

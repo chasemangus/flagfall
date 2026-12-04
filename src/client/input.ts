@@ -9,14 +9,13 @@ export interface ControlSink {
   /** Raw stick: x = right, z = back (screen down). Rotated by the camera elsewhere. */
   move(mx: number, mz: number): void;
   action(a: Action): void;
+  /** FIRE held / released (automatic fire). */
+  fire?(held: boolean): void;
   /** Camera turn axis from the arrow keys: +1 = turn left, -1 = turn right. */
   turn?(axis: number): void;
   toggleScoreboard?(): void;
   toggleMute?(): void;
 }
-
-/** While FIRE is held, press it again this often (the game's cooldown decides the real rate). */
-export const AUTO_FIRE_MS = 140;
 
 export function attachKeyboard(sink: ControlSink) {
   const keys = new Set<string>();
@@ -35,19 +34,13 @@ export function attachKeyboard(sink: ControlSink) {
     const t = e.target as HTMLElement | null;
     return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
   };
-  let fireTimer: ReturnType<typeof setInterval> | undefined;
   const down = (e: KeyboardEvent) => {
     if (isTyping(e)) return;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
     if (e.code === 'Space' || e.code === 'KeyJ') {
       sink.action('tag');
-      // hold to keep firing
-      clearInterval(fireTimer);
-      fireTimer = setInterval(() => {
-        if (keys.has('Space') || keys.has('KeyJ')) sink.action('tag');
-        else clearInterval(fireTimer);
-      }, AUTO_FIRE_MS);
+      sink.fire?.(true); // hold to keep firing
     }
     else if (e.code === 'KeyE' || e.code === 'KeyK' || e.code === 'ShiftLeft') sink.action('ability');
     else if (e.code === 'KeyQ' || e.code === 'KeyL') sink.action('ability2');
@@ -59,10 +52,11 @@ export function attachKeyboard(sink: ControlSink) {
   };
   const up = (e: KeyboardEvent) => {
     keys.delete(e.code);
+    if ((e.code === 'Space' || e.code === 'KeyJ') && !keys.has('Space') && !keys.has('KeyJ')) sink.fire?.(false);
     update();
   };
   const blur = () => {
-    clearInterval(fireTimer);
+    sink.fire?.(false);
     keys.clear();
     update();
   };
@@ -73,6 +67,5 @@ export function attachKeyboard(sink: ControlSink) {
     window.removeEventListener('keydown', down);
     window.removeEventListener('keyup', up);
     window.removeEventListener('blur', blur);
-    clearInterval(fireTimer);
   };
 }

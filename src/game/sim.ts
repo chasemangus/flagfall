@@ -53,10 +53,13 @@ import {
   TURRET_MUZZLE_Y,
   TURRET_OVERHEAT,
   TURRET_SHOT_GAP,
+  TURRET_SPREAD_DEG,
+  TURRET_COOL_DELAY,
   TURRET_TURN_CURVE,
   TURRET_TURN_DEADZONE,
   TURRET_TURN_MAX,
   UPPER_Y,
+  LAVA,
   TOP_Y,
   RAMPS,
   BOLT_HIT_RADIUS,
@@ -67,7 +70,7 @@ import {
   UPPER_SPEED_MULT,
   WIN_SCORE,
 } from './constants';
-import { activeGates, columnHeight, heightAt, layerOf, moveBody, onDeck, onGround, onPlatform, onUpper, pushOut, rampAt, resolveGround, settle } from './levels';
+import { activeGates, columnHeight, heightAt, layerOf, moveBody, onDeck, onGround, onPlatform, onUpper, pushOut, rampAt, resolveGround, settle, inLava } from './levels';
 import { FALL_RESPAWN, ISLANDS, jumpApex, JUMP_PADS, JUMP_PAD_RADIUS, PILLARS, WALLS, WARPS, WARP_COOLDOWN, WARP_RADIUS } from './constants';
 import type {
   Bolt,
@@ -260,6 +263,7 @@ export function setInput(state: GameState, id: string, raw: unknown): boolean {
     ab2N: Math.floor(ab2N),
     useN: Math.floor(useN),
     seq: Math.floor(seq),
+    ...(r.fire === true ? { fire: true } : {}),
   };
   // A newer packet with a smaller press counter means the client restarted
   // (page reload / reconnect): re-baseline so their next press registers.
@@ -368,7 +372,7 @@ function tagPlayer(s: GameState, attacker: Player, victim: Player, viaTurret = f
 }
 
 /** Stepped off an island into the void: the core you carried goes straight back to its spot. */
-function fallOff(s: GameState, p: Player) {
+function fallOff(s: GameState, p: Player, lava = false) {
   const dropped = p.carrying;
   if (dropped) {
     sendCoreHome(s.cores[dropped]);
@@ -378,6 +382,7 @@ function fallOff(s: GameState, p: Player) {
   leaveTurret(s, p);
   p.alive = false;
   p.fellAt = s.time;
+  p.fellInLava = lava;
   p.respawnAt = s.time + FALL_RESPAWN;
   p.cloakUntil = 0;
   p.shieldUntil = 0;
@@ -385,7 +390,7 @@ function fallOff(s: GameState, p: Player) {
   p.fieldUntil = 0;
   p.stunUntil = 0;
   p.frozenUntil = 0;
-  emit(s, { t: 'fell', id: p.id, x: round2(p.x), z: round2(p.z), dropped });
+  emit(s, { t: 'fell', id: p.id, x: round2(p.x), z: round2(p.z), dropped, ...(lava ? { lava: true } : {}) });
 }
 
 // ---------------------------------------------------------------- turrets
@@ -495,6 +500,11 @@ function fireTurret(s: GameState, p: Player) {
     vz = (dz / d) * BOLT_SPEED;
     vy = (yOf(best) + 1 - m.y) / time;
   }
+  // automatic fire isn't laser-accurate: a little spread on every shot
+  const sp = (rand(s) - 0.5) * 2 * ((TURRET_SPREAD_DEG * Math.PI) / 180);
+  const cs = Math.cos(sp);
+  const sn = Math.sin(sp);
+  [vx, vz] = [vx * cs - vz * sn, vx * sn + vz * cs];
   s.bolts.push({
     id: s.nextId++,
     team: p.team,
@@ -687,7 +697,7 @@ function updateDecoys(s: GameState) {
     d.x = r.x;
     d.z = r.z;
     d.level = r.level;
-    if (d.level === 0 && !onGround(d.x, d.z)) popDecoy(s, d, null); // ran off an island
+    if (d.level === 0 && (!onGround(d.x, d.z) || inLava(d.x, d.z))) popDecoy(s, d, null); // ran off an island / into lava
   }
 }
 
@@ -703,7 +713,7 @@ function blinkTarget(s: GameState, p: Player, dist: number) {
       }
     } else {
       const r = resolveGround(tx, tz, obstaclesOf(s));
-      if (!onGround(tx, tz, 0.8)) continue; // never teleport into the void
+      if (!onGround(tx, tz, 0.8) || inLava(tx, tz, -0.8)) continue; // never teleport into the void or the lava
       if (Math.hypot(r.x - tx, r.z - tz) < 0.02 && !RAMPS.some((q) => (q.level ?? 0) === 0 && Math.abs(tx - q.x) <= q.hw && Math.abs(tz - q.z) <= q.hd)) return { x: r.x, z: r.z, level: 0 as Level };
     }
   }
@@ -1101,6 +1111,7 @@ export function step(s: GameState): GameEvent[] {
       p.level = 0;
       p.alive = true;
       p.fellAt = 0;
+      p.fellInLava = false;
       p.invulnUntil = s.time + RESPAWN_INVULN;
       emit(s, { t: 'respawn', id: p.id });
     }
@@ -1213,6 +1224,10 @@ export function step(s: GameState): GameEvent[] {
       p.lastTagN = p.input.tagN;
       if (p.turret !== null) fireTurret(s, p);
       else pressTag(s, p);
+    } else if (p.input.fire && p.connected) {
+      // FIRE held: automatic fire, as fast as the turret or blaster allows
+      if (p.turret !== null) fireTurret(s, p);
+      else pressTag(s, p);
     }
     autoTag(s, p);
     if (p.input.abN > p.lastAbN) {
@@ -1226,9 +1241,11 @@ export function step(s: GameState): GameEvent[] {
   }
 
   // Anyone standing on the ground floor outside every island falls.
-  if (live && ISLANDS.length) {
+  if (live && (ISLANDS.length || LAVA.length)) {
     for (const p of players) {
-      if (p.alive && !p.flight && p.level === 0 && p.turret === null && !onGround(p.x, p.z)) fallOff(s, p);
+      if (!p.alive || p.flight || p.level !== 0 || p.turret !== null) continue;
+      if (ISLANDS.length && !onGround(p.x, p.z)) fallOff(s, p);
+      else if (LAVA.length && inLava(p.x, p.z)) fallOff(s, p, true); // walked into the lava: burned
     }
   }
 
@@ -1322,7 +1339,7 @@ export function step(s: GameState): GameEvent[] {
 
     // Turrets cool down; bolts fly
     // Heat only bleeds off after a short pause in firing, so sustained fire overheats.
-    for (const t of s.turrets) if (s.time > t.readyAt + 0.6) t.heat = Math.max(0, t.heat - TURRET_COOL_RATE * DT);
+    for (const t of s.turrets) if (s.time > t.readyAt + TURRET_COOL_DELAY) t.heat = Math.max(0, t.heat - TURRET_COOL_RATE * DT);
     updateBolts(s);
     updateDecoys(s);
 
@@ -1407,7 +1424,7 @@ export function toView(s: GameState, viewer: Team, events: GameEvent[] = s.event
       x: hidden ? 0 : round2(p.x),
       z: hidden ? 0 : round2(p.z),
       level: hidden ? 0 : p.level,
-      y: hidden ? 0 : round2(p.flight ? flightPos(p.flight, s.time).y : p.fellAt ? fallY(s.time - p.fellAt) : yOf(p)),
+      y: hidden ? 0 : round2(p.flight ? flightPos(p.flight, s.time).y : p.fellAt ? (p.fellInLava ? -Math.min(2.4, 2.2 * (s.time - p.fellAt)) : fallY(s.time - p.fellAt)) : yOf(p)),
       fx: round2(p.fx),
       fz: round2(p.fz),
       moving: p.moving,

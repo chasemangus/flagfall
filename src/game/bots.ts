@@ -17,6 +17,7 @@ import {
   PLAYER_RADIUS,
   RAMPS,
   TAG_RANGE,
+  TURRET_HEAT_MAX,
   TURRETS,
   TURRET_MOUNT_RANGE,
   UPPER_SPEED_MULT,
@@ -24,7 +25,7 @@ import {
   LAVA,
   ISLANDS,
 } from './constants';
-import { turretRects, moveBody, onGround, beyondLow, lateralWithin, layerOf, lowEdge, onDeck, onUpper, rampHigh, rampLow } from './levels';
+import { turretRects, inLava, moveBody, onGround, beyondLow, lateralWithin, layerOf, lowEdge, onDeck, onUpper, rampHigh, rampLow } from './levels';
 import { blasterTarget, canTag, circleRectOverlap, ensureMap, hiddenFrom, muzzleOf, obstaclesOf, other, rand, yOf } from './sim';
 import { weaponOf } from './weapons';
 import type { GameState, Level, Player, PlayerInput, Rect, Team } from './types';
@@ -514,6 +515,8 @@ interface BotMemory {
   personality: Personality;
   lastPos: { x: number; z: number };
   stuckFor: number;
+  /** Turret: letting the guns cool down before the next burst. */
+  turretCooling?: boolean;
   /** Last blaster shot: bots keep a human-ish trigger rhythm instead of maxing the fire rate. */
   shotAt?: number;
   /** Turret this bot has decided to go and man, and until when that plan stands. */
@@ -636,6 +639,7 @@ export class BotBrain {
     let goal: Waypoint;
 
     // --- Operating a turret: aim at the best target, fire when lined up.
+    if (p.turret === null) inp.fire = undefined; // only turret gunners hold the trigger
     if (p.turret !== null) {
       const t = s.turrets.find((x) => x.id === p.turret)!;
       const mz0 = muzzleOf(t);
@@ -650,6 +654,7 @@ export class BotBrain {
       inp.mx = 0;
       inp.mz = 0;
       if (shouldLeave) {
+        inp.fire = undefined;
         inp.useN = (inp.useN ?? 0) + 1;
         m.turretPlan = null;
         m.planUntil = s.time + 12;
@@ -665,9 +670,13 @@ export class BotBrain {
         inp.mx = -t.aimZ * push;
         inp.mz = t.aimX * push;
         const aligned = (dx * t.aimX + dz * t.aimZ) / d > Math.cos((9 * Math.PI) / 180);
-        const ready = s.time >= t.readyAt && s.time >= t.overheatedUntil;
-        if (aligned && ready && rand(s) < 0.06 + this.skill * 0.12) inp.tagN++;
-      }
+        // automatic fire in bursts: hold the trigger while lined up, ease off before it overheats
+        if (t.heat >= TURRET_HEAT_MAX * (0.55 + this.skill * 0.3)) m.turretCooling = true;
+        else if (t.heat <= TURRET_HEAT_MAX * 0.2) m.turretCooling = false;
+        const wantFire = aligned && s.time >= t.overheatedUntil && !m.turretCooling;
+        if (wantFire && !inp.fire && rand(s) > 0.15 + (1 - this.skill) * 0.5) inp.fire = true; // reaction time
+        else if (!wantFire) inp.fire = undefined;
+      } else inp.fire = undefined;
       return { ...inp };
     }
 
@@ -843,12 +852,12 @@ export class BotBrain {
     }
     // Never walk off an island: if the move (with any juke) would carry us over an edge, fall back
     // to the plain path direction, and if even that looks unsafe, stand still and re-plan.
-    if (ISLANDS.length && p.level === 0 && !p.flight) {
+    if ((ISLANDS.length || LAVA.length) && p.level === 0 && !p.flight) {
       // Simulate the real move (walls make the body slide along them), a short and a longer step ahead.
       const obs = obstaclesOf(s);
       const lands = (vx: number, vz: number, t: number) => {
         const r = moveBody(p, vx, vz, 8, t, obs);
-        return r.level > 0 || onGround(r.x, r.z, 0.25) || inRampMouth(r.x, r.z);
+        return r.level > 0 || ((onGround(r.x, r.z, 0.25) || inRampMouth(r.x, r.z)) && !inLava(r.x, r.z, -0.3));
       };
       const safe = (vx: number, vz: number) => lands(vx, vz, 0.07) && lands(vx, vz, 0.14);
       if (!safe(mx, mz)) {

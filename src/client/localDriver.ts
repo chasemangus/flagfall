@@ -45,6 +45,9 @@ export class LocalDriver implements GameDriver {
     this.input.mx = mx;
     this.input.mz = mz;
   }
+  setFire(held: boolean) {
+    this.input.fire = held || undefined;
+  }
   press(a: Action) {
     if (a === 'tag') this.input.tagN++;
     else if (a === 'ability') this.input.abN++;

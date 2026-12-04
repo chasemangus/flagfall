@@ -63,6 +63,12 @@ export class NetClientCore {
     this.input.mz = mz;
   }
 
+  setFire(held: boolean) {
+    if (!!this.input.fire === held) return;
+    this.input.fire = held || undefined;
+    this.actionPending = true; // tell the server right away
+  }
+
   press(a: Action) {
     if (a === 'tag') this.input.tagN++;
     else if (a === 'ability') this.input.abN++;

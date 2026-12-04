@@ -27,6 +27,7 @@ import {
   TURRET_HEAT_MAX,
   TURRET_MOUNT_RANGE,
   TURRET_SHOT_GAP,
+  TURRET_OVERHEAT,
   UPPER_Y,
   TOP_Y,
   WALLS,
@@ -121,6 +122,7 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
     pendingShots.current = Math.min(pendingShots.current + 1, 3);
     sound.play(SHOT_SFX[weaponOf(me.weapon).id]);
   }, [driver]);
+  const onFireHold = useCallback((held: boolean) => driver.setFire?.(held), [driver]);
   const onAction = useCallback(
     (a: Action) => {
       sound.unlock();
@@ -149,6 +151,7 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
         if (a === 'tag') fireFeedback();
         driver.press(a);
       },
+      fire: (held) => driver.setFire?.(held),
       toggleScoreboard: () => setBoard((b) => !b),
       toggleMute: () => {
         sound.setMuted(!sound.muted);
@@ -217,7 +220,16 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
             }
             break;
           case 'fell':
-            if (e.id === myId) {
+            if (e.lava) {
+              if (e.id === myId) {
+                play('burn');
+                buzz(70);
+                pushBanner('BURNED!', '#ff7a2a', 'You walked into the lava — respawning…', 1700);
+              } else {
+                play('burn');
+                pushToast(`${name(v, e.id)} fell in the lava!`, TEAM_COLORS[teamOf(v, e.id)].glow);
+              }
+            } else if (e.id === myId) {
               play('tagged');
               buzz(60);
               pushBanner('YOU FELL!', '#ffb347', 'Mind the edges — respawning…', 1600);
@@ -507,7 +519,7 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
         label: overheated ? 'HOT' : 'FIRE',
         icon: 'fire',
         secs: overheated ? myTurret.overheatedUntil - t : undefined,
-        ready: overheated ? Math.max(0, 1 - (myTurret.overheatedUntil - t) / 5) : ready(myTurret.readyAt, TURRET_SHOT_GAP),
+        ready: overheated ? Math.max(0, 1 - (myTurret.overheatedUntil - t) / TURRET_OVERHEAT) : ready(myTurret.readyAt, TURRET_SHOT_GAP),
       }
     : undefined;
   const useBtn: ButtonState | undefined = myTurret
@@ -517,7 +529,7 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
       : undefined;
   const heatPct = myTurret ? (overheated ? 100 : Math.round((myTurret.heat / TURRET_HEAT_MAX) * 100)) : 0;
 
-  const myStatus = me ? (myTurret ? (overheated ? 'Overheated — cooling down…' : 'Turret: push left/right to swing (a little = fine aim), FIRE to shoot') : statusLine(me, v!)) : '';
+  const myStatus = me ? (myTurret ? (overheated ? 'Overheated — cooling down…' : 'Turret: push left/right to swing (a little = fine aim), hold FIRE for automatic fire') : statusLine(me, v!)) : '';
   const winnerText =
     v?.phase === 'ended' ? (v.winner ? `${TEAM_NAME[v.winner]} TEAM WINS!` : 'DRAW!') : '';
 
@@ -661,6 +673,7 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
         <TouchControls
           onMove={onMove}
           onAction={onAction}
+          onFireHold={onFireHold}
           tag={fireBtn ?? tagBtn}
           ability={myTurret ? undefined : abBtn}
           ability2={myTurret ? undefined : ab2Btn}

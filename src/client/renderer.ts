@@ -2991,6 +2991,15 @@ export class Renderer {
           break;
         }
         case 'fell': {
+          if (e.lava) {
+            // a splash of molten rock, flames and a column of smoke
+            this.burst(e.x, 0.25, e.z, 0xff5a1a, 44, 6, 4);
+            this.burst(e.x, 0.4, e.z, 0xffc23a, 26, 4, 5);
+            this.burst(e.x, 1.2, e.z, 0x3a3236, 30, 2.5, 6);
+            this.ring(e.x, e.z, 0xff7a2a, 2.6, 0.5, 0.06);
+            if (e.id === this.myId) this.shake = 0.6;
+            break;
+          }
           // a puff of cloud and a warning flash at the edge
           this.burst(e.x, 0.3, e.z, 0xffffff, 26, 4, -1);
           this.burst(e.x, 0.3, e.z, this.T.rimSlab.strip, 14, 3, 2);

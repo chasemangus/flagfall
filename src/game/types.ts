@@ -21,6 +21,8 @@ export interface PlayerInput {
   ab2N: number;
   /** Press counter for USE (mount / leave a turret). Optional for older clients. */
   useN?: number;
+  /** FIRE held down: keeps shooting whenever the gun (or turret) is ready. Optional for older clients. */
+  fire?: boolean;
   /** Client sequence number, echoed back for prediction reconciliation. */
   seq: number;
 }
@@ -87,6 +89,8 @@ export interface Player {
   warpReadyAt: number;
   /** When this player fell off an island (0 = not falling). */
   fellAt?: number;
+  /** The fall was into lava (sink and burn instead of dropping out of sight). */
+  fellInLava?: boolean;
   /** Where this player stood when the server started using input `ackSeq` (for client reconciliation). */
   ackSeq?: number;
   ackX?: number;
@@ -231,7 +235,7 @@ export type GameEvent =
   | { t: 'trapped'; victim: string; trapTeam: Team }
   | { t: 'powerup'; by: string; kind: PowerKind }
   | { t: 'respawn'; id: string }
-  | { t: 'fell'; id: string; x: number; z: number; dropped: Team | null }
+  | { t: 'fell'; id: string; x: number; z: number; dropped: Team | null; lava?: boolean }
   | { t: 'phase'; phase: Phase }
   | { t: 'win'; team: Team | null };
 
