@@ -4047,3 +4047,13 @@ h3 {
     transform: none;
   }
 }
+
+/* Game mode card: match size + bot skill live under the mode picker */
+.mode-options {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0 12px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.pick-big > .btn.primary { width: 100%; margin-top: 10px; }
