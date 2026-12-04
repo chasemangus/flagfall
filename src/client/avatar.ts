@@ -661,6 +661,15 @@ export function buildGunModel(
         cyl(0.028, 0.028, 0.03, tipM, Math.cos(a) * 0.038, 0.03 + Math.sin(a) * 0.038, 0.35);
       }
       break;
+    case 'nova': // bulky launcher: wide flared muzzle and a glowing plasma chamber
+      mesh(box(0.13, 0.13, 0.3), gunMetal, 0, 0.04, 0.08);
+      mesh(new THREE.SphereGeometry(0.075, 14, 12), glow, 0, 0.04, 0.12); // chamber (pokes out the sides)
+      mesh(new THREE.TorusGeometry(0.078, 0.014, 6, 18), plate, 0, 0.04, 0.12).rotation.y = Math.PI / 2;
+      mesh(box(0.04, 0.06, 0.16), gunMetal, 0, 0.13, 0.04); // carry handle
+      cyl(0.055, 0.045, 0.16, plate, 0, 0.04, 0.3);
+      cyl(0.085, 0.06, 0.08, gunMetal, 0, 0.04, 0.41); // flared muzzle
+      cyl(0.07, 0.07, 0.02, tipM, 0, 0.04, 0.455);
+      break;
     default: // Pulse Blaster
       mesh(box(0.09, 0.1, 0.3), gunMetal, 0, 0.03, 0.1);
       mesh(box(0.095, 0.03, 0.2), glow, 0, 0.085, 0.08);

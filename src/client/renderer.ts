@@ -1992,6 +1992,7 @@ export class Renderer {
         if (!w) mesh.scale.set(1, 1, 2.2);
         else if (w.id === 'cryo') mesh.scale.set(1.1, 1.1, 1.6); // fat icy orb
         else if (w.id === 'scatter') mesh.scale.set(0.45, 0.45, 1.6); // small pellets
+        else if (w.id === 'nova') mesh.scale.set(1.7, 1.7, 1.7); // big plasma bomb
         else mesh.scale.set(0.6, 0.6, 3); // thin laser streak
         this.scene.add(mesh);
         o = { mesh, bx: b.x, by: b.y, bz: b.z, age: 0 };
@@ -2944,6 +2945,14 @@ export class Renderer {
       if (e.t === 'beam') {
         const w = weaponOf(view.players.find((x) => x.id === e.by)?.weapon ?? 'lance');
         this.addBeam(e.x0, e.y0 + 0.3, e.z0, e.x1, e.y1 + 0.3, e.z1, w.color ?? TEAM_COLORS[e.team].glowHex);
+      }
+      if (e.t === 'explosion') {
+        const c = weaponOf('nova').color ?? 0xc04dff;
+        this.burst(e.x, e.y, e.z, c, 46, 7, 4);
+        this.burst(e.x, e.y, e.z, 0xffffff, 14, 4, 2);
+        const floorY = Math.max(0, e.y - 1);
+        this.ring(e.x, e.z, c, e.r, 0.45, floorY);
+        this.ring(e.x, e.z, 0xffffff, e.r * 0.6, 0.3, floorY);
       }
       if (e.t === 'frozen') {
         const pv = view.players.find((x) => x.id === e.victim);

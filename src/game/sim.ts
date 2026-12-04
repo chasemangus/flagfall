@@ -69,6 +69,7 @@ import {
 import { activeGates, columnHeight, heightAt, layerOf, moveBody, onDeck, onGround, onPlatform, onUpper, pushOut, rampAt, resolveGround, settle } from './levels';
 import { FALL_RESPAWN, ISLANDS, jumpApex, JUMP_PADS, JUMP_PAD_RADIUS, PILLARS, WALLS, WARPS, WARP_COOLDOWN, WARP_RADIUS } from './constants';
 import type {
+  Bolt,
   Core,
   Barrier,
   Decoy,
@@ -543,6 +544,16 @@ function updateBolts(s: GameState) {
       if (b.y < 0.05 || Math.abs(b.x) > HALF_W + 2 || Math.abs(b.z) > HALF_D + 2) gone = true;
       else if (boltBlockers().some((w) => b.y < w.top && Math.abs(b.x - w.x) <= w.hw && Math.abs(b.z - w.z) <= w.hd)) gone = true;
       else if (hand && blockedByBarrier(s, b)) gone = true;
+      else if (hand && weaponOf(b.weapon).blast) {
+        // a bomb bursts on the first enemy (or hologram) it touches
+        const touch =
+          s.decoys.some((d) => d.team !== b.team && dist2(b.x, b.z, d.x, d.z) + (b.y - (yOf(d) + 1)) ** 2 <= hitR ** 2) ||
+          Object.values(s.players).some(
+            (v) => v.team !== b.team && v.alive && !v.flight && dist2(b.x, b.z, v.x, v.z) + (b.y - (yOf(v) + 1)) ** 2 <= hitR ** 2,
+          );
+        if (touch) gone = true;
+        continue;
+      }
       else {
         const holo = s.decoys.find((d) => d.team !== b.team && dist2(b.x, b.z, d.x, d.z) + (b.y - (yOf(d) + 1)) ** 2 <= hitR ** 2);
         if (holo) {
@@ -570,7 +581,27 @@ function updateBolts(s: GameState) {
         }
       }
     }
-    if (gone || s.time >= b.expiresAt) s.bolts.splice(i, 1);
+    if (gone || s.time >= b.expiresAt) {
+      // bombs go off wherever they stop: on a body, a wall, the floor, or at the end of their range
+      if (hand && weaponOf(b.weapon).blast) explode(s, b, weaponOf(b.weapon));
+      s.bolts.splice(i, 1);
+    }
+  }
+}
+
+/** Nova Launcher burst: every enemy (and hologram) within the radius, on roughly the same height, is hit. */
+function explode(s: GameState, b: Bolt, w: WeaponDef) {
+  const r = w.blast ?? 0;
+  emit(s, { t: 'explosion', by: b.owner, team: b.team, x: round2(b.x), y: round2(b.y), z: round2(b.z), r });
+  const shooter = s.players[b.owner];
+  for (const d of [...s.decoys]) {
+    if (d.team !== b.team && dist2(b.x, b.z, d.x, d.z) <= r * r && Math.abs(yOf(d) + 1 - b.y) < 2.2) popDecoy(s, d, b.owner);
+  }
+  if (!shooter) return;
+  for (const v of Object.values(s.players)) {
+    if (v.team === b.team || !v.alive || v.flight) continue;
+    if (dist2(b.x, b.z, v.x, v.z) > r * r || Math.abs(yOf(v) + 1 - b.y) > 2.2) continue; // floors shield the blast
+    blasterHit(s, shooter, v, w);
   }
 }
 

@@ -33,7 +33,7 @@ import {
 } from '../game/constants';
 import type { GameEvent, GameView, PlayerView, Team } from '../game/types';
 import Icon from './icons';
-import { weaponOf } from '../game/weapons';
+import { weaponOf, type WeaponId } from '../game/weapons';
 import TouchControls, { buzz, type ButtonState } from './TouchControls';
 import { CLASS_ICON, TEAM_NAME, fmtTime } from './ui';
 
@@ -69,7 +69,7 @@ interface Hud {
 
 let toastId = 0;
 
-const SHOT_SFX = { pulse: 'blaster', twin: 'twin', lance: 'lance', cryo: 'cryo', scatter: 'scatter' } as const satisfies Record<string, Sfx>;
+const SHOT_SFX = { pulse: 'blaster', twin: 'twin', lance: 'lance', cryo: 'cryo', scatter: 'scatter', nova: 'nova' } as const satisfies Record<WeaponId, Sfx>;
 
 export default function GameScreen({ driver, onExit, exitLabel = 'Leave', renderEnd, endExtra, onMatchEnd }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -269,6 +269,12 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
               if (o && me2 && Math.hypot(o.x - me2.x, o.z - me2.z) < 22) play('blasterFar');
             }
             break;
+          case 'explosion': {
+            const me2 = v.players.find((x) => x.id === myId);
+            if (e.by === myId || (me2 && Math.hypot(e.x - me2.x, e.z - me2.z) < 30)) play('boom');
+            if (e.by === myId) buzz(30);
+            break;
+          }
           case 'frozen':
             if (e.victim === myId) {
               play('freeze');

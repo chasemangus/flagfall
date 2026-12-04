@@ -13,6 +13,8 @@ export type Sfx =
   | 'cryo'
   | 'scatter'
   | 'freeze'
+  | 'nova'
+  | 'boom'
   | 'steal'
   | 'alarm'
   | 'capture'
@@ -137,6 +139,16 @@ class SoundKit {
       case 'scatter':
         this.hiss(0.18, 0, 0.35, 900);
         this.tone(180, 0.18, 'square', 0, 0.22, 60);
+        break;
+      case 'nova':
+        // hollow thoomp as the bomb leaves the barrel
+        this.tone(320, 0.28, 'sine', 0, 0.3, 90);
+        this.tone(900, 0.2, 'triangle', 0, 0.08, 300);
+        break;
+      case 'boom':
+        this.hiss(0.6, 0, 0.5, 600);
+        this.tone(110, 0.55, 'sawtooth', 0, 0.3, 35);
+        this.tone(60, 0.6, 'sine', 0, 0.4, 30);
         break;
       case 'freeze':
         [0, 0.06, 0.12].forEach((t, i) => this.tone(1800 + i * 500, 0.18, 'triangle', t, 0.12));

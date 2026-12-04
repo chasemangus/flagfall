@@ -217,6 +217,7 @@ export type GameEvent =
   | { t: 'blast'; by: string }
   | { t: 'zapped'; by: string; victim: string }
   | { t: 'frozen'; by: string; victim: string }
+  | { t: 'explosion'; by: string; team: Team; x: number; y: number; z: number; r: number }
   | { t: 'beam'; by: string; team: Team; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
   | { t: 'shieldBlock'; by: string; victim: string }
   | { t: 'steal'; by: string; core: Team }

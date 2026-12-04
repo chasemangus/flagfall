@@ -311,6 +311,55 @@ test('weapons: frozen runners cannot be refrozen straight away', () => {
   assert.equal(s.players.r.frozenUntil ?? 0, 0);
 });
 
+test('weapons: Nova Launcher bomb bursts and tags every runner in the blast; teammates are safe', () => {
+  inputs.clear();
+  const s = createGame([
+    { id: 'r1', name: 'R1', team: 'red', cls: 'scout' },
+    { id: 'r2', name: 'R2', team: 'red', cls: 'scout' },
+    { id: 'r3', name: 'R3', team: 'red', cls: 'scout' },
+    { id: 'b', name: 'B', team: 'blue', cls: 'guardian', weapon: 'nova' },
+    { id: 'b2', name: 'B2', team: 'blue', cls: 'scout' },
+  ]);
+  run(s, COUNTDOWN_TIME + 0.1);
+  // three red runners clustered on blue's half, one far away; a blue teammate right in the blast
+  teleport(s, 'r1', 4, 9);
+  teleport(s, 'r2', 5, 11);
+  teleport(s, 'r3', 25, -20);
+  teleport(s, 'b2', 4.5, 7.5);
+  teleport(s, 'b', 12, 9);
+  s.players.b.fx = -1;
+  s.players.b.fz = 0;
+  press(s, 'b', { tagN: 1 });
+  let boom = false;
+  for (let i = 0; i < 40 && !boom; i++) {
+    run(s, DT);
+    boom = s.events.some((e) => e.t === 'explosion');
+  }
+  assert.ok(boom, 'the bomb went off');
+  assert.equal(s.players.r1.alive, false);
+  assert.equal(s.players.r2.alive, false, 'second runner caught in the blast');
+  assert.equal(s.players.r3.alive, true, 'far away: untouched');
+  assert.equal(s.players.b2.alive, true, 'teammates are never hurt');
+  assert.ok(s.players.b.tagReadyAt - s.time > 1.5, 'long reload');
+});
+
+test('weapons: a Nova bomb that hits nothing bursts at the end of its range', () => {
+  const s = duel();
+  teleport(s, 'r', -30, -20);
+  teleport(s, 'b', 12, 9);
+  s.players.b.weapon = 'nova';
+  s.players.b.fx = 0;
+  s.players.b.fz = -1;
+  press(s, 'b', { tagN: 1 });
+  let boom = false;
+  for (let i = 0; i < 40 && !boom; i++) {
+    run(s, DT);
+    boom = s.events.some((e) => e.t === 'explosion');
+  }
+  assert.ok(boom);
+  assert.equal(s.bolts.length, 0);
+});
+
 test('flag carriers cannot fire', () => {
   const s = duel();
   teleport(s, 'r', BASE_POS.blue.x, 0);

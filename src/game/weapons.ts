@@ -2,7 +2,7 @@
 // Every gun follows the same rules for a hit: it tags an enemy on your half (or a flag carrier
 // anywhere), and only stuns someone on their own half. The Cryo Ray instead freezes anyone it hits.
 
-export type WeaponId = 'pulse' | 'twin' | 'lance' | 'cryo' | 'scatter';
+export type WeaponId = 'pulse' | 'twin' | 'lance' | 'cryo' | 'scatter' | 'nova';
 
 export interface WeaponDef {
   id: WeaponId;
@@ -28,6 +28,8 @@ export interface WeaponDef {
   assistDeg: number;
   /** Seconds a hit freezes the target (any half, no tag). 0 = normal tag/stun gun. */
   freeze: number;
+  /** Explosion radius (m): the shot bursts on impact (or at max range) and hits every enemy inside. 0 = no blast. */
+  blast?: number;
   /** Bolt / beam colour; null = team colour. */
   color: number | null;
   /** Short line under the gun's card in the garage. */
@@ -133,6 +135,26 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Close-range blast',
     ui: 0xff8a2a,
     bars: { rate: 2, range: 1, power: 5 },
+  },
+  nova: {
+    id: 'nova',
+    name: 'Nova Launcher',
+    tagline: 'Lobs a slow plasma bomb that bursts on impact and hits everyone in a big radius.',
+    kind: 'bolt',
+    cooldown: 2.2,
+    speed: 15,
+    range: 14,
+    hitRadius: 0.75,
+    pellets: 1,
+    spreadDeg: 0,
+    gap: 0,
+    assistDeg: 26,
+    freeze: 0,
+    blast: 3.2,
+    color: 0xc04dff,
+    short: 'Huge blast radius',
+    ui: 0xb04dff,
+    bars: { rate: 1, range: 3, power: 5 },
   },
 };
 

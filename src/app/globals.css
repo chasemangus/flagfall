@@ -3160,6 +3160,103 @@ h3 {
   filter: none;
 }
 
+/* card rail: arrows, fading edges, dots */
+.gs-rail {
+  position: relative;
+}
+.gs-rail .gs-cards {
+  --fl: 0px;
+  --fr: 0px;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent 100%);
+}
+.gs-rail.more-l .gs-cards {
+  --fl: 46px;
+}
+.gs-rail.more-r .gs-cards {
+  --fr: 56px;
+}
+.gs-arrow {
+  position: absolute;
+  top: 36%; /* over the gun art, clear of the card names */
+  z-index: 2;
+  width: 40px;
+  height: 56px;
+  margin-top: -28px;
+  border: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-hero), var(--display);
+  font-weight: 900;
+  font-size: 2.2rem;
+  line-height: 1;
+  color: #fff;
+  cursor: pointer;
+  background: linear-gradient(180deg, #4f9bff, #1f55d6);
+  clip-path: polygon(30% 0, 100% 0, 100% 100%, 30% 100%, 0 50%);
+  filter: drop-shadow(0 0 10px rgba(80, 160, 255, 0.85));
+  padding-left: 8px;
+}
+.gs-arrow.left {
+  left: -2px;
+}
+.gs-arrow.right {
+  right: -2px;
+  clip-path: polygon(0 0, 70% 0, 100% 50%, 70% 100%, 0 100%);
+  padding: 0 8px 0 0;
+  animation: gs-nudge 1.1s ease-in-out infinite;
+}
+@keyframes gs-nudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(5px);
+  }
+}
+.gs-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  min-height: 22px;
+  flex-wrap: wrap;
+}
+.gs-dot {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.22);
+  transition: all 0.2s;
+}
+.gs-dot.seen {
+  background: color-mix(in srgb, var(--c) 45%, rgba(255, 255, 255, 0.2));
+}
+.gs-dot.on {
+  width: 26px;
+  border-radius: 5px;
+  background: var(--c);
+  box-shadow: 0 0 8px var(--c);
+}
+.gs-hint {
+  margin-left: 8px;
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 0.9rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #8ec5ff;
+}
+.gs-hint-arrow {
+  display: inline-block;
+  animation: gs-nudge 1.1s ease-in-out infinite;
+}
+
 @media (max-width: 620px) {
   .gs-stage {
     grid-template-columns: 1fr;

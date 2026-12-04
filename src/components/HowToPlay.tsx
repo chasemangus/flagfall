@@ -19,7 +19,8 @@ export default function HowToPlay() {
         <li>
           Pick your gun in the <b>Character Garage</b>: <b>Pulse Blaster</b> (fast all-rounder), <b>Twin Repeater</b> (two lasers
           side by side), <b>Beam Lance</b> (instant long beam, slow recharge), <b>Cryo Ray</b> (freezes anyone for 3 seconds on
-          either half, but doesn’t tag) or <b>Scatter Cannon</b> (five-pellet blast, short range).
+          either half, but doesn’t tag), <b>Scatter Cannon</b> (five-pellet blast, short range) or <b>Nova Launcher</b> (slow bomb
+          that bursts on impact and hits everyone in a big radius).
         </li>
         <li>Carriers can’t shoot or tag and move a little slower — bring an escort!</li>
         <li>
