@@ -102,13 +102,17 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
       </header>
 
       <section className="panel code-panel">
-        <div className="muted small">ROOM CODE</div>
-        <div className="room-code">{room.code}</div>
-        <button type="button" className="btn ghost" onClick={share}>
-          {copied ? '✓ Link copied' : '🔗 Share invite link'}
-        </button>
-        <div className="muted small">
-          {room.players.length}/{MAX_PLAYERS} players
+        <div className="code-left">
+          <div className="code-label">Room code</div>
+          <div className="room-code">{room.code}</div>
+        </div>
+        <div className="code-right">
+          <button type="button" className="btn ghost code-share" onClick={share}>
+            {copied ? '✓ Copied' : '🔗 Share'}
+          </button>
+          <div className="code-count">
+            {room.players.length}/{MAX_PLAYERS} players
+          </div>
         </div>
       </section>
 
