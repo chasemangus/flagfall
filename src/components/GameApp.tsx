@@ -25,9 +25,8 @@ import ClassPicker from './ClassPicker';
 import Swiper from './Swiper';
 import GameScreen from './GameScreen';
 import GaragePreview from './GaragePreview';
-import { WEAPONS, WEAPON_IDS, type WeaponId } from '../game/weapons';
-import GunSelectScreen, { GunRail, GunSummary, renderThumbs } from './GunSelect';
-import { gunsReady } from '../client/models';
+import { WEAPON_IDS, type WeaponId } from '../game/weapons';
+import GunSelectScreen, { GarageGun, GunRail, GunSummary } from './GunSelect';
 import ModePicker, { MODES } from './ModePicker';
 import { HERO_SRC, MenuBackdrop, MenuIcons } from './MenuArt';
 import HowToPlay from './HowToPlay';
@@ -480,7 +479,7 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
     );
   }
 
-  if (screen === 'garage') return <GarageScreen back={back} profile={profile} setProfile={setProfile} onGuns={() => go('guns')} />;
+  if (screen === 'garage') return <GarageScreen back={back} profile={profile} setProfile={setProfile} />;
   if (screen === 'guns')
     return (
       <GunSelectScreen
@@ -753,24 +752,18 @@ function GarageScreen({
   back,
   profile,
   setProfile,
-  onGuns,
 }: {
   back: React.ReactNode;
   profile: Profile;
   setProfile: (p: Profile) => void;
-  onGuns: () => void;
 }) {
-  const [gunArt, setGunArt] = useState<Partial<Record<WeaponId, string>>>({});
-  useEffect(() => {
-    const t = setTimeout(() => setGunArt(renderThumbs()), 60);
-    void gunsReady().then(() => setGunArt(renderThumbs()));
-    return () => clearTimeout(t);
-  }, []);
   const [cls, setCls] = useState<ClassId>(profile.loadout.cls);
   const [team, setTeam] = useState<Team>('red');
   const eq = equipped(profile, cls);
   const [previewSkin, setPreviewSkin] = useState(eq.skin);
   const [previewFx, setPreviewFx] = useState(eq.effect);
+  /** The gun being looked at below: the runner holds it while you browse. */
+  const [previewGun, setPreviewGun] = useState<WeaponId | null>(null);
   useEffect(() => {
     const e = equipped(profile, cls);
     setPreviewSkin(e.skin);
@@ -807,7 +800,7 @@ function GarageScreen({
           )}
           noun="runner"
         >
-          <GaragePreview cls={cls} skin={previewSkin} effect={previewFx} team={team} weapon={eq.weapon} />
+          <GaragePreview cls={cls} skin={previewSkin} effect={previewFx} team={team} weapon={previewGun ?? eq.weapon} />
         </Swiper>
         <div className="garage-side">
           <div className="seg">
@@ -836,17 +829,7 @@ function GarageScreen({
           </button>
         </div>
       </section>
-      <section className="panel gun-row" style={{ '--gun': `#${WEAPONS[eq.weapon].ui.toString(16).padStart(6, '0')}` } as React.CSSProperties}>
-        <span className="gun-row-art">{gunArt[eq.weapon] ? <img src={gunArt[eq.weapon]} alt="" /> : null}</span>
-        <span className="gun-row-text">
-          <span className="small muted">Laser gun</span>
-          <b>{WEAPONS[eq.weapon].name}</b>
-          <span className="small">{WEAPONS[eq.weapon].short}</span>
-        </span>
-        <button type="button" className="btn primary" onClick={onGuns}>
-          Change gun ›
-        </button>
-      </section>
+      <GarageGun profile={profile} setProfile={setProfile} onPreview={setPreviewGun} />
       <section className="panel">
         <h3>Skins</h3>
         <div className="item-grid">

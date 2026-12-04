@@ -400,3 +400,70 @@ export default function GunSelectScreen({
     </main>
   );
 }
+
+/** Garage: the laser gun showroom inline: swipe the 3D gun on its pedestal, see its stats, equip it. */
+export function GarageGun({
+  profile,
+  setProfile,
+  onPreview,
+}: {
+  profile: Profile;
+  setProfile: (p: Profile) => void;
+  /** The gun being looked at, so the runner preview can hold it. */
+  onPreview?: (id: WeaponId) => void;
+}) {
+  const current = equipped(profile, profile.loadout.cls).weapon;
+  const [sel, setSel] = useState<WeaponId>(current);
+  const w = WEAPONS[sel];
+  const isOn = sel === current;
+  const pick = (id: WeaponId) => {
+    setSel(id);
+    onPreview?.(id);
+  };
+  return (
+    <section className="panel garage-gun" style={{ '--gun': hex(w.ui) } as React.CSSProperties}>
+      <h3>Laser gun</h3>
+      <div className="gs-hero">
+        <Swiper items={WEAPON_IDS} value={sel} onChange={pick} accent={(id) => hex(WEAPONS[id].ui)} noun="gun">
+          <GunStage weapon={sel} />
+        </Swiper>
+      </div>
+      <div className="gg-info">
+        <div className="gg-title">
+          <b>{w.name}</b>
+          {isOn && <span className="gs-badge">✓ Equipped</span>}
+        </div>
+        <p className="gs-tagline">{w.tagline}</p>
+        {(
+          [
+            ['rate', 'Fire Rate', w.bars.rate],
+            ['range', 'Range', w.bars.range],
+            ['power', 'Power', w.bars.power],
+          ] as const
+        ).map(([k, label, n]) => (
+          <div key={k} className="gs-stat">
+            <span className="gs-ic">{StatIcon[k]}</span>
+            <span className="gs-label">{label}</span>
+            <span className="gs-bars" role="img" aria-label={`${label} ${n} of 5`}>
+              {[1, 2, 3, 4, 5].map((i) => (
+                <i key={i} className={i <= n ? 'full' : ''} />
+              ))}
+            </span>
+          </div>
+        ))}
+        <div className="gs-foot">
+          <span className="gs-ic">{StatIcon.shot}</span>
+          {shotLine(w)}
+        </div>
+        <button
+          type="button"
+          className="btn primary"
+          disabled={isOn}
+          onClick={() => setProfile({ ...profile, loadout: { ...profile.loadout, weapon: sel } })}
+        >
+          {isOn ? '✓ Equipped' : `Equip ${w.name}`}
+        </button>
+      </div>
+    </section>
+  );
+}

@@ -3822,3 +3822,42 @@ h3 {
 .gs-hero .cs-hint {
   bottom: 22px;
 }
+
+/* Garage: the laser gun showroom, inline */
+.garage-gun {
+  position: relative;
+  border-color: color-mix(in srgb, var(--gun) 45%, transparent);
+  background:
+    radial-gradient(70% 60% at 50% 30%, color-mix(in srgb, var(--gun) 16%, transparent), transparent 70%),
+    var(--panel, rgba(14, 18, 44, 0.85));
+  transition: border-color 0.3s, background 0.3s;
+}
+.garage-gun .gs-hero {
+  aspect-ratio: 16 / 10;
+  min-height: 190px;
+  margin: 4px -6px 6px;
+}
+.garage-gun .gs-badge {
+  position: static;
+  margin-left: 10px;
+  font-size: 0.72rem;
+  padding: 3px 10px;
+}
+.gg-info {
+  display: grid;
+  gap: 8px;
+}
+.gg-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.gg-title b {
+  font-family: var(--display);
+  font-style: italic;
+  font-size: 1.35rem;
+  color: var(--gun);
+}
+.garage-gun .gs-tagline {
+  margin: 0;
+}
