@@ -3893,3 +3893,11 @@ h3 {
 .garage-gun .gs-tagline {
   margin: 0;
 }
+/* the same gun showroom inside the lobby's runner panel: no second card around it */
+.garage-gun.lobby-gun {
+  border: 0;
+  background: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}

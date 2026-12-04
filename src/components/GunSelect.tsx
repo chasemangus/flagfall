@@ -467,3 +467,40 @@ export function GarageGun({
     </section>
   );
 }
+
+/** The 3D gun showroom as a picker: swiping changes `value` straight away (online lobby). */
+export function GunSwipePicker({ value, onChange }: { value: WeaponId; onChange: (id: WeaponId) => void }) {
+  const w = WEAPONS[value];
+  return (
+    <div className="garage-gun lobby-gun" style={{ '--gun': hex(w.ui) } as React.CSSProperties}>
+      <div className="gs-hero">
+        <Swiper items={WEAPON_IDS} value={value} onChange={onChange} accent={(id) => hex(WEAPONS[id].ui)} noun="gun">
+          <GunStage weapon={value} />
+        </Swiper>
+      </div>
+      <div className="gg-info">
+        <div className="gg-title">
+          <b>{w.name}</b>
+        </div>
+        <p className="gs-tagline">{w.tagline}</p>
+        {(
+          [
+            ['rate', 'Fire Rate', w.bars.rate],
+            ['range', 'Range', w.bars.range],
+            ['power', 'Power', w.bars.power],
+          ] as const
+        ).map(([k, label, n]) => (
+          <div key={k} className="gs-stat">
+            <span className="gs-ic">{StatIcon[k]}</span>
+            <span className="gs-label">{label}</span>
+            <span className="gs-bars" role="img" aria-label={`${label} ${n} of 5`}>
+              {[1, 2, 3, 4, 5].map((i) => (
+                <i key={i} className={i <= n ? 'full' : ''} />
+              ))}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

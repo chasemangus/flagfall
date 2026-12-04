@@ -1,15 +1,16 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { MAX_PLAYERS } from '../game/constants';
+import { CLASSES, CLASS_IDS, MAX_PLAYERS } from '../game/constants';
 import type { ClassId, GameMode, Team } from '../game/types';
 import ModePicker, { MODES } from './ModePicker';
 import type { RoomState } from '../lib/rooms';
-import ClassPicker from './ClassPicker';
+import GaragePreview from './GaragePreview';
+import Swiper from './Swiper';
 import MapPicker, { MapSummary, type MapChoice } from './MapPicker';
 import StepSlider from './StepSlider';
 import { music } from '../client/music';
-import { GunRail, GunSummary } from './GunSelect';
+import { GunSwipePicker } from './GunSelect';
 import { weaponOf, type WeaponId } from '../game/weapons';
 import { MAPS } from '../game/maps';
 import { CLASS_ICON, TEAM_NAME } from './ui';
@@ -37,6 +38,24 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
   useEffect(() => music.play('menu'), []);
   const me = room.players.find((p) => p.user_id === myId);
   const myGun = weaponOf(me?.weapon).id;
+  // Swiping changes your runner / gun on screen at once; the choice is sent once you stop swiping.
+  const [pickCls, setPickCls] = useState<ClassId>(me?.class ?? 'scout');
+  const [pickGun, setPickGun] = useState<WeaponId>(myGun);
+  const pickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (pickTimer.current) return; // our own change is on its way
+    if (me) setPickCls(me.class);
+    setPickGun(myGun);
+  }, [me?.class, myGun]); // eslint-disable-line
+  const pick = (c: ClassId, w: WeaponId) => {
+    setPickCls(c);
+    setPickGun(w);
+    if (pickTimer.current) clearTimeout(pickTimer.current);
+    pickTimer.current = setTimeout(() => {
+      pickTimer.current = null;
+      if (me && (c !== me.class || w !== myGun)) onLoadout(me.team, c, w);
+    }, 450);
+  };
   const isHost = room.host_id === myId;
   // Game mode (absent on databases without migration 0010: Capture the Flag only)
   const mode: GameMode = room.mode ?? 'ctf';
@@ -215,7 +234,7 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
                     type="button"
                     className={`btn tiny team-join team-${team}`}
                     disabled={busy || count(team) >= TEAM_CAP}
-                    onClick={() => onLoadout(team, me.class)}
+                    onClick={() => onLoadout(team, pickCls, pickGun)}
                   >
                     {count(team) >= TEAM_CAP ? 'Full' : 'Join'}
                   </button>
@@ -273,16 +292,29 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
               type="button"
               className={`btn small team-${other}`}
               disabled={!canSwitch || busy}
-              onClick={() => onLoadout(other, me.class)}
+              onClick={() => onLoadout(other, pickCls, pickGun)}
               title={canSwitch ? '' : 'That team is full'}
             >
               Switch to {TEAM_NAME[other]}
             </button>}
           </div>
-          <ClassPicker value={me.class} onChange={(c) => onLoadout(me.team, c)} disabled={busy} team={me.team} />
+          <Swiper
+            items={CLASS_IDS}
+            value={pickCls}
+            onChange={(c) => pick(c, pickGun)}
+            accent={(c) => CLASSES[c].color}
+            label={(c) => (
+              <>
+                <span className="cs-icon">{CLASS_ICON[c]}</span> {CLASSES[c].name}
+              </>
+            )}
+            noun="runner"
+          >
+            <GaragePreview cls={pickCls} skin={me.skin ?? 'standard'} effect={me.effect ?? 'none'} team={me.team} weapon={pickGun} />
+          </Swiper>
+          <div className="muted small">{CLASSES[pickCls].tagline}</div>
           <h3 className="lobby-gun-title">Your laser gun</h3>
-          <GunRail value={myGun} equipped={myGun} onChange={(w) => w !== myGun && onLoadout(me.team, me.class, w)} disabled={busy} />
-          <GunSummary id={myGun} />
+          <GunSwipePicker value={pickGun} onChange={(w) => pick(pickCls, w)} />
         </section>
       )}
 
