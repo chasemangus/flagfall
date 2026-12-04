@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Runs the Meshy character pipeline for one class (used for FLAGFALL's class models):
 reference image (image-to-image, A-pose) -> image-to-3d (textured) -> remesh 10k -> rigging -> idle clip.
-Usage: python3 tools/meshy-character.py <class> <reference.png> "<redraw prompt>"
+Usage: python3 tools/meshy-character.py <class> <reference.png> "<redraw prompt>" [name=actionId,...]
+(extra clips from Meshy's animation catalog; default idle=0)
 Writes everything under meshy_output/<project>/ and prints the project dir at the end."""
 import json, subprocess, sys, os
 
 CLS, REF, PROMPT = sys.argv[1], sys.argv[2], sys.argv[3]
+ACTIONS = [a.split("=") for a in (sys.argv[4] if len(sys.argv) > 4 else "idle=0").split(",")]
 M = ["npm", "exec", "--yes", "--package=meshy-cli@0.4.0", "--", "meshy"]
 COMMON = ["--output-schema", "v1", "--format", "json", "--no-update-check"]
 WS = ["--workspace", "."]
@@ -74,10 +76,11 @@ for asset, name in [("result.rigged_character_glb_url", "rigged_character"),
     run(["download", "--task-json", f"{PROJ}/task_{rig_id}.json", "--asset", asset, "--output", f"{PROJ}/rig/{name}.glb",
          "--project", PROJ, "--stage", "rigging"] + WS)
 
-# 5. idle clip
-r = run(["animate", "create", "--rig-task-id", rig_id, "--action-id", "0", "--async", "--project", PROJ, "--stage", "animation"] + WS)
-an_id = r["task_id"]
-wait("animate", an_id, PROJ, "animation")
-run(["download", "--task-json", f"{PROJ}/task_{an_id}.json", "--asset", "result.animation_glb_url", "--output", f"{PROJ}/rig/idle.glb",
-     "--project", PROJ, "--stage", "animation"] + WS)
+# 5. catalog clips (idle, plus any extra)
+for name, action in ACTIONS:
+    r = run(["animate", "create", "--rig-task-id", rig_id, "--action-id", action, "--async", "--project", PROJ, "--stage", f"anim-{name}"] + WS)
+    an_id = r["task_id"]
+    wait("animate", an_id, PROJ, f"anim-{name}")
+    run(["download", "--task-json", f"{PROJ}/task_{an_id}.json", "--asset", "result.animation_glb_url", "--output", f"{PROJ}/rig/{name}.glb",
+         "--project", PROJ, "--stage", f"anim-{name}"] + WS)
 log("DONE", PROJ, "spent", spent)

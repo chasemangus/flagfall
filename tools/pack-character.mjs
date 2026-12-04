@@ -27,7 +27,18 @@ for (const arg of clipArgs) {
     const s = ch.getSampler();
     const input = doc.createAccessor().setType('SCALAR').setArray(s.getInput().getArray().slice()).setBuffer(buf);
     const out = s.getOutput();
-    const output = doc.createAccessor().setType(out.getType()).setArray(out.getArray().slice()).setBuffer(buf);
+    const arr = out.getArray().slice();
+    if (path === 'translation' && target.getName() === 'Hips') {
+      // keep clips in place: remove any steady sideways / forward drift of the hips over the loop (the game moves the body)
+      const t = s.getInput().getArray();
+      const n = t.length;
+      const T = t[n - 1] - t[0] || 1;
+      for (const axis of [0, 2]) {
+        const d = arr[(n - 1) * 3 + axis] - arr[axis];
+        for (let i = 0; i < n; i++) arr[i * 3 + axis] -= d * ((t[i] - t[0]) / T);
+      }
+    }
+    const output = doc.createAccessor().setType(out.getType()).setArray(arr).setBuffer(buf);
     const sampler = doc.createAnimationSampler().setInput(input).setOutput(output).setInterpolation(s.getInterpolation());
     anim.addSampler(sampler).addChannel(doc.createAnimationChannel().setTargetNode(target).setTargetPath(path).setSampler(sampler));
   }

@@ -9,18 +9,22 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { ClassId } from '../game/types';
 
 /** Classes that have a model so far, and its file name. */
-const FILES: Partial<Record<ClassId, string>> = {
+/** Model keys: the four classes, plus the Zombie Survival zombie (one body for walkers, runners and brutes). */
+export type ModelKey = ClassId | 'zombie';
+const FILES: Partial<Record<ModelKey, string>> = {
   scout: 'scout.glb',
   engineer: 'engineer.glb',
   guardian: 'guardian.glb',
   shadow: 'shadow.glb',
+  zombie: 'zombie.glb',
 };
 /** Height per class (the Guardian stands a little taller, the Scout a touch leaner). */
-const HEIGHT: Partial<Record<ClassId, number>> = { guardian: 2.02, scout: 1.88 };
+const HEIGHT: Partial<Record<ModelKey, number>> = { guardian: 2.02, scout: 1.88, zombie: 1.92 };
 
 export interface CharacterModel {
   scene: THREE.Object3D;
-  clips: Record<'idle' | 'walk' | 'run', THREE.AnimationClip | undefined>;
+  /** Clips by name: idle / walk / run for everyone; the zombie adds shamble (walkers) and lumber (brutes). */
+  clips: Record<string, THREE.AnimationClip>;
   /** Uniform scale that makes the model the block character's height. */
   scale: number;
   /** Offset that stands its feet on y = 0 (after scaling). */
@@ -36,15 +40,15 @@ function urlOf(file: string) {
 /** Matches the block character (helmet top ≈ 1.9 before the shared avatar scale). */
 const TARGET_HEIGHT = 1.9;
 
-const ready = new Map<ClassId, CharacterModel>();
-const failed = new Set<ClassId>();
-const waiting = new Map<ClassId, Set<(m: CharacterModel) => void>>();
+const ready = new Map<ModelKey, CharacterModel>();
+const failed = new Set<ModelKey>();
+const waiting = new Map<ModelKey, Set<(m: CharacterModel) => void>>();
 let loader: GLTFLoader | null = null;
 
-export const hasModel = (cls: ClassId) => !!FILES[cls] && !failed.has(cls);
+export const hasModel = (cls: ModelKey) => !!FILES[cls] && !failed.has(cls);
 
 /** The model if it has loaded; otherwise starts loading it and calls `onReady` later (unless it fails). */
-export function requestModel(cls: ClassId, onReady: (m: CharacterModel) => void): CharacterModel | null {
+export function requestModel(cls: ModelKey, onReady: (m: CharacterModel) => void): CharacterModel | null {
   const file = FILES[cls];
   if (!file || failed.has(cls) || typeof window === 'undefined') return null;
   const got = ready.get(cls);
@@ -62,8 +66,9 @@ export function requestModel(cls: ClassId, onReady: (m: CharacterModel) => void)
         const box = new THREE.Box3().setFromObject(scene);
         const h = Math.max(0.01, box.max.y - box.min.y);
         const scale = (HEIGHT[cls] ?? TARGET_HEIGHT) / h;
-        const clip = (n: string) => gltf.animations.find((a) => a.name === n);
-        const m: CharacterModel = { scene, clips: { idle: clip('idle'), walk: clip('walk'), run: clip('run') }, scale, lift: -box.min.y * scale };
+        const clips: Record<string, THREE.AnimationClip> = {};
+        for (const a of gltf.animations as THREE.AnimationClip[]) clips[a.name] = a;
+        const m: CharacterModel = { scene, clips, scale, lift: -box.min.y * scale };
         ready.set(cls, m);
         for (const cb of waiting.get(cls) ?? []) cb(m);
         waiting.delete(cls);
@@ -81,14 +86,14 @@ export function requestModel(cls: ClassId, onReady: (m: CharacterModel) => void)
 }
 
 /** Stop waiting for a model (the avatar went away first). */
-export function cancelModel(cls: ClassId, onReady: (m: CharacterModel) => void) {
+export function cancelModel(cls: ModelKey, onReady: (m: CharacterModel) => void) {
   waiting.get(cls)?.delete(onReady);
 }
 
 export interface ModelInstance {
   root: THREE.Object3D;
   mixer: THREE.AnimationMixer;
-  actions: Partial<Record<'idle' | 'walk' | 'run', THREE.AnimationAction>>;
+  actions: Record<string, THREE.AnimationAction>;
   materials: THREE.MeshStandardMaterial[];
   rightHand: THREE.Object3D | null;
   head: THREE.Object3D | null;
@@ -147,9 +152,7 @@ export function instantiate(m: CharacterModel, teamHex: number, castShadows: boo
   };
   const mixer = new THREE.AnimationMixer(body);
   const actions: ModelInstance['actions'] = {};
-  for (const k of ['idle', 'walk', 'run'] as const) {
-    const c = m.clips[k];
-    if (!c) continue;
+  for (const [k, c] of Object.entries(m.clips)) {
     const a = mixer.clipAction(c);
     a.play();
     a.setEffectiveWeight(k === 'idle' ? 1 : 0);

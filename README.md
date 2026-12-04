@@ -168,8 +168,10 @@ Controls — phone: drag on the left half to move (floating joystick), drag on t
 
 ## 10b. Character models (Meshy)
 
-Classes with a realistic model load it from `public/models/<class>.glb` (Scout, Engineer, Guardian, Shadow); the rest, and
-zombies, use the built-in block characters, which are also the fallback if a model fails to load.
+All four classes and the Zombie Survival zombie load realistic models from `public/models/*.glb`; the built-in block
+characters are the fallback if a model fails to load. The zombie is one body for all three kinds (brutes scaled up,
+runners slimmer) with its own clips: idle (Mummy Stagger), shamble (Frankenstein Walk, walkers), lumber (Slow Orc Walk,
+brutes) and run (runners).
 A model file is a ~10k-triangle textured, rigged body plus `idle`, `walk` and `run` clips, made with
 Meshy (image → A-pose reference → image-to-3D → remesh → rigging + idle animation), then packed with
 `tools/meshy-character.py` (the Meshy steps) and `tools/pack.sh` (resize/webp + `tools/pack-character.mjs`). Players get a team-colour rim glow on it.

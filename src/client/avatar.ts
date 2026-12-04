@@ -7,7 +7,7 @@ import { weaponOf, type WeaponDef } from '../game/weapons';
 import * as THREE from 'three';
 import { CLASSES, TEAM_COLORS } from '../game/constants';
 import { skinById } from '../game/cosmetics';
-import { cancelModel, instantiate, requestModel, type CharacterModel, type ModelInstance } from './models';
+import { cancelModel, instantiate, requestModel, type CharacterModel, type ModelInstance, type ModelKey } from './models';
 import type { ClassId, PlayerView, Team } from '../game/types';
 
 export type Relation = 'me' | 'friend' | 'enemy' | 'preview';
@@ -95,8 +95,8 @@ export class Avatar {
   private sizeK = 1;
   /** Realistic model (when this class has one and it has loaded); the block body is hidden then. */
   private model: ModelInstance | null = null;
-  private runW = 0;
-  private walkW = 0;
+  /** Blend weight per clip name (the model fades between them). */
+  private clipW: Record<string, number> = {};
   private disposed = false;
   private readonly onModel = (m: CharacterModel) => {
     if (!this.disposed) this.useModel(m);
@@ -327,39 +327,64 @@ export class Avatar {
     }
     this.root.scale.setScalar(AVATAR_SCALE * this.sizeK);
 
-    if (!Z) {
-      const m = requestModel(opts.cls, this.onModel);
-      if (m) this.useModel(m);
-    }
+    const m = requestModel(this.modelKey, this.onModel);
+    if (m) this.useModel(m);
+  }
+
+  private get modelKey(): ModelKey {
+    return this.opts.zombie ? 'zombie' : this.opts.cls;
   }
 
   /** Swap the block body for the class's realistic model (keeps rings, labels, shields and the gun). */
   private useModel(m: CharacterModel) {
     if (this.model) return;
-    const inst = instantiate(m, TEAM_COLORS[this.opts.team].hex, this.opts.castShadows);
-    inst.rimStrength.value = this.opts.relation === 'enemy' ? 1.15 : this.opts.relation === 'preview' ? 0.55 : 0.85;
+    const Z = this.opts.zombie;
+    // zombies glow toxic green (brutes a hotter yellow-green, runners a paler one) instead of a team colour
+    const rimHex = Z ? (Z === 'brute' ? 0xc8ff3a : Z === 'runner' ? 0x9dffb0 : 0x5ee06a) : TEAM_COLORS[this.opts.team].hex;
+    const inst = instantiate(m, rimHex, this.opts.castShadows);
+    inst.rimStrength.value = Z ? 0.75 : this.opts.relation === 'enemy' ? 1.15 : this.opts.relation === 'preview' ? 0.55 : 0.85;
+    // each zombie starts its loops at a different point so a horde doesn't march in step
+    if (Z) for (const a of Object.values(inst.actions)) a.time = Math.random() * a.getClip().duration;
     for (const c of this.body.children) c.visible = false;
     this.body.add(inst.root);
-    this.body.add(this.gun); // follows the model's right hand (see update)
+    if (!Z) this.body.add(this.gun); // follows the model's right hand (see update)
     this.gun.rotation.set(0, 0, 0);
     this.mats.push(...inst.materials);
     this.model = inst;
   }
 
-  /** Blend idle / walk / run, then keep the blaster in the model's right hand, pointing ahead. */
+  /** Blend idle / walk / run (zombies: idle / shamble / run / lumber), then keep the blaster in the right hand. */
   private animateModel(p: PlayerView, dt: number, running: boolean, fast: boolean) {
     const md = this.model!;
-    const moving = running && p.alive && p.turret === null;
-    const walkT = moving && !!p.carrying ? 1 : 0;
-    const runT = moving && !p.carrying ? 1 : 0;
+    const Z = this.opts.zombie;
+    const moving = running && p.alive && p.turret === null && !p.stunned;
+    let want = 'idle';
+    let rate = 1;
+    if (moving) {
+      if (Z === 'brute') (want = md.actions.lumber ? 'lumber' : 'walk'), (rate = 1.1);
+      else if (Z === 'walker') (want = md.actions.shamble ? 'shamble' : 'walk'), (rate = 1.25);
+      else if (Z === 'runner') (want = 'run'), (rate = 1.0);
+      else if (p.carrying) (want = 'walk'), (rate = 1.3);
+      else (want = 'run'), (rate = fast ? 1.4 : 1.05);
+    }
+    if (!md.actions[want]) want = 'idle';
     const k = Math.min(1, dt * 9);
-    this.runW += (runT - this.runW) * k;
-    this.walkW += (walkT - this.walkW) * k;
-    md.actions.run?.setEffectiveWeight(this.runW).setEffectiveTimeScale(fast ? 1.4 : 1.05);
-    md.actions.walk?.setEffectiveWeight(this.walkW).setEffectiveTimeScale(1.3);
-    md.actions.idle?.setEffectiveWeight(Math.max(0, 1 - this.runW - this.walkW));
+    let rest = 1;
+    for (const [name, a] of Object.entries(md.actions)) {
+      if (name === 'idle') continue;
+      const w = (this.clipW[name] ?? 0) + ((name === want ? 1 : 0) - (this.clipW[name] ?? 0)) * k;
+      this.clipW[name] = w;
+      rest -= w;
+      a.setEffectiveWeight(w);
+      if (name === want) a.setEffectiveTimeScale(rate);
+    }
+    md.actions.idle?.setEffectiveWeight(Math.max(0, rest));
     md.mixer.update(dt);
-    if (md.rightHand) {
+    if (this.hitT < 1 && Z) {
+      // took a hit but still standing: flash white-hot
+      md.rimStrength.value = 0.75 + (1 - this.hitT) * 4;
+    } else if (Z) md.rimStrength.value = 0.75;
+    if (md.rightHand && !Z) {
       this.root.updateMatrixWorld(true);
       const v = md.rightHand.getWorldPosition(Avatar.tmpV);
       this.body.worldToLocal(v);
@@ -615,7 +640,13 @@ export class Avatar {
       this.coreLight.emissive.copy(this.castColor);
       this.coreLight.emissiveIntensity = 2 + k * 6;
     } else this.coreLight.emissiveIntensity = 2;
-    if (this.opts.zombie) {
+    if (this.opts.zombie && this.model) {
+      this.gun.visible = false;
+      if (this.hitT < 1) {
+        this.hitT = Math.min(1, this.hitT + dt * 4);
+        this.body.rotation.x -= 0.3 * (1 - this.hitT); // stagger back
+      }
+    } else if (this.opts.zombie) {
       // the classic shamble: arms out in front, hunched forward, head lolling
       const lurch = running ? Math.sin(this.walk * 0.5) : Math.sin(time * 1.3);
       this.armL.rotation.set(-1.45 + lurch * 0.12, 0, -0.1 + lurch * 0.06);
@@ -704,7 +735,7 @@ export class Avatar {
 
   dispose() {
     this.disposed = true;
-    if (!this.opts.zombie) cancelModel(this.opts.cls, this.onModel);
+    cancelModel(this.modelKey, this.onModel);
     this.model?.mixer.stopAllAction();
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;
