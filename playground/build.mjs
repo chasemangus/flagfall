@@ -44,6 +44,9 @@ const result = await build({
 });
 
 let js = result.outputFiles[0].text.replace(/from\s*"three"/g, `from"${THREE_URL}"`).replace(/<\/script/gi, '<\\/script');
+// Published solo page: public/models/*.glb are uploaded as artifact assets; their URLs live here.
+const assetFile = resolve(here, 'model-assets.json');
+const modelUrls = existsSync(assetFile) ? JSON.stringify(JSON.parse(readFileSync(assetFile, 'utf8'))) : '{}';
 const css = readFileSync(resolve(here, '../src/app/globals.css'), 'utf8');
 
 const html = `<!DOCTYPE html>
@@ -65,7 +68,7 @@ ${css}
 <body>
 <div id="root"><div id="boot">Loading FLAGFALL…</div></div>
 <script type="module">
-window.__FF_MODEL_BASE='models/'; // character models are published next to this page (public/models/*.glb → models/)
+window.__FF_MODEL_BASE='models/';window.__FF_MODEL_URLS=${modelUrls}; // character models: uploaded artifact assets (model-assets.json), else models/ next to the page
 window.addEventListener('error',e=>{const b=document.getElementById('boot');if(b)b.textContent='Could not start: '+e.message});
 ${js}
 </script>

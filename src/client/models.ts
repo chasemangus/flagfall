@@ -20,10 +20,10 @@ export interface CharacterModel {
   lift: number;
 }
 
-/** Where the model files are served (the solo page sets a relative path). */
-function base() {
-  const b = (globalThis as { __FF_MODEL_BASE?: string }).__FF_MODEL_BASE;
-  return b ?? '/models/';
+/** Where a model file is served: /models/ in the web app; the solo page passes its own URLs. */
+function urlOf(file: string) {
+  const g = globalThis as { __FF_MODEL_URLS?: Record<string, string>; __FF_MODEL_BASE?: string };
+  return g.__FF_MODEL_URLS?.[file] ?? (g.__FF_MODEL_BASE ?? '/models/') + file;
 }
 
 /** Matches the block character (helmet top ≈ 1.9 before the shared avatar scale). */
@@ -48,7 +48,7 @@ export function requestModel(cls: ClassId, onReady: (m: CharacterModel) => void)
     waiting.set(cls, set);
     loader ??= new GLTFLoader();
     loader.load(
-      base() + file,
+      urlOf(file),
       (gltf) => {
         const scene = gltf.scene;
         scene.updateMatrixWorld(true);
