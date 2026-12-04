@@ -13,6 +13,7 @@ import type { GameView } from '../../../game/types';
 import Lobby from '../../../components/Lobby';
 import { cleanName, loadName, saveName } from '../../../components/ui';
 import type { ClassId, Team } from '../../../game/types';
+import type { WeaponId } from '../../../game/weapons';
 import {
   cancelStart,
   getRoom,
@@ -359,10 +360,13 @@ export default function RoomPage() {
         myId={myId}
         online={online}
         busy={busy}
-        onLoadout={(team: Team, cls: ClassId) =>
+        onLoadout={(team: Team, cls: ClassId, weapon?: WeaponId) =>
           void act(() => {
-            const eq = equipped(loadProfile(), cls);
-            return setLoadout(code, team, cls, eq.skin, eq.effect, eq.weapon);
+            const prof = loadProfile();
+            // a gun picked in the lobby becomes your gun everywhere (garage, bot matches)
+            if (weapon) saveProfile({ ...prof, loadout: { ...prof.loadout, weapon } });
+            const eq = equipped(prof, cls);
+            return setLoadout(code, team, cls, eq.skin, eq.effect, weapon ?? eq.weapon);
           })
         }
         onReady={(r) => void act(() => setReady(code, r))}

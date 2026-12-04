@@ -7,6 +7,8 @@ import type { RoomState } from '../lib/rooms';
 import ClassPicker from './ClassPicker';
 import MapPicker, { MapPreview, type MapChoice } from './MapPicker';
 import StepSlider from './StepSlider';
+import { GunRail, GunSummary } from './GunSelect';
+import { weaponOf, type WeaponId } from '../game/weapons';
 import { MAPS } from '../game/maps';
 import { CLASS_ICON, TEAM_NAME } from './ui';
 
@@ -15,7 +17,7 @@ interface Props {
   myId: string;
   online: Set<string>;
   busy: boolean;
-  onLoadout: (team: Team, cls: ClassId) => void;
+  onLoadout: (team: Team, cls: ClassId, weapon?: WeaponId) => void;
   onReady: (ready: boolean) => void;
   onStart: () => void;
   onLeave: () => void;
@@ -30,6 +32,7 @@ const SKILL_STOPS = ['Rookie', 'Easy', 'Normal', 'Hard', 'Expert'];
 export default function Lobby({ room, myId, online, busy, onLoadout, onReady, onStart, onLeave, onKick, onMap, onOptions }: Props) {
   const [copied, setCopied] = useState(false);
   const me = room.players.find((p) => p.user_id === myId);
+  const myGun = weaponOf(me?.weapon).id;
   const isHost = room.host_id === myId;
   const count = (t: Team) => room.players.filter((p) => p.team === t).length;
   const red = count('red');
@@ -202,6 +205,13 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
                       {p.user_id === room.host_id && ' 👑'}
                       {p.user_id === myId && <em> (you)</em>}
                     </span>
+                    <span
+                      className="pc-gun"
+                      style={{ '--c': `#${weaponOf(p.weapon).ui.toString(16).padStart(6, '0')}` } as React.CSSProperties}
+                      title={weaponOf(p.weapon).name}
+                    >
+                      {weaponOf(p.weapon).name.split(' ')[0]}
+                    </span>
                     <span className={`pc-ready ${p.ready || p.user_id === room.host_id ? 'yes' : ''}`}>
                       {p.user_id === room.host_id ? 'HOST' : p.ready ? 'READY' : '…'}
                     </span>
@@ -239,6 +249,9 @@ export default function Lobby({ room, myId, online, busy, onLoadout, onReady, on
             </button>
           </div>
           <ClassPicker value={me.class} onChange={(c) => onLoadout(me.team, c)} disabled={busy} team={me.team} />
+          <h3 className="lobby-gun-title">Your laser gun</h3>
+          <GunRail value={myGun} equipped={myGun} onChange={(w) => w !== myGun && onLoadout(me.team, me.class, w)} disabled={busy} />
+          <GunSummary id={myGun} />
         </section>
       )}
 

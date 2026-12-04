@@ -229,24 +229,32 @@ function shotLine(w: WeaponDef) {
   return `${kind} · ${(1 / w.cooldown).toFixed(1)}/s · ${w.range} m`;
 }
 
-// ---------------------------------------------------------------- screen
-export default function GunSelectScreen({
-  back,
-  profile,
-  setProfile,
+/**
+ * The slidable row of gun cards (with arrows, fading edges, dots and a swipe hint).
+ * Used by the garage showroom and by the online lobby / bot-match setup.
+ */
+export function GunRail({
+  value,
+  onChange,
+  equipped,
+  thumbs: given,
+  disabled,
 }: {
-  back: React.ReactNode;
-  profile: Profile;
-  setProfile: (p: Profile) => void;
+  value: WeaponId;
+  onChange: (id: WeaponId) => void;
+  /** Gun that gets the corner check mark. */
+  equipped?: WeaponId;
+  /** Pre-rendered card art (rendered here if not passed). */
+  thumbs?: Partial<Record<WeaponId, string>>;
+  disabled?: boolean;
 }) {
-  const current = equipped(profile, profile.loadout.cls).weapon;
-  const [sel, setSel] = useState<WeaponId>(current);
-  const [thumbs, setThumbs] = useState<Partial<Record<WeaponId, string>>>({});
+  const [own, setOwn] = useState<Partial<Record<WeaponId, string>>>({});
   useEffect(() => {
-    // render the card art after first paint so the screen opens instantly
-    const t = setTimeout(() => setThumbs(renderThumbs()), 30);
+    if (given) return;
+    const t = setTimeout(() => setOwn(renderThumbs()), 30);
     return () => clearTimeout(t);
-  }, []);
+  }, [given]);
+  const thumbs = given ?? own;
   // ---- the card rail: arrows, edge fades, dots and a hint so nobody misses the guns off-screen
   const rail = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState({ left: false, right: false });
@@ -277,7 +285,7 @@ export default function GunSelectScreen({
     if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: 'smooth' });
   };
   const pick = (id: WeaponId) => {
-    setSel(id);
+    onChange(id);
     rail.current?.querySelector<HTMLElement>(`[data-gun="${id}"]`)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   };
   useEffect(() => {
@@ -286,7 +294,7 @@ export default function GunSelectScreen({
     measure();
     window.addEventListener('resize', measure);
     // start with the equipped gun in view, then give the row a little nudge so it reads as slidable
-    const card = el.querySelector<HTMLElement>(`[data-gun="${current}"]`);
+    const card = el.querySelector<HTMLElement>(`[data-gun="${value}"]`);
     if (card && card.offsetLeft + card.offsetWidth > el.clientWidth) el.scrollLeft = card.offsetLeft - el.clientWidth / 2 + card.offsetWidth / 2;
     let t2: ReturnType<typeof setTimeout> | undefined;
     const t1 = setTimeout(() => {
@@ -306,6 +314,116 @@ export default function GunSelectScreen({
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  return (
+    <div className="gs-railwrap">
+      <div className={`gs-rail ${more.left ? 'more-l' : ''} ${more.right ? 'more-r' : ''}`}>
+        {more.left && (
+          <button type="button" className="gs-arrow left" aria-label="Show previous guns" onClick={() => page(-1)}>
+            ‹
+          </button>
+        )}
+        <div className="gs-cards" role="listbox" aria-label="Laser guns" ref={rail} onScroll={measure}>
+          {WEAPON_IDS.map((id) => {
+            const g = WEAPONS[id];
+            return (
+              <button
+                key={id}
+                type="button"
+                role="option"
+                aria-selected={value === id}
+                data-gun={id}
+                className={`gs-card ${value === id ? 'sel' : ''}`}
+                style={{ '--c': hex(g.ui) } as React.CSSProperties}
+                disabled={disabled}
+                onClick={() => pick(id)}
+              >
+                {id === equipped && <span className="gs-check" aria-label="Equipped">✓</span>}
+                <span className="gs-art">{thumbs[id] ? <img src={thumbs[id]} alt="" /> : <span className="gs-art-ph" />}</span>
+                <b>{g.name}</b>
+                <span className="gs-sub">{g.short}</span>
+              </button>
+            );
+          })}
+        </div>
+        {more.right && (
+          <button type="button" className="gs-arrow right" aria-label="Show more guns" onClick={() => page(1)}>
+            ›
+          </button>
+        )}
+      </div>
+      <div className="gs-dots">
+        {WEAPON_IDS.map((id) => (
+          <button
+            key={id}
+            type="button"
+            className={`gs-dot ${value === id ? 'on' : ''} ${seen.has(id) ? 'seen' : ''}`}
+            style={{ '--c': hex(WEAPONS[id].ui) } as React.CSSProperties}
+            aria-label={WEAPONS[id].name}
+            onClick={() => pick(id)}
+          />
+        ))}
+        {more.right && !swiped && (
+          <span className="gs-hint" aria-hidden="true">
+            {WEAPON_IDS.length - seen.size} more — swipe <span className="gs-hint-arrow">›</span>
+          </span>
+        )}
+      </div>
+
+    </div>
+  );
+}
+
+/** One-glance summary of a gun (name, what it does, stat bars) for the lobby and match setup. */
+export function GunSummary({ id }: { id: WeaponId }) {
+  const w = WEAPONS[id];
+  return (
+    <div className="gs-mini" style={{ '--gun': hex(w.ui) } as React.CSSProperties}>
+      <div className="gs-mini-head">
+        <b>{w.name}</b>
+        <span className="small">{shotLine(w)}</span>
+      </div>
+      <div className="small gs-mini-tag">{w.tagline}</div>
+      <div className="gs-mini-stats">
+        {(
+          [
+            ['rate', 'Rate', w.bars.rate],
+            ['range', 'Range', w.bars.range],
+            ['power', 'Power', w.bars.power],
+          ] as const
+        ).map(([k, label, n]) => (
+          <span key={k} className="gs-mini-stat">
+            <span className="gs-ic">{StatIcon[k]}</span>
+            <span className="small">{label}</span>
+            <span className="gs-bars" role="img" aria-label={`${label} ${n} of 5`}>
+              {[1, 2, 3, 4, 5].map((i) => (
+                <i key={i} className={i <= n ? 'full' : ''} />
+              ))}
+            </span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- screen
+export default function GunSelectScreen({
+  back,
+  profile,
+  setProfile,
+}: {
+  back: React.ReactNode;
+  profile: Profile;
+  setProfile: (p: Profile) => void;
+}) {
+  const current = equipped(profile, profile.loadout.cls).weapon;
+  const [sel, setSel] = useState<WeaponId>(current);
+  const [thumbs, setThumbs] = useState<Partial<Record<WeaponId, string>>>({});
+  useEffect(() => {
+    // render the card art after first paint so the screen opens instantly
+    const t = setTimeout(() => setThumbs(renderThumbs()), 30);
+    return () => clearTimeout(t);
+  }, []);
   const w = WEAPONS[sel];
   const isOn = sel === current;
   const equip = () => setProfile({ ...profile, loadout: { ...profile.loadout, weapon: sel } });
@@ -352,57 +470,7 @@ export default function GunSelectScreen({
         </div>
       </section>
 
-      <div className={`gs-rail ${more.left ? 'more-l' : ''} ${more.right ? 'more-r' : ''}`}>
-        {more.left && (
-          <button type="button" className="gs-arrow left" aria-label="Show previous guns" onClick={() => page(-1)}>
-            ‹
-          </button>
-        )}
-        <div className="gs-cards" role="listbox" aria-label="Laser guns" ref={rail} onScroll={measure}>
-          {WEAPON_IDS.map((id) => {
-            const g = WEAPONS[id];
-            return (
-              <button
-                key={id}
-                type="button"
-                role="option"
-                aria-selected={sel === id}
-                data-gun={id}
-                className={`gs-card ${sel === id ? 'sel' : ''}`}
-                style={{ '--c': hex(g.ui) } as React.CSSProperties}
-                onClick={() => pick(id)}
-              >
-                {id === current && <span className="gs-check" aria-label="Equipped">✓</span>}
-                <span className="gs-art">{thumbs[id] ? <img src={thumbs[id]} alt="" /> : <span className="gs-art-ph" />}</span>
-                <b>{g.name}</b>
-                <span className="gs-sub">{g.short}</span>
-              </button>
-            );
-          })}
-        </div>
-        {more.right && (
-          <button type="button" className="gs-arrow right" aria-label="Show more guns" onClick={() => page(1)}>
-            ›
-          </button>
-        )}
-      </div>
-      <div className="gs-dots">
-        {WEAPON_IDS.map((id) => (
-          <button
-            key={id}
-            type="button"
-            className={`gs-dot ${sel === id ? 'on' : ''} ${seen.has(id) ? 'seen' : ''}`}
-            style={{ '--c': hex(WEAPONS[id].ui) } as React.CSSProperties}
-            aria-label={WEAPONS[id].name}
-            onClick={() => pick(id)}
-          />
-        ))}
-        {more.right && !swiped && (
-          <span className="gs-hint" aria-hidden="true">
-            {WEAPON_IDS.length - seen.size} more — swipe <span className="gs-hint-arrow">›</span>
-          </span>
-        )}
-      </div>
+      <GunRail value={sel} onChange={setSel} equipped={current} thumbs={thumbs} />
 
       <div className="gs-cta">
         <span className="gs-chev" aria-hidden="true">

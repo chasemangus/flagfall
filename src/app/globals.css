@@ -3273,3 +3273,79 @@ h3 {
     grid-auto-columns: 1fr;
   }
 }
+
+/* Gun row inside regular panels (lobby, bot-match setup) */
+.panel .gs-cards {
+  grid-auto-columns: minmax(112px, 1fr);
+}
+@media (min-width: 760px) {
+  .panel .gs-cards {
+    overflow-x: auto;
+    grid-auto-columns: minmax(112px, 1fr);
+  }
+}
+.panel .gs-card b {
+  font-size: 0.92rem;
+}
+.lobby-gun-title {
+  margin-top: 16px;
+}
+.gs-mini {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--gun) 16%, transparent), rgba(255, 255, 255, 0.03) 70%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gun) 50%, transparent);
+}
+.gs-mini-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gs-mini-head b {
+  font-family: var(--font-hero), var(--display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 1.15rem;
+  color: var(--gun);
+}
+.gs-mini-tag {
+  opacity: 0.85;
+  margin: 2px 0 8px;
+}
+.gs-mini-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.gs-mini-stat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.gs-mini-stat .gs-ic svg {
+  width: 16px;
+  height: 16px;
+}
+.gs-mini .gs-bars i {
+  width: 12px;
+  height: 6px;
+}
+.gs-mini .gs-bars i.full {
+  background: var(--gun);
+  box-shadow: 0 0 6px var(--gun);
+}
+/* gun chip on lobby player cards */
+.pc-gun {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: color-mix(in srgb, var(--c) 60%, #fff);
+  background: color-mix(in srgb, var(--c) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 60%, transparent);
+}

@@ -25,7 +25,7 @@ import ClassPicker from './ClassPicker';
 import GameScreen from './GameScreen';
 import GaragePreview from './GaragePreview';
 import { WEAPONS, WEAPON_IDS, type WeaponId } from '../game/weapons';
-import GunSelectScreen, { renderThumbs } from './GunSelect';
+import GunSelectScreen, { GunRail, GunSummary, renderThumbs } from './GunSelect';
 import { HERO_SRC, MenuBackdrop, MenuIcons } from './MenuArt';
 import HowToPlay from './HowToPlay';
 import MapPicker, { resolveMap, type MapChoice } from './MapPicker';
@@ -316,6 +316,15 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
         <section className="panel">
           <h3>Your class</h3>
           <ClassPicker value={cfg.cls} onChange={(c) => updateCfg({ cls: c })} team={cfg.team} skins={profile.loadout.skin} />
+        </section>
+        <section className="panel">
+          <h3>Your laser gun</h3>
+          <GunRail
+            value={equipped(profile, cfg.cls).weapon}
+            equipped={equipped(profile, cfg.cls).weapon}
+            onChange={(w) => setProfile({ ...profile, loadout: { ...profile.loadout, weapon: w } })}
+          />
+          <GunSummary id={equipped(profile, cfg.cls).weapon} />
         </section>
         <section className="panel">
           <h3>Map</h3>
