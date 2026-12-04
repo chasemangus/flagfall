@@ -168,11 +168,11 @@ Controls — phone: drag on the left half to move (floating joystick), drag on t
 
 ## 10b. Character models (Meshy)
 
-Classes with a realistic model load it from `public/models/<class>.glb` (so far: Scout); the rest, and
+Classes with a realistic model load it from `public/models/<class>.glb` (Scout, Engineer, Guardian, Shadow); the rest, and
 zombies, use the built-in block characters, which are also the fallback if a model fails to load.
 A model file is a ~10k-triangle textured, rigged body plus `idle`, `walk` and `run` clips, made with
 Meshy (image → A-pose reference → image-to-3D → remesh → rigging + idle animation), then packed with
-`gltf-transform resize/webp` and `tools/pack-character.mjs`. Players get a team-colour rim glow on it.
+`tools/meshy-character.py` (the Meshy steps) and `tools/pack.sh` (resize/webp + `tools/pack-character.mjs`). Players get a team-colour rim glow on it.
 The solo page loads them from `models/` next to the HTML, so publish `public/models/*.glb` as `models/*.glb`.
 
 ## 11. Known limitations / next steps

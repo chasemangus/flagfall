@@ -9,7 +9,14 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { ClassId } from '../game/types';
 
 /** Classes that have a model so far, and its file name. */
-const FILES: Partial<Record<ClassId, string>> = { scout: 'scout.glb' };
+const FILES: Partial<Record<ClassId, string>> = {
+  scout: 'scout.glb',
+  engineer: 'engineer.glb',
+  guardian: 'guardian.glb',
+  shadow: 'shadow.glb',
+};
+/** Height per class (the Guardian stands a little taller, the Scout a touch leaner). */
+const HEIGHT: Partial<Record<ClassId, number>> = { guardian: 2.02, scout: 1.88 };
 
 export interface CharacterModel {
   scene: THREE.Object3D;
@@ -54,7 +61,7 @@ export function requestModel(cls: ClassId, onReady: (m: CharacterModel) => void)
         scene.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(scene);
         const h = Math.max(0.01, box.max.y - box.min.y);
-        const scale = TARGET_HEIGHT / h;
+        const scale = (HEIGHT[cls] ?? TARGET_HEIGHT) / h;
         const clip = (n: string) => gltf.animations.find((a) => a.name === n);
         const m: CharacterModel = { scene, clips: { idle: clip('idle'), walk: clip('walk'), run: clip('run') }, scale, lift: -box.min.y * scale };
         ready.set(cls, m);
