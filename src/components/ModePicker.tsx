@@ -15,7 +15,7 @@ export const MODES: Record<GameMode, { name: string; short: string; how: string;
   koth: {
     name: 'King of the Hill',
     short: 'Team vs team',
-    how: 'Hold the glowing hill alone to score a point a second. It moves every minute. Tag anyone, anywhere.',
+    how: 'Hold the glowing hill alone to score a point a second. It moves every minute. Shoot anyone, anywhere: no bump tags, fastest trigger wins.',
     color: '#ffc83d',
     icon: '👑',
   },

@@ -910,7 +910,9 @@ function pressTag(s: GameState, p: Player) {
 
 /** Running into someone you're allowed to tag tags them, no button needed. */
 function autoTag(s: GameState, p: Player) {
-  if (s.mode === 'zombies' || !canAct(s, p) || s.time < p.tagReadyAt) return; // (zombies bite instead)
+  // Capture the Flag only: halves decide who tags whom. With no halves (King of the Hill) a bump would
+  // be a coin flip, so there you tag by firing; zombies bite instead.
+  if (s.mode !== 'ctf' || !canAct(s, p) || s.time < p.tagReadyAt) return;
   meleeTag(s, p, AUTO_TAG_RANGE);
 }
 

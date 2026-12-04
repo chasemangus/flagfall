@@ -113,6 +113,26 @@ test('first team to the target wins', () => {
   assert.equal(s.scores.blue, 20);
 });
 
+test('no bump tags in King of the Hill: touching does nothing, FIRE up close tags', () => {
+  inputs.clear();
+  const s = createGame(two, 11, { mode: 'koth' });
+  run(s, COUNTDOWN_TIME + 0.1);
+  s.players.r.invulnUntil = s.players.b.invulnUntil = 0;
+  run(s, 2, () => {
+    put(s, 'r', 10, 6);
+    put(s, 'b', 11, 6);
+  });
+  assert.ok(s.players.r.alive && s.players.b.alive, 'a bump is not a tag');
+  put(s, 'r', 10, 6);
+  put(s, 'b', 11, 6);
+  s.players.r.fx = 1;
+  s.players.r.fz = 0;
+  press(s, 'r', { tagN: 1 });
+  step(s);
+  assert.equal(s.players.b.alive, false, 'FIRE at point-blank tags');
+  assert.equal(s.players.r.alive, true);
+});
+
 test('the core rules are off: no flag steals in King of the Hill', () => {
   inputs.clear();
   const s = createGame(two, 5, { mode: 'koth' });

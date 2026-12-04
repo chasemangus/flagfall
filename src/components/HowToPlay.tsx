@@ -50,7 +50,7 @@ export default function HowToPlay() {
             </li>
             <li>
               <b>👑 King of the Hill</b>: stand in the glowing ring with no enemies inside to score <b>1 point a second</b>. Both
-              teams inside means it’s contested and nobody scores. The hill moves every minute. Tag anyone, anywhere, no half rule.
+              teams inside means it’s contested and nobody scores. The hill moves every minute. Shoot anyone, anywhere (no half rule). Running into someone doesn’t tag them here, so hit FIRE first.
               First to the target (100 by default) wins.
             </li>
             <li>
