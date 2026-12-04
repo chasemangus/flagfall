@@ -9,7 +9,7 @@ const ui = Rajdhani({ subsets: ['latin'], weight: ['600', '700'], variable: '--f
 
 export const metadata: Metadata = {
   title: 'FLAGFALL',
-  description: 'Real-time multiplayer capture-the-core. 2–16 players, right in your browser.',
+  description: 'Real-time multiplayer capture-the-flag. 2–16 players, right in your browser.',
   appleWebApp: { capable: true, title: 'FLAGFALL', statusBarStyle: 'black-translucent' },
 };
 

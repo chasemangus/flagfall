@@ -2,7 +2,7 @@
   "name": "flagfall",
   "version": "1.0.0",
   "private": true,
-  "description": "FLAGFALL \u2013 real-time multiplayer capture-the-core for phones and desktops",
+  "description": "FLAGFALL \u2013 real-time multiplayer capture-the-flag for phones and desktops",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

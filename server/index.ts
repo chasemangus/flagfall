@@ -26,6 +26,26 @@ if (!URL || !KEY) {
   process.exit(1);
 }
 
+/** The server must use the SECRET (service-role) key: with the public key it silently sees no rooms. */
+function keyRole(key: string): string {
+  if (key.startsWith('sb_secret_')) return 'service_role';
+  if (key.startsWith('sb_publishable_')) return 'publishable';
+  try {
+    const payload = JSON.parse(Buffer.from(key.split('.')[1] ?? '', 'base64url').toString('utf8')) as { role?: string };
+    return payload.role ?? 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+const ROLE = keyRole(KEY);
+if (ROLE !== 'service_role' && ROLE !== 'unknown') {
+  console.error(
+    `SUPABASE_SERVICE_ROLE_KEY holds the ${ROLE} (public) key. The game server needs the SECRET key ` +
+      '(sb_secret_… or the legacy service_role key) from Supabase → Project Settings → API Keys.',
+  );
+  process.exit(1);
+}
+
 const sb: SupabaseClient = createClient(URL, KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
   realtime: { params: { eventsPerSecond: 200 } },
