@@ -3710,3 +3710,105 @@ h3 {
   background: var(--blue, #3b8bff);
   color: #fff;
 }
+
+/* Garage: swipe the runner to switch class */
+.class-swiper {
+  position: relative;
+  touch-action: pan-y; /* vertical scrolling still works; sideways swipes switch runner */
+  user-select: none;
+  -webkit-user-select: none;
+}
+.class-swiper .cs-stage {
+  will-change: transform;
+}
+.cs-name {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  text-align: center;
+  font-family: var(--display);
+  font-weight: 900;
+  font-size: 1.5rem;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 60%, transparent), 0 2px 6px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.cs-icon {
+  font-size: 1.2rem;
+}
+.cs-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  width: 40px;
+  height: 56px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(10, 12, 32, 0.45);
+  color: #fff;
+  font-size: 2rem;
+  line-height: 1;
+  opacity: 0.75;
+  cursor: pointer;
+}
+.cs-arrow:active {
+  opacity: 1;
+  background: color-mix(in srgb, var(--accent) 40%, rgba(10, 12, 32, 0.6));
+}
+.cs-arrow.l {
+  left: 6px;
+}
+.cs-arrow.r {
+  right: 6px;
+}
+.cs-dots {
+  position: absolute;
+  bottom: 10px;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.cs-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+  transition: all 0.2s;
+}
+.cs-dots span.on {
+  width: 22px;
+  border-radius: 6px;
+  background: var(--c);
+  box-shadow: 0 0 10px var(--c);
+}
+.cs-hint {
+  position: absolute;
+  bottom: 30px;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+  animation: cs-nudge 1.6s ease-in-out infinite;
+}
+@keyframes cs-nudge {
+  0%,
+  100% {
+    transform: translateX(-6px);
+  }
+  50% {
+    transform: translateX(6px);
+  }
+}
