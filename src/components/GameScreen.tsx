@@ -21,6 +21,7 @@ import {
   WARPS,
   PLATFORMS,
   RAMPS,
+  TAG_RANGE,
   TEAM_COLORS,
   TURRET_HEAT_MAX,
   TURRET_MOUNT_RANGE,
@@ -388,7 +389,26 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
   const t = v?.time ?? 0;
   const ready = (readyAt: number, cd: number) => (readyAt <= t ? 1 : Math.max(0, 1 - (readyAt - t) / cd));
   const secs = (readyAt: number) => Math.max(0, readyAt - t);
+  // Someone you could tag right now: the TAG button lights up.
+  const inReach =
+    !!me &&
+    me.alive &&
+    !me.carrying &&
+    !me.airborne &&
+    !!v?.players.some(
+      (o) =>
+        o.team !== me.team &&
+        o.alive &&
+        !o.hidden &&
+        !o.invuln &&
+        !o.field &&
+        !o.airborne &&
+        o.level === me.level &&
+        (o.carrying !== null || o.turret !== null || (me.team === 'red' ? o.x < 0 : o.x > 0)) &&
+        Math.hypot(o.x - me.x, o.z - me.z) <= TAG_RANGE,
+    );
   const tagBtn: ButtonState = {
+    hot: inReach,
     label: me?.carrying ? 'CARRYING' : 'TAG',
     icon: me?.carrying ? 'flag' : 'tag',
     ready: me ? ready(me.tagReadyAt, 0.9) : 1,

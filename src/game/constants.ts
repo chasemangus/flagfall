@@ -22,9 +22,13 @@ export const COUNTDOWN_TIME = 3.5;
 export const MATCH_TIME = 360;
 export const OVERTIME_TIME = 60;
 
-export const TAG_RANGE = 1.9;
+export const TAG_RANGE = 2.9; // centre-to-centre (bodies are 0.6 m radius, so ~1.7 m of reach)
 export const TAG_COOLDOWN = 0.9;
-export const WHIFF_COOLDOWN = 0.35;
+export const WHIFF_COOLDOWN = 0.25;
+/** A tag press stays armed this long and lands on the first enemy that comes into reach. */
+export const TAG_ASSIST_TIME = 0.45;
+/** Ticks of position history used to forgive network delay (~200 ms at 30 Hz). */
+export const TAG_TRAIL_TICKS = 6;
 export const RESPAWN_TIME = 3;
 export const RESPAWN_INVULN = 1.5;
 export const SHIELD_BREAK_INVULN = 0.6;

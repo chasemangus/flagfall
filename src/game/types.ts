@@ -66,6 +66,10 @@ export interface Player {
   lastInputAt: number;
   input: PlayerInput;
   lastTagN: number;
+  /** Buffered tag press: auto-tags the first enemy in reach until this time. */
+  tagArmedUntil?: number;
+  /** Recent positions [x0,z0,x1,z1,...], newest first, for lag-forgiving tags. */
+  trail?: number[];
   lastAbN: number;
   lastAb2N: number;
   lastUseN: number;

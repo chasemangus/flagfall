@@ -35,6 +35,8 @@ import {
   SPEED_BOOST_MULT,
   SPEED_BOOST_TIME,
   TAG_COOLDOWN,
+  TAG_ASSIST_TIME,
+  TAG_TRAIL_TICKS,
   TAG_RANGE,
   TRAP_MAX,
   TRAP_RADIUS,
@@ -566,6 +568,18 @@ function updateBolts(s: GameState) {
  * A tag is legal on the attacker's half of the map, or anywhere against a core carrier.
  * Core carriers cannot tag (they need escorts).
  */
+/**
+ * Closest the victim has been to the attacker over the last few ticks. Online,
+ * each player sees others slightly in the past, so a tag aimed at what you saw
+ * still lands.
+ */
+export function tagDist2(a: Player, v: Player) {
+  let d = dist2(a.x, a.z, v.x, v.z);
+  const t = v.trail;
+  if (t) for (let i = 0; i + 1 < t.length; i += 2) d = Math.min(d, dist2(a.x, a.z, t[i], t[i + 1]));
+  return d;
+}
+
 export function canTag(s: GameState, a: Player, v: Player) {
   return (
     !a.carrying &&
@@ -575,7 +589,7 @@ export function canTag(s: GameState, a: Player, v: Player) {
     v.alive &&
     !isInvuln(s, v) &&
     sameLayer(a, v) &&
-    dist2(a.x, a.z, v.x, v.z) <= TAG_RANGE * TAG_RANGE &&
+    tagDist2(a, v) <= TAG_RANGE * TAG_RANGE &&
     (onHalfOf(v.x, a.team) || v.carrying !== null || v.turret !== null)
   );
 }
@@ -644,14 +658,27 @@ function blinkTarget(s: GameState, p: Player, dist: number) {
   return null;
 }
 
-function tryTag(s: GameState, p: Player) {
-  if (!p.alive || isStunned(s, p) || s.time < p.tagReadyAt) return;
+/** Press TAG: arm the tag; it lands now or on the first enemy that comes into reach. */
+function pressTag(s: GameState, p: Player) {
+  if (!p.alive || isStunned(s, p)) return;
   if (isCloaked(s, p)) p.cloakUntil = s.time; // attacking reveals you
+  p.tagArmedUntil = Math.max(s.time, p.tagReadyAt) + TAG_ASSIST_TIME;
+  tryTag(s, p);
+}
+
+/** Attempt an armed tag. Returns true once it is used up (hit, decoy, block or whiff). */
+function tryTag(s: GameState, p: Player) {
+  if (!p.tagArmedUntil) return true;
+  if (!p.alive || isStunned(s, p) || p.carrying || p.flight) {
+    p.tagArmedUntil = 0;
+    return true;
+  }
+  if (s.time < p.tagReadyAt) return false;
   let best: Player | null = null;
   let bestD = Infinity;
   for (const v of Object.values(s.players)) {
     if (!canTag(s, p, v)) continue;
-    const d = dist2(p.x, p.z, v.x, v.z);
+    const d = tagDist2(p, v);
     if (d < bestD) {
       bestD = d;
       best = v;
@@ -662,23 +689,28 @@ function tryTag(s: GameState, p: Player) {
     (d) => d.team !== p.team && d.level === p.level && dist2(p.x, p.z, d.x, d.z) <= Math.min(bestD, TAG_RANGE * TAG_RANGE),
   );
   if (decoy) {
+    p.tagArmedUntil = 0;
     p.tagReadyAt = s.time + WHIFF_COOLDOWN;
     popDecoy(s, decoy, p.id);
-    return;
+    return true;
   }
   if (!best) {
+    if (s.time < p.tagArmedUntil) return false; // keep waiting for someone to come into reach
+    p.tagArmedUntil = 0;
     p.tagReadyAt = s.time + WHIFF_COOLDOWN;
     emit(s, { t: 'whiff', by: p.id });
-    return;
+    return true;
   }
+  p.tagArmedUntil = 0;
   p.tagReadyAt = s.time + TAG_COOLDOWN;
   if (best.shieldUntil > s.time) {
     best.shieldUntil = s.time;
     best.invulnUntil = s.time + SHIELD_BREAK_INVULN;
     emit(s, { t: 'shieldBlock', by: p.id, victim: best.id });
-    return;
+    return true;
   }
   tagPlayer(s, p, best);
+  return true;
 }
 
 function useAbility(s: GameState, p: Player, secondary: boolean) {
@@ -723,6 +755,7 @@ function useAbility(s: GameState, p: Player, secondary: boolean) {
         emit(s, { t: 'denied', by: p.id });
         return;
       }
+      p.trail = []; // teleported: no tagging the old spot
       s.decoys = s.decoys.filter((d) => d.owner !== p.id);
       s.decoys.push({
         id: s.nextId++,
@@ -828,6 +861,12 @@ export function step(s: GameState): GameEvent[] {
   const live = s.phase === 'playing' || s.phase === 'overtime';
 
   for (const p of players) {
+    // Remember where everyone was (lag-forgiving tags).
+    if (p.alive && !p.flight) {
+      const t = (p.trail ??= []);
+      t.unshift(p.x, p.z);
+      if (t.length > TAG_TRAIL_TICKS * 2) t.length = TAG_TRAIL_TICKS * 2;
+    } else if (p.trail?.length) p.trail = [];
     // Connection tracking (server-side truth; clients cannot claim to be connected)
     if (p.connected && s.time - p.lastInputAt > DISCONNECT_TIMEOUT) {
       p.connected = false;
@@ -939,6 +978,7 @@ export function step(s: GameState): GameEvent[] {
             p.x = r.x;
             p.z = r.z;
             p.warpReadyAt = s.time + WARP_COOLDOWN;
+            p.trail = [];
             break;
           }
           if (s.time < p.warpReadyAt) break;
@@ -954,6 +994,9 @@ export function step(s: GameState): GameEvent[] {
     if (p.input.tagN > p.lastTagN) {
       p.lastTagN = p.input.tagN;
       if (p.turret !== null) fireTurret(s, p);
+      else pressTag(s, p);
+    } else if (p.tagArmedUntil) {
+      if (p.turret !== null) p.tagArmedUntil = 0;
       else tryTag(s, p);
     }
     if (p.input.abN > p.lastAbN) {

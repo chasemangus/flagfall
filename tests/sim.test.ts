@@ -75,6 +75,7 @@ function teleport(s: GameState, id: string, x: number, z: number, level: 0 | 1 |
   s.players[id].x = x;
   s.players[id].z = z;
   s.players[id].level = level;
+  s.players[id].trail = [];
 }
 
 console.log('FLAGFALL simulation tests');
@@ -149,7 +150,7 @@ test('tagging a carrier drops the core; owner touching it returns it', () => {
   run(s, DT * 2);
   assert.equal(s.players.r.carrying, 'blue');
   teleport(s, 'r', 10, 5);
-  teleport(s, 'b', 11.7, 5); // in tag range (1.9) but outside touch-return range (1.3)
+  teleport(s, 'b', 11.7, 5); // in tag range but outside touch-return range (1.3)
   press(s, 'b', { tagN: 1 });
   run(s, DT * 2);
   assert.equal(s.players.r.alive, false);
@@ -179,7 +180,49 @@ test('out-of-range tag is a whiff with a short cooldown', () => {
   press(s, 'b', { tagN: 1 });
   run(s, DT * 2);
   assert.equal(s.players.r.alive, true);
+  assert.ok(s.players.b.tagArmedUntil! > s.time, 'press stays armed for a moment');
+  run(s, 0.5);
+  assert.equal(s.players.r.alive, true);
+  assert.equal(s.players.b.tagArmedUntil, 0, 'then it whiffs');
   assert.ok(s.players.b.tagReadyAt > s.time);
+});
+
+test('tag reaches a body-length away (not just touching)', () => {
+  const s = duel();
+  teleport(s, 'r', 10, 5);
+  teleport(s, 'b', 12.7, 5);
+  press(s, 'b', { tagN: 1 });
+  run(s, DT * 2);
+  assert.equal(s.players.r.alive, false);
+});
+
+test('an early tag press lands when the runner comes into reach', () => {
+  const s = duel();
+  teleport(s, 'r', 6, 5);
+  teleport(s, 'b', 12, 5);
+  press(s, 'b', { tagN: 1 }); // 6 m away: too far right now
+  run(s, DT * 2);
+  assert.equal(s.players.r.alive, true);
+  press(s, 'r', { mx: 1, mz: 0 }); // red runs into blue
+  for (let i = 0; i < 12 && s.players.r.alive; i++) {
+    press(s, 'b', {});
+    step(s);
+  }
+  assert.equal(s.players.r.alive, false, 'buffered tag landed without a second tap');
+  assert.equal(s.players.b.stats.tags, 1);
+});
+
+test('tags forgive a little network delay (runner just slipped out of reach)', () => {
+  const s = duel();
+  teleport(s, 'r', 10, 5);
+  teleport(s, 'b', 12.5, 5);
+  press(s, 'r', { mx: -1, mz: 0 }); // red runs away
+  for (let i = 0; i < 3; i++) step(s);
+  const gap = Math.hypot(s.players.r.x - s.players.b.x, s.players.r.z - s.players.b.z);
+  assert.ok(gap > 2.9, `now out of reach (${gap.toFixed(2)})`);
+  press(s, 'b', { tagN: 1 });
+  step(s);
+  assert.equal(s.players.r.alive, false);
 });
 
 test('respawn after 3s with brief invulnerability', () => {
@@ -494,7 +537,7 @@ test('no tagging between floors; cores dropped upstairs stay upstairs', () => {
   press(s, 'r', { tagN: 1 });
   run(s, DT * 2);
   assert.equal(s.players.b.alive, true, 'cannot tag someone on the floor above');
-  teleport(s, 'r', -8, -15.3, 1); // in tag range (1.9) but outside touch-return range (1.3)
+  teleport(s, 'r', -8, -15.3, 1); // in tag range but outside touch-return range (1.3)
   run(s, 1);
   press(s, 'r', { tagN: 2 });
   run(s, DT * 2);

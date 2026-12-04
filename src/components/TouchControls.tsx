@@ -11,6 +11,8 @@ export interface ButtonState {
   ready: number; // 0..1 cooldown progress (1 = ready)
   secs?: number; // seconds left on the cooldown
   disabled?: boolean;
+  /** A target is in reach: pulse to say "tap now". */
+  hot?: boolean;
 }
 
 interface Props {
@@ -195,7 +197,7 @@ function ActionButton({ cls, state, onPress, big }: { cls: string; state: Button
       type="button"
       className={`action-btn ${cls} ${!cooling && !state.disabled ? 'is-ready' : ''} ${cooling ? 'is-cooling' : ''} ${
         state.disabled ? 'is-disabled' : ''
-      } ${fired ? 'fired' : ''}`}
+      } ${fired ? 'fired' : ''} ${state.hot && !state.disabled ? 'is-hot' : ''}`}
       onPointerDown={(e) => {
         e.preventDefault();
         onPress();

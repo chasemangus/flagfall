@@ -291,7 +291,7 @@ test('client reload mid-match resumes with a fresh client (press counters contin
   assert.equal(fresh.status(h.now), 'live');
   const before = h.runner.state.players.r1.tagReadyAt;
   fresh.press('tag');
-  h.advance(300);
+  h.advance(800); // an unanswered press stays armed ~0.45 s, then whiffs
   assert.ok(h.runner.state.players.r1.tagReadyAt > before, 'new presses after reload still register');
 });
 

@@ -1691,6 +1691,19 @@ h3 {
 .action-btn.fired {
   animation: fired 0.45s ease-out;
 }
+.action-btn.is-hot:not(.fired) {
+  animation: tag-hot 0.6s ease-in-out infinite alternate;
+}
+@keyframes tag-hot {
+  from {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.7), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  }
+  to {
+    transform: scale(1.1);
+    box-shadow: 0 0 0 9px rgba(255, 255, 255, 0), 0 0 22px rgba(255, 255, 255, 0.55), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  }
+}
 @keyframes fired {
   0% {
     transform: scale(1.18);
