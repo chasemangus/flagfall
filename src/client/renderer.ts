@@ -112,7 +112,23 @@ export class Renderer {
   >();
   private boltObjs = new Map<
     number,
-    { group: THREE.Group; streak: THREE.Object3D[]; len: number; speed: number; color: number; life: number; bx: number; by: number; bz: number; age: number }
+    {
+      group: THREE.Group;
+      streak: THREE.Object3D[];
+      len: number;
+      speed: number;
+      color: number;
+      life: number;
+      bx: number;
+      by: number;
+      bz: number;
+      age: number;
+      /** Drawn this much higher than the simulated shot, so it flies level with the gun barrel. */
+      lift: number;
+      /** Sideways gap from the shot's line to the muzzle at launch; it closes over the first few metres. */
+      sx: number;
+      sz: number;
+    }
   >();
   /** Unit tube lying along +Z from z = -1 (tail) to 0 (head): laser streaks are scaled copies of it. */
   private streakGeo = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, -0.5);
@@ -2252,7 +2268,24 @@ export class Renderer {
           len = w.id === 'twin' ? 1.3 : 1.7;
         }
         this.scene.add(group);
-        o = { group, streak, len, speed: Math.hypot(b.vx, b.vy, b.vz), color, life: 0, bx: b.x, by: b.y, bz: b.z, age: 0 };
+        // start at the shooter's muzzle: same height as the barrel, and from the gun hand's side
+        let lift = 0;
+        let sx = 0;
+        let sz = 0;
+        const m = w ? this.avatars.get(b.owner)?.av.muzzleWorld(new THREE.Vector3()) : null;
+        if (m) {
+          lift = Math.max(0, Math.min(1.1, m.y - b.y));
+          const sp = Math.hypot(b.vx, b.vz) || 1;
+          const ux = b.vx / sp;
+          const uz = b.vz / sp;
+          const dx = m.x - b.x;
+          const dz = m.z - b.z;
+          const along = dx * ux + dz * uz;
+          sx = dx - ux * along;
+          sz = dz - uz * along;
+          if (Math.hypot(sx, sz) > 1.2) sx = sz = 0;
+        } else if (w) lift = 0.45;
+        o = { group, streak, len, speed: Math.hypot(b.vx, b.vy, b.vz), color, life: 0, bx: b.x, by: b.y, bz: b.z, age: 0, lift, sx, sz };
         this.boltObjs.set(b.id, o);
       }
       // New server position? rebase; otherwise extrapolate between snapshots.
@@ -2265,7 +2298,8 @@ export class Renderer {
       o.life += dt;
       const age = Math.min(o.age, 0.25);
       const g = o.group;
-      g.position.set(b.x + b.vx * age, b.y + b.vy * age, b.z + b.vz * age);
+      const side = Math.max(0, 1 - o.life / 0.3);
+      g.position.set(b.x + b.vx * age + o.sx * side, b.y + b.vy * age + o.lift, b.z + b.vz * age + o.sz * side);
       g.lookAt(g.position.x + b.vx, g.position.y + b.vy, g.position.z + b.vz);
       // the streak grows out of the muzzle instead of appearing behind it, and flickers slightly
       const L = Math.min(o.len, 0.15 + o.life * o.speed) * (0.92 + Math.random() * 0.16);
@@ -3277,7 +3311,10 @@ export class Renderer {
       }
       if (e.t === 'beam') {
         const w = weaponOf(view.players.find((x) => x.id === e.by)?.weapon ?? 'lance');
-        this.addBeam(e.x0, e.y0 + 0.3, e.z0, e.x1, e.y1 + 0.3, e.z1, w.color ?? TEAM_COLORS[e.team].glowHex);
+        // the beam leaves the gun's muzzle and stays level with it
+        const m = this.avatars.get(e.by)?.av.muzzleWorld(new THREE.Vector3());
+        const lift = m ? Math.max(0, Math.min(1.1, m.y - e.y0)) : 0.3;
+        this.addBeam(m?.x ?? e.x0, m?.y ?? e.y0 + lift, m?.z ?? e.z0, e.x1, e.y1 + lift, e.z1, w.color ?? TEAM_COLORS[e.team].glowHex);
       }
       if (e.t === 'explosion') {
         const c = weaponOf('nova').color ?? 0xc04dff;
