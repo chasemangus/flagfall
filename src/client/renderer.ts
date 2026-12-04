@@ -110,8 +110,16 @@ export class Renderer {
     number,
     { head: THREE.Group; guns: THREE.Group; glow: THREE.MeshStandardMaterial; tips: THREE.MeshStandardMaterial; ring: THREE.Mesh; yaw: number; pitch: number }
   >();
-  private boltObjs = new Map<number, { mesh: THREE.Mesh; bx: number; by: number; bz: number; age: number }>();
-  private boltGeo = new THREE.SphereGeometry(0.22, 10, 8);
+  private boltObjs = new Map<
+    number,
+    { group: THREE.Group; streak: THREE.Object3D[]; len: number; speed: number; color: number; life: number; bx: number; by: number; bz: number; age: number }
+  >();
+  /** Unit tube lying along +Z from z = -1 (tail) to 0 (head): laser streaks are scaled copies of it. */
+  private streakGeo = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, -0.5);
+  private orbGeo = new THREE.SphereGeometry(1, 14, 10);
+  private fxMats = new Map<string, THREE.Material>();
+  /** Short-lived glow sprites: muzzle flashes and impact flashes. */
+  private flashes: { sprite: THREE.Sprite; age: number; dur: number; size: number; grow: number }[] = [];
   /** Beam Lance shots: short-lived glowing lines. */
   private beams: { core: THREE.Mesh; glow: THREE.Mesh; age: number }[] = [];
   private beamGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
@@ -193,7 +201,8 @@ export class Renderer {
     this.points = new THREE.Points(
       pg,
       new THREE.PointsMaterial({
-        size: 0.28,
+        size: 0.3,
+        map: this.radialGlow(), // soft round embers rather than hard squares
         vertexColors: true,
         transparent: true,
         depthWrite: false,
@@ -2133,14 +2142,58 @@ export class Renderer {
     }
   }
 
+  /** A shared additive material per colour and kind (bolts come and go many times a second). */
+  private fxMat(kind: 'core' | 'glow' | 'halo', color: number) {
+    const key = `${kind}:${color}`;
+    let m = this.fxMats.get(key);
+    if (!m) {
+      const base = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } as const;
+      m =
+        kind === 'halo'
+          ? new THREE.SpriteMaterial({ ...base, map: this.radialGlow(), color, opacity: 0.95 })
+          : new THREE.MeshBasicMaterial({ ...base, color: kind === 'core' ? 0xffffff : color, opacity: kind === 'core' ? 1 : 0.55 });
+      this.fxMats.set(key, m);
+    }
+    return m;
+  }
+
+  /** A glow that pops and fades: muzzle flashes, impacts. */
+  flash(x: number, y: number, z: number, color: number, size = 1, dur = 0.12, grow = 1.6) {
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.radialGlow(), color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    sprite.position.set(x, y, z);
+    sprite.scale.setScalar(size);
+    this.scene.add(sprite);
+    this.flashes.push({ sprite, age: 0, dur, size, grow });
+  }
+
+  private updateFlashes(dt: number) {
+    for (let i = this.flashes.length - 1; i >= 0; i--) {
+      const f = this.flashes[i];
+      f.age += dt;
+      const k = f.age / f.dur;
+      if (k >= 1) {
+        this.scene.remove(f.sprite);
+        f.sprite.material.dispose();
+        this.flashes.splice(i, 1);
+        continue;
+      }
+      f.sprite.scale.setScalar(f.size * (1 + (f.grow - 1) * k));
+      f.sprite.material.opacity = 1 - k * k;
+    }
+  }
+
   private syncBolts(list: Bolt[], dt: number) {
     const ids = new Set(list.map((b) => b.id));
     for (const [id, o] of this.boltObjs) {
       if (!ids.has(id)) {
-        const p = o.mesh.position;
-        this.burst(p.x, p.y, p.z, (o.mesh.material as THREE.MeshBasicMaterial).color.getHex(), 14, 4, 4);
-        this.scene.remove(o.mesh);
-        (o.mesh.material as THREE.Material).dispose();
+        // impact: a bright pop plus a spray of embers
+        const p = o.group.position;
+        this.flash(p.x, p.y, p.z, o.color, 0.9, 0.16, 2.2);
+        this.flash(p.x, p.y, p.z, 0xffffff, 0.35, 0.1, 1.8);
+        this.burst(p.x, p.y, p.z, o.color, 12, 4, 4);
+        this.scene.remove(o.group);
         this.boltObjs.delete(id);
       }
     }
@@ -2149,14 +2202,57 @@ export class Renderer {
       if (!o) {
         const w = b.turret === null ? weaponOf(b.weapon) : null;
         const color = w?.color ?? TEAM_COLORS[b.team].glowHex;
-        const mesh = new THREE.Mesh(this.boltGeo, new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending }));
-        if (!w) mesh.scale.set(1, 1, 2.2);
-        else if (w.id === 'cryo') mesh.scale.set(1.1, 1.1, 1.6); // fat icy orb
-        else if (w.id === 'scatter') mesh.scale.set(0.45, 0.45, 1.6); // small pellets
-        else if (w.id === 'nova') mesh.scale.set(1.7, 1.7, 1.7); // big plasma bomb
-        else mesh.scale.set(0.6, 0.6, 3); // thin laser streak
-        this.scene.add(mesh);
-        o = { mesh, bx: b.x, by: b.y, bz: b.z, age: 0 };
+        const group = new THREE.Group();
+        const streak: THREE.Object3D[] = [];
+        const tube = (kind: 'core' | 'glow', r: number) => {
+          const m = new THREE.Mesh(this.streakGeo, this.fxMat(kind, color));
+          m.scale.set(r, r, 1);
+          m.renderOrder = 3;
+          group.add(m);
+          streak.push(m);
+        };
+        const halo = (size: number) => {
+          const sp = new THREE.Sprite(this.fxMat('halo', color) as THREE.SpriteMaterial);
+          sp.scale.setScalar(size);
+          group.add(sp);
+        };
+        const orb = (r: number, kind: 'core' | 'glow') => {
+          const m = new THREE.Mesh(this.orbGeo, this.fxMat(kind, color));
+          m.scale.setScalar(r);
+          group.add(m);
+        };
+        let len = 1.7;
+        if (!w) {
+          // turret cannon: a thick, long bolt
+          tube('glow', 0.17);
+          tube('core', 0.055);
+          halo(1.1);
+          len = 2.4;
+        } else if (w.id === 'cryo') {
+          orb(0.12, 'core');
+          orb(0.26, 'glow');
+          tube('glow', 0.16);
+          halo(1.3);
+          len = 0.9;
+        } else if (w.id === 'nova') {
+          orb(0.2, 'core');
+          orb(0.42, 'glow');
+          halo(2.3);
+          tube('glow', 0.22);
+          len = 1.1;
+        } else if (w.id === 'scatter') {
+          tube('glow', 0.07);
+          tube('core', 0.022);
+          halo(0.45);
+          len = 0.7;
+        } else {
+          tube('glow', 0.11);
+          tube('core', 0.032);
+          halo(0.7);
+          len = w.id === 'twin' ? 1.3 : 1.7;
+        }
+        this.scene.add(group);
+        o = { group, streak, len, speed: Math.hypot(b.vx, b.vy, b.vz), color, life: 0, bx: b.x, by: b.y, bz: b.z, age: 0 };
         this.boltObjs.set(b.id, o);
       }
       // New server position? rebase; otherwise extrapolate between snapshots.
@@ -2166,13 +2262,15 @@ export class Renderer {
         o.bz = b.z;
         o.age = 0;
       } else o.age += dt;
+      o.life += dt;
       const age = Math.min(o.age, 0.25);
-      o.mesh.position.set(b.x + b.vx * age, b.y + b.vy * age, b.z + b.vz * age);
-      o.mesh.lookAt(o.mesh.position.x + b.vx, o.mesh.position.y + b.vy, o.mesh.position.z + b.vz);
-      if (Math.random() < 0.9) {
-        const c = b.turret === null ? (weaponOf(b.weapon).color ?? TEAM_COLORS[b.team].hex) : TEAM_COLORS[b.team].hex;
-        this.burst(o.mesh.position.x, o.mesh.position.y, o.mesh.position.z, c, 1, 0.6, 0);
-      }
+      const g = o.group;
+      g.position.set(b.x + b.vx * age, b.y + b.vy * age, b.z + b.vz * age);
+      g.lookAt(g.position.x + b.vx, g.position.y + b.vy, g.position.z + b.vz);
+      // the streak grows out of the muzzle instead of appearing behind it, and flickers slightly
+      const L = Math.min(o.len, 0.15 + o.life * o.speed) * (0.92 + Math.random() * 0.16);
+      for (const m of o.streak) m.scale.z = L;
+      if (Math.random() < 0.35) this.burst(g.position.x, g.position.y, g.position.z, o.color, 1, 0.5, 0);
     }
   }
 
@@ -2195,6 +2293,8 @@ export class Renderer {
       return m;
     };
     this.beams.push({ core: make(0.05, 0xffffff, 1), glow: make(0.17, color, 0.7), age: 0 });
+    this.flash(x0, y0, z0, color, 0.9, 0.1, 1.5);
+    this.flash(x1, y1, z1, color, 1.1, 0.2, 2.2);
     this.burst(x1, y1, z1, color, 16, 4, 2);
     for (let k = 0; k <= 1; k += 0.125) this.burst(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, z0 + (z1 - z0) * k, color, 1, 1.2, 0);
   }
@@ -3167,7 +3267,13 @@ export class Renderer {
         const a = this.avatars.get(e.by)?.av;
         a?.shoot();
         const pv = view.players.find((x) => x.id === e.by);
-        if (pv && !pv.hidden) this.burst(pv.x + pv.fx * 0.75, pv.y + 1.3, pv.z + pv.fz * 0.75, weaponOf(pv.weapon).color ?? TEAM_COLORS[pv.team].glowHex, 8, 3, 1);
+        if (pv && !pv.hidden) {
+          const c = weaponOf(pv.weapon).color ?? TEAM_COLORS[pv.team].glowHex;
+          const m = a?.muzzleWorld(new THREE.Vector3()) ?? new THREE.Vector3(pv.x + pv.fx * 0.75, pv.y + 1.3, pv.z + pv.fz * 0.75);
+          this.flash(m.x, m.y, m.z, c, 0.8, 0.09, 1.5);
+          this.flash(m.x, m.y, m.z, 0xffffff, 0.3, 0.06, 1.4);
+          this.burst(m.x, m.y, m.z, c, 4, 2.5, 1);
+        }
       }
       if (e.t === 'beam') {
         const w = weaponOf(view.players.find((x) => x.id === e.by)?.weapon ?? 'lance');
@@ -3608,6 +3714,7 @@ export class Renderer {
     }
 
     this.updateParticles(dt);
+    this.updateFlashes(dt);
     this.updateCamera(me, dt);
     this.renderer.render(this.scene, this.camera);
   }

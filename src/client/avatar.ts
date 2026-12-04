@@ -111,6 +111,15 @@ export class Avatar {
     if (!this.disposed) this.useModel(m);
   };
   private static tmpV = new THREE.Vector3();
+  private muzzle: THREE.Object3D | null = null;
+
+  /** Where shots leave the barrel, in world space (null when the gun isn't showing). */
+  muzzleWorld(out: THREE.Vector3): THREE.Vector3 | null {
+    if (!this.root.visible || !this.gun.visible || this.opts.zombie) return null;
+    this.root.updateMatrixWorld(true);
+    if (this.muzzle) return this.muzzle.getWorldPosition(out);
+    return this.gun.localToWorld(out.set(0, 0.03, 0.5));
+  }
   private readonly onGun = (m: GunModel) => {
     if (!this.disposed) this.useGun(m);
   };
@@ -133,6 +142,7 @@ export class Avatar {
     const glow = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), tip);
     glow.position.copy(m.muzzle).multiplyScalar(len).add(inst.group.position);
     this.gun.add(glow);
+    this.muzzle = glow;
     this.gunTip = tip;
   }
   private zSkin?: THREE.MeshStandardMaterial;
