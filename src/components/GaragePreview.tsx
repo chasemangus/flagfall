@@ -7,7 +7,19 @@ import { effectById } from '../game/cosmetics';
 import type { ClassId, PlayerView, Team } from '../game/types';
 
 /** Rotating 3D preview of a runner with a given class / skin / trail. */
-export default function GaragePreview({ cls, skin, effect, team }: { cls: ClassId; skin: string; effect: string; team: Team }) {
+export default function GaragePreview({
+  cls,
+  skin,
+  effect,
+  team,
+  weapon,
+}: {
+  cls: ClassId;
+  skin: string;
+  effect: string;
+  team: Team;
+  weapon?: string;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current!;
@@ -43,7 +55,7 @@ export default function GaragePreview({ cls, skin, effect, team }: { cls: ClassI
     );
     ring.rotation.x = Math.PI / 2;
     scene.add(ring);
-    const av = new Avatar({ team, cls, skin, relation: 'preview', castShadows: false });
+    const av = new Avatar({ team, cls, skin, weapon, relation: 'preview', castShadows: false });
     scene.add(av.root);
 
     // tiny particle trail preview
@@ -89,6 +101,7 @@ export default function GaragePreview({ cls, skin, effect, team }: { cls: ClassI
     let last = performance.now();
     let t = 0;
     let acc = 0;
+    let lastShot = 0;
     const resize = () => {
       const w = canvas.clientWidth || 260;
       const h = canvas.clientHeight || 260;
@@ -106,6 +119,11 @@ export default function GaragePreview({ cls, skin, effect, team }: { cls: ClassI
       view.fx = Math.sin(a);
       view.fz = Math.cos(a);
       view.moving = Math.sin(t * 0.5) > -0.3;
+      // show the blaster off: a shot every couple of seconds while standing
+      if (!view.moving && t - lastShot > 1.6) {
+        lastShot = t;
+        av.shoot();
+      }
       av.update(view, dt, t, { viewer: team, celebrate: false, showLabel: false, friendlyDecoy: false });
       // trail
       if (fx.rate > 0 && view.moving) {
@@ -141,6 +159,6 @@ export default function GaragePreview({ cls, skin, effect, team }: { cls: ClassI
       av.dispose();
       renderer.dispose();
     };
-  }, [cls, skin, effect, team]);
+  }, [cls, skin, effect, team, weapon]);
   return <canvas ref={ref} className="garage-canvas" />;
 }

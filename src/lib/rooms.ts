@@ -11,6 +11,7 @@ export interface RoomPlayer {
   team: Team;
   class: ClassId;
   skin?: string;
+  weapon?: string;
   effect?: string;
   ready: boolean;
   joined_at: string;
@@ -49,8 +50,15 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
 export const createRoom = (name: string) => rpc<string>('ff_create_room', { p_name: name });
 export const joinRoom = (code: string, name: string) => rpc<RoomState>('ff_join_room', { p_code: code, p_name: name });
 export const getRoom = (code: string) => rpc<RoomState>('ff_get_room', { p_code: code });
-export const setLoadout = (code: string, team: Team, cls: ClassId, skin?: string, effect?: string) =>
-  rpc<void>('ff_set_loadout', { p_code: code, p_team: team, p_class: cls, p_skin: skin ?? null, p_effect: effect ?? null });
+export const setLoadout = (code: string, team: Team, cls: ClassId, skin?: string, effect?: string, weapon?: string) =>
+  rpc<void>('ff_set_loadout', {
+    p_code: code,
+    p_team: team,
+    p_class: cls,
+    p_skin: skin ?? null,
+    p_effect: effect ?? null,
+    ...(weapon ? { p_weapon: weapon } : {}),
+  });
 export const setReady = (code: string, ready: boolean) => rpc<void>('ff_set_ready', { p_code: code, p_ready: ready });
 export const setRoomOptions = (code: string, teamSize: number, botSkill: string) =>
   rpc<void>('ff_set_room_options', { p_code: code, p_team_size: teamSize, p_bot_skill: botSkill });

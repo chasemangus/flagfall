@@ -1,5 +1,6 @@
 'use client';
 
+import { weaponOf } from '../game/weapons';
 import * as THREE from 'three';
 import {
   BASE_POS,
@@ -98,6 +99,9 @@ export class Renderer {
   >();
   private boltObjs = new Map<number, { mesh: THREE.Mesh; bx: number; by: number; bz: number; age: number }>();
   private boltGeo = new THREE.SphereGeometry(0.22, 10, 8);
+  /** Beam Lance shots: short-lived glowing lines. */
+  private beams: { core: THREE.Mesh; glow: THREE.Mesh; age: number }[] = [];
+  private beamGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
   private disposed = false;
   private T: Theme;
 
@@ -1982,12 +1986,13 @@ export class Renderer {
     for (const b of list) {
       let o = this.boltObjs.get(b.id);
       if (!o) {
-        const mesh = new THREE.Mesh(
-          this.boltGeo,
-          new THREE.MeshBasicMaterial({ color: TEAM_COLORS[b.team].glowHex, transparent: true, blending: THREE.AdditiveBlending }),
-        );
-        if (b.turret === null) mesh.scale.set(0.6, 0.6, 3); // hand blaster: thin laser streak
-        else mesh.scale.set(1, 1, 2.2);
+        const w = b.turret === null ? weaponOf(b.weapon) : null;
+        const color = w?.color ?? TEAM_COLORS[b.team].glowHex;
+        const mesh = new THREE.Mesh(this.boltGeo, new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending }));
+        if (!w) mesh.scale.set(1, 1, 2.2);
+        else if (w.id === 'cryo') mesh.scale.set(1.1, 1.1, 1.6); // fat icy orb
+        else if (w.id === 'scatter') mesh.scale.set(0.45, 0.45, 1.6); // small pellets
+        else mesh.scale.set(0.6, 0.6, 3); // thin laser streak
         this.scene.add(mesh);
         o = { mesh, bx: b.x, by: b.y, bz: b.z, age: 0 };
         this.boltObjs.set(b.id, o);
@@ -2002,7 +2007,52 @@ export class Renderer {
       const age = Math.min(o.age, 0.25);
       o.mesh.position.set(b.x + b.vx * age, b.y + b.vy * age, b.z + b.vz * age);
       o.mesh.lookAt(o.mesh.position.x + b.vx, o.mesh.position.y + b.vy, o.mesh.position.z + b.vz);
-      if (Math.random() < 0.9) this.burst(o.mesh.position.x, o.mesh.position.y, o.mesh.position.z, TEAM_COLORS[b.team].hex, 1, 0.6, 0);
+      if (Math.random() < 0.9) {
+        const c = b.turret === null ? (weaponOf(b.weapon).color ?? TEAM_COLORS[b.team].hex) : TEAM_COLORS[b.team].hex;
+        this.burst(o.mesh.position.x, o.mesh.position.y, o.mesh.position.z, c, 1, 0.6, 0);
+      }
+    }
+  }
+
+  private addBeam(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: number) {
+    const a = new THREE.Vector3(x0, y0, z0);
+    const b = new THREE.Vector3(x1, y1, z1);
+    const len = a.distanceTo(b);
+    if (len < 0.05) return;
+    const mid = a.clone().add(b).multiplyScalar(0.5);
+    const make = (r: number, c: number, op: number) => {
+      const m = new THREE.Mesh(
+        this.beamGeo,
+        new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false }),
+      );
+      m.scale.set(r, len, r);
+      m.position.copy(mid);
+      // cylinders stand along +y: tip them onto the beam direction
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+      this.scene.add(m);
+      return m;
+    };
+    this.beams.push({ core: make(0.05, 0xffffff, 1), glow: make(0.17, color, 0.7), age: 0 });
+    this.burst(x1, y1, z1, color, 16, 4, 2);
+    for (let k = 0; k <= 1; k += 0.125) this.burst(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, z0 + (z1 - z0) * k, color, 1, 1.2, 0);
+  }
+
+  private updateBeams(dt: number) {
+    for (let i = this.beams.length - 1; i >= 0; i--) {
+      const bm = this.beams[i];
+      bm.age += dt;
+      const k = 1 - bm.age / 0.32;
+      if (k <= 0) {
+        for (const m of [bm.core, bm.glow]) {
+          this.scene.remove(m);
+          (m.material as THREE.Material).dispose();
+        }
+        this.beams.splice(i, 1);
+        continue;
+      }
+      (bm.core.material as THREE.MeshBasicMaterial).opacity = k;
+      (bm.glow.material as THREE.MeshBasicMaterial).opacity = 0.7 * k;
+      bm.glow.scale.x = bm.glow.scale.z = 0.17 * (0.6 + k * 0.4);
     }
   }
 
@@ -2889,7 +2939,18 @@ export class Renderer {
         const a = this.avatars.get(e.by)?.av;
         a?.shoot();
         const pv = view.players.find((x) => x.id === e.by);
-        if (pv && !pv.hidden) this.burst(pv.x + pv.fx * 0.75, pv.y + 1.3, pv.z + pv.fz * 0.75, TEAM_COLORS[pv.team].glowHex, 8, 3, 1);
+        if (pv && !pv.hidden) this.burst(pv.x + pv.fx * 0.75, pv.y + 1.3, pv.z + pv.fz * 0.75, weaponOf(pv.weapon).color ?? TEAM_COLORS[pv.team].glowHex, 8, 3, 1);
+      }
+      if (e.t === 'beam') {
+        const w = weaponOf(view.players.find((x) => x.id === e.by)?.weapon ?? 'lance');
+        this.addBeam(e.x0, e.y0 + 0.3, e.z0, e.x1, e.y1 + 0.3, e.z1, w.color ?? TEAM_COLORS[e.team].glowHex);
+      }
+      if (e.t === 'frozen') {
+        const pv = view.players.find((x) => x.id === e.victim);
+        if (pv && !pv.hidden) {
+          this.burst(pv.x, pv.y + 1.2, pv.z, 0xbff4ff, 26, 3.5, 2);
+          this.ring(pv.x, pv.z, 0x9fe8ff, 2.2, 0.5, pv.y);
+        }
       }
       if (e.t === 'zapped') {
         const pv = view.players.find((x) => x.id === e.victim);
@@ -3071,7 +3132,7 @@ export class Renderer {
       let entry = this.avatars.get(p.id);
       if (!entry) {
         const relation = p.id === this.myId ? 'me' : p.team === view.viewer ? 'friend' : 'enemy';
-        const av = new Avatar({ team: p.team, cls: p.cls, skin: p.skin, relation, castShadows: this.shadows });
+        const av = new Avatar({ team: p.team, cls: p.cls, skin: p.skin, weapon: p.weapon, relation, castShadows: this.shadows });
         this.scene.add(av.root);
         entry = { av, seen: true };
         this.avatars.set(p.id, entry);
@@ -3211,6 +3272,7 @@ export class Renderer {
     }
     this.syncTurrets(view.turrets, view, dt);
     this.syncBolts(view.bolts, dt);
+    this.updateBeams(dt);
     this.syncBarriers(view.barriers);
     this.syncTraps(view.traps, view);
 

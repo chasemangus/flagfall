@@ -2,6 +2,7 @@
 
 // Character models + animation. Used by the in-game renderer and the Garage preview.
 
+import { weaponOf, type WeaponDef } from '../game/weapons';
 import * as THREE from 'three';
 import { CLASSES, TEAM_COLORS } from '../game/constants';
 import { skinById } from '../game/cosmetics';
@@ -13,6 +14,8 @@ export interface AvatarOpts {
   team: Team;
   cls: ClassId;
   skin: string;
+  /** Hand blaster model (see weapons.ts); defaults to the Pulse Blaster. */
+  weapon?: string;
   relation: Relation;
   castShadows: boolean;
 }
@@ -64,6 +67,8 @@ export class Avatar {
   private shield: THREE.Mesh;
   private field: THREE.Mesh;
   private stun = new THREE.Group();
+  /** Cryo Ray: a block of ice around a frozen player. */
+  private ice: THREE.Group = new THREE.Group();
   private marker: THREE.Mesh | null = null;
   private ring: THREE.Mesh;
   private blob: THREE.Mesh;
@@ -168,18 +173,10 @@ export class Avatar {
       mesh(new THREE.SphereGeometry(0.095 * heavy, 10, 8), metal, 0, -0.5, 0.01, arm); // glove
     }
 
-    // Hand blaster in the right glove: grip down, body and barrel forward (+z), team-glow emitter.
+    // Hand blaster in the right glove: grip down, body and barrel forward (+z). Each gun has its own shape.
     this.gun.position.set(0, -0.52, 0.04);
     this.armR.add(this.gun);
-    const gunMetal = M({ color: 0x2a2f3d, metalness: 0.7, roughness: 0.32 });
-    mesh(box(0.06, 0.15, 0.08), gunMetal, 0, -0.06, -0.02, this.gun).rotation.x = 0.25; // grip
-    mesh(box(0.09, 0.1, 0.3), gunMetal, 0, 0.03, 0.1, this.gun); // body
-    mesh(box(0.095, 0.03, 0.2), glow, 0, 0.085, 0.08, this.gun); // glowing top strip
-    const barrel = mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.18, 10), plate, 0, 0.03, 0.32, this.gun);
-    barrel.rotation.x = Math.PI / 2;
-    this.gunTip = M({ color: team.glowHex, emissive: team.glowHex, emissiveIntensity: 2.2 });
-    const tip = mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.04, 10), this.gunTip, 0, 0.03, 0.42, this.gun);
-    tip.rotation.x = Math.PI / 2;
+    this.buildGun(weaponOf(opts.weapon), M, mesh, box, glow, plate, team.glowHex);
 
     // Head base (each class adds a hood or a helmet on top)
     this.head.position.set(0, 1.6, 0);
@@ -213,6 +210,30 @@ export class Avatar {
     this.stun.position.y = 2.05;
     this.stun.visible = false;
     this.root.add(this.stun);
+
+    // Ice block (frozen by a Cryo Ray): frosted shell plus brighter edges
+    const iceMat = new THREE.MeshStandardMaterial({
+      color: 0xbff4ff,
+      emissive: 0x4fc8ff,
+      emissiveIntensity: 0.35,
+      transparent: true,
+      opacity: 0.42,
+      roughness: 0.1,
+      metalness: 0.1,
+      depthWrite: false,
+    });
+    this.mats.push(iceMat);
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.35, 1.15), iceMat);
+    shell.position.y = 1.15;
+    const edges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(shell.geometry),
+      new THREE.LineBasicMaterial({ color: 0xe8fcff, transparent: true, opacity: 0.85 }),
+    );
+    edges.position.y = 1.15;
+    this.ice.add(shell, edges);
+    this.ice.rotation.y = 0.35;
+    this.ice.visible = false;
+    this.root.add(this.ice);
 
     // Friend / foe markers
     const rel = opts.relation;
@@ -383,6 +404,75 @@ export class Avatar {
     }
   }
 
+  private buildGun(
+    w: WeaponDef,
+    M: (p: THREE.MeshStandardMaterialParameters) => THREE.MeshStandardMaterial,
+    mesh: (g: THREE.BufferGeometry, m: THREE.Material, x?: number, y?: number, z?: number, parent?: THREE.Object3D) => THREE.Mesh,
+    box: (w: number, h: number, d: number) => THREE.BoxGeometry,
+    teamGlow: THREE.Material,
+    plate: THREE.Material,
+    teamGlowHex: number,
+  ) {
+    const g = this.gun;
+    const hex = w.color ?? teamGlowHex;
+    const gunMetal = M({ color: 0x2a2f3d, metalness: 0.7, roughness: 0.32 });
+    const glow = w.color === null ? teamGlow : M({ color: hex, emissive: hex, emissiveIntensity: 1.8 });
+    this.gunTip = M({ color: hex, emissive: hex, emissiveIntensity: 2.2 });
+    const cyl = (r1: number, r2: number, len: number, m: THREE.Material, x: number, y: number, z: number, seg = 10) => {
+      const c = mesh(new THREE.CylinderGeometry(r1, r2, len, seg), m, x, y, z, g);
+      c.rotation.x = Math.PI / 2;
+      return c;
+    };
+    mesh(box(0.06, 0.15, 0.08), gunMetal, 0, -0.06, -0.02, g).rotation.x = 0.25; // grip
+    switch (w.id) {
+      case 'twin': // two barrels side by side on a wide body
+        mesh(box(0.15, 0.1, 0.3), gunMetal, 0, 0.03, 0.1, g);
+        mesh(box(0.155, 0.03, 0.2), glow, 0, 0.085, 0.08, g);
+        for (const sx of [-0.042, 0.042]) {
+          cyl(0.024, 0.028, 0.2, plate, sx, 0.03, 0.33);
+          cyl(0.03, 0.03, 0.04, this.gunTip, sx, 0.03, 0.44);
+        }
+        break;
+      case 'lance': // long rifle-like barrel wrapped in glowing coils
+        mesh(box(0.09, 0.11, 0.34), gunMetal, 0, 0.03, 0.1, g);
+        cyl(0.022, 0.026, 0.5, plate, 0, 0.03, 0.5);
+        for (let i = 0; i < 3; i++) {
+          const ring = mesh(new THREE.TorusGeometry(0.04, 0.011, 6, 14), glow, 0, 0.03, 0.34 + i * 0.12, g);
+          ring.rotation.y = 0;
+        }
+        mesh(box(0.03, 0.05, 0.12), gunMetal, 0, 0.11, 0.14, g); // scope
+        cyl(0.03, 0.03, 0.04, this.gunTip, 0, 0.03, 0.76);
+        break;
+      case 'cryo': // chunky body with a frosted canister on top
+        mesh(box(0.11, 0.11, 0.28), gunMetal, 0, 0.03, 0.1, g);
+        mesh(new THREE.SphereGeometry(0.07, 12, 10), glow, 0, 0.13, 0.06, g);
+        mesh(new THREE.TorusGeometry(0.072, 0.012, 6, 16), plate, 0, 0.13, 0.06, g).rotation.x = Math.PI / 2;
+        cyl(0.03, 0.05, 0.14, plate, 0, 0.03, 0.3);
+        for (let i = 0; i < 4; i++) {
+          const fin = mesh(box(0.012, 0.06, 0.07), glow, 0, 0.03, 0.3, g);
+          fin.rotation.z = (i * Math.PI) / 2;
+          fin.position.x = Math.cos((i * Math.PI) / 2) * 0.05;
+          fin.position.y = 0.03 + Math.sin((i * Math.PI) / 2) * 0.05;
+        }
+        cyl(0.05, 0.05, 0.04, this.gunTip, 0, 0.03, 0.39);
+        break;
+      case 'scatter': // short and fat, three-barrel cluster
+        mesh(box(0.13, 0.13, 0.26), gunMetal, 0, 0.03, 0.08, g);
+        mesh(box(0.135, 0.03, 0.18), glow, 0, 0.1, 0.06, g);
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2 + Math.PI / 2;
+          cyl(0.026, 0.03, 0.14, plate, Math.cos(a) * 0.038, 0.03 + Math.sin(a) * 0.038, 0.27);
+          cyl(0.028, 0.028, 0.03, this.gunTip, Math.cos(a) * 0.038, 0.03 + Math.sin(a) * 0.038, 0.35);
+        }
+        break;
+      default: // Pulse Blaster
+        mesh(box(0.09, 0.1, 0.3), gunMetal, 0, 0.03, 0.1, g);
+        mesh(box(0.095, 0.03, 0.2), glow, 0, 0.085, 0.08, g);
+        cyl(0.028, 0.034, 0.18, plate, 0, 0.03, 0.32);
+        cyl(0.036, 0.036, 0.04, this.gunTip, 0, 0.03, 0.42);
+    }
+  }
+
   punch() {
     this.punchT = 0;
   }
@@ -440,7 +530,7 @@ export class Avatar {
     this.torso.scale.y = (this.opts.cls === 'guardian' ? 1.04 : 1) * (1 + (running ? 0 : Math.sin(time * 2.2 + this.walk) * 0.015));
     this.body.rotation.x = running ? (fast ? 0.22 : 0.12) : 0;
     this.body.rotation.z = Math.max(-0.25, Math.min(0.25, -this.yawVel * 0.04));
-    if (p.stunned) this.body.rotation.z = Math.sin(time * 12) * 0.16;
+    if (p.stunned && !p.frozen) this.body.rotation.z = Math.sin(time * 12) * 0.16;
     if (!running && !p.alive) legSwing = 0;
     this.legL.rotation.x = legSwing;
     this.legR.rotation.x = -legSwing;
@@ -545,7 +635,8 @@ export class Avatar {
       this.field.rotation.x += dt * 0.7;
       (this.field.material as THREE.MeshBasicMaterial).opacity = 0.6 + Math.sin(time * 18) * 0.25;
     }
-    this.stun.visible = p.stunned;
+    this.stun.visible = p.stunned && !p.frozen;
+    this.ice.visible = !!p.frozen && p.alive;
     this.stun.rotation.y += dt * 6;
     const rm = this.ring.material as THREE.MeshBasicMaterial;
     if (this.opts.relation === 'enemy') {

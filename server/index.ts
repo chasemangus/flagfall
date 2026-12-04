@@ -91,7 +91,7 @@ async function claimRooms() {
 async function startMatch(roomId: string, code: string, seq: number, map?: string, teamSize = 0, botSkill = 'Normal') {
   const { data: roster, error } = await sb
     .from('room_players')
-    .select('user_id, name, team, class, skin, effect')
+    .select('user_id, name, team, class, skin, effect, weapon')
     .eq('room_id', roomId);
   if (error || !roster || roster.length < (teamSize > 0 ? 1 : 2)) {
     log(`room ${code}: cannot start`, error?.message ?? 'not enough players');
@@ -105,6 +105,7 @@ async function startMatch(roomId: string, code: string, seq: number, map?: strin
     cls: p.class as ClassId,
     skin: (p.skin as string | null) ?? 'standard',
     effect: (p.effect as string | null) ?? 'none',
+    weapon: (p.weapon as string | null) ?? 'pulse',
   }));
   // Fill the empty slots with bots (team_size 0 = people only, e.g. a database without migration 0007).
   const { setups, botIds } = teamSize > 0 ? fillWithBots(humans, teamSize) : { setups: humans, botIds: [] as string[] };

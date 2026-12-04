@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { MatchRunner, type MatchResult } from '../server/match';
 import { NetClientCore } from '../src/client/netCore';
 import { fillWithBots } from '../server/roster';
+import { isWeaponId } from '../src/game/weapons';
 import { BotBrain } from '../src/game/bots';
 import { DT, RAMPS } from '../src/game/constants';
 import { toView } from '../src/game/sim';
@@ -533,6 +534,13 @@ test('online bots: empty slots are filled to the chosen size, nobody is ever rem
   const c = fillWithBots([human('u1', 'red', 'Volt')], 8);
   assert.ok(!c.setups.some((p) => p.id !== 'u1' && p.name === 'Volt'));
   assert.equal(c.setups.length, 16);
+  // bots carry a mix of real blasters; a person's pick is kept
+  const guns = new Set(c.setups.filter((p) => p.id !== 'u1').map((p) => p.weapon));
+  assert.ok(guns.size >= 3 && [...guns].every((g) => isWeaponId(g)), `bot guns: ${[...guns].join(',')}`);
+  const d = fillWithBots([{ ...human('u1', 'red'), weapon: 'lance' }], 2);
+  assert.equal(d.setups[0].weapon, 'lance');
+  const r = new MatchRunner(d.setups, { sendTeam() {} }, () => undefined, { seed: 1 });
+  assert.equal(r.state.players.u1.weapon, 'lance', 'the server match uses the picked gun');
 });
 
 test('online bots: the server runs them in a real match; people cannot drive them', () => {

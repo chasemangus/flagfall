@@ -115,8 +115,8 @@ export default function RoomPage() {
         const me = r.players.find((p) => p.user_id === session.user.id);
         if (me && r.status === 'lobby') {
           const eq = equipped(loadProfile(), me.class);
-          if (eq.skin !== me.skin || eq.effect !== me.effect) {
-            void setLoadout(code, me.team, me.class, eq.skin, eq.effect).catch(() => undefined);
+          if (eq.skin !== me.skin || eq.effect !== me.effect || eq.weapon !== (me.weapon ?? 'pulse')) {
+            void setLoadout(code, me.team, me.class, eq.skin, eq.effect, eq.weapon).catch(() => undefined);
           }
         }
       } catch (e) {
@@ -362,7 +362,7 @@ export default function RoomPage() {
         onLoadout={(team: Team, cls: ClassId) =>
           void act(() => {
             const eq = equipped(loadProfile(), cls);
-            return setLoadout(code, team, cls, eq.skin, eq.effect);
+            return setLoadout(code, team, cls, eq.skin, eq.effect, eq.weapon);
           })
         }
         onReady={(r) => void act(() => setReady(code, r))}

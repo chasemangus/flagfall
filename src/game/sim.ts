@@ -2,6 +2,7 @@
 // no Math.random(), no DOM. The game server runs this; solo mode runs the
 // same code locally; the client also borrows the movement code for prediction.
 
+import { DEFAULT_WEAPON, FREEZE_IMMUNE, isWeaponId, weaponOf, type WeaponDef } from './weapons';
 import {
   AEGIS_RADIUS,
   BASE_POS,
@@ -35,11 +36,6 @@ import {
   SPEED_BOOST_MULT,
   SPEED_BOOST_TIME,
   TAG_COOLDOWN,
-  BLASTER_ASSIST_DEG,
-  BLASTER_COOLDOWN,
-  BLASTER_HIT_RADIUS,
-  BLASTER_RANGE,
-  BLASTER_SPEED,
   BLASTER_STUN,
   BLASTER_STUN_IMMUNE,
   TAG_TRAIL_TICKS,
@@ -122,6 +118,7 @@ function makePlayer(s: PlayerSetup, index: number, count: number): Player {
     cls: s.cls,
     skin: s.skin ?? 'standard',
     effect: s.effect ?? 'none',
+    weapon: isWeaponId(s.weapon) ? s.weapon : DEFAULT_WEAPON,
     x: sp.x,
     z: sp.z,
     level: 0,
@@ -363,6 +360,7 @@ function tagPlayer(s: GameState, attacker: Player, victim: Player, viaTurret = f
   victim.stats.tagged++;
   if (viaTurret) attacker.stats.turretTags++;
   victim.stunUntil = 0;
+  victim.frozenUntil = 0;
   attacker.stats.tags++;
   emit(s, viaTurret ? { t: 'tag', by: attacker.id, victim: victim.id, dropped, turret: true } : { t: 'tag', by: attacker.id, victim: victim.id, dropped });
 }
@@ -384,6 +382,7 @@ function fallOff(s: GameState, p: Player) {
   p.dashUntil = 0;
   p.fieldUntil = 0;
   p.stunUntil = 0;
+  p.frozenUntil = 0;
   emit(s, { t: 'fell', id: p.id, x: round2(p.x), z: round2(p.z), dropped });
 }
 
@@ -533,7 +532,7 @@ function updateBolts(s: GameState) {
   for (let i = s.bolts.length - 1; i >= 0; i--) {
     const b = s.bolts[i];
     const hand = b.turret === null;
-    const hitR = hand ? BLASTER_HIT_RADIUS : BOLT_HIT_RADIUS;
+    const hitR = hand ? weaponOf(b.weapon).hitRadius : BOLT_HIT_RADIUS;
     // sub-step so fast bolts can't skip through a player
     const steps = 3;
     let gone = false;
@@ -556,24 +555,17 @@ function updateBolts(s: GameState) {
           const d2 = dist2(b.x, b.z, v.x, v.z) + (b.y - (yOf(v) + 1)) ** 2;
           if (d2 > hitR * hitR) continue;
           gone = true;
-          if (isInvuln(s, v)) break;
           const shooter = s.players[b.owner];
+          if (hand) {
+            if (shooter) blasterHit(s, shooter, v, weaponOf(b.weapon));
+            break;
+          }
+          if (isInvuln(s, v)) break;
           if (v.shieldUntil > s.time) {
             v.shieldUntil = s.time;
             v.invulnUntil = s.time + SHIELD_BREAK_INVULN;
             emit(s, { t: 'shieldBlock', by: b.owner, victim: v.id });
-          } else if (!shooter) {
-            // shooter left the match: the bolt fizzles
-          } else if (!hand) tagPlayer(s, shooter, v, true);
-          else if (onHalfOf(v.x, b.team) || v.carrying !== null || v.turret !== null) tagPlayer(s, shooter, v);
-          else {
-            // can't tag them on their own half, but a laser to the chest still stings
-            if (s.time >= (v.zapImmuneUntil ?? 0)) {
-              v.stunUntil = Math.max(v.stunUntil, s.time + BLASTER_STUN);
-              v.zapImmuneUntil = s.time + BLASTER_STUN + BLASTER_STUN_IMMUNE;
-              emit(s, { t: 'zapped', by: b.owner, victim: v.id });
-            }
-          }
+          } else if (shooter) tagPlayer(s, shooter, v, true);
           break;
         }
       }
@@ -690,8 +682,8 @@ function blinkTarget(s: GameState, p: Player, dist: number) {
  * Who a blaster shot would lock onto: the nearest visible enemy on your floor inside the
  * aim cone, preferring someone you can actually tag. Exported for bots and the HUD.
  */
-export function blasterTarget(s: GameState, p: Player): Player | null {
-  const cos = Math.cos((BLASTER_ASSIST_DEG * Math.PI) / 180);
+export function blasterTarget(s: GameState, p: Player, w: WeaponDef = weaponOf(p.weapon)): Player | null {
+  const cos = Math.cos((w.assistDeg * Math.PI) / 180);
   let best: Player | null = null;
   let bestScore = Infinity;
   for (const e of Object.values(s.players)) {
@@ -699,11 +691,13 @@ export function blasterTarget(s: GameState, p: Player): Player | null {
     const dx = e.x - p.x;
     const dz = e.z - p.z;
     const d = Math.hypot(dx, dz);
-    if (d < 0.3 || d > BLASTER_RANGE) continue;
+    if (d < 0.3 || d > w.range) continue;
     const c = (dx * p.fx + dz * p.fz) / d;
     if (c < cos) continue;
-    const legal = onHalfOf(e.x, p.team) || e.carrying !== null || e.turret !== null;
-    const score = d * (2 - c) * (legal ? 1 : 2.5);
+    // the Cryo Ray is just as useful on anyone; the others prefer someone they can tag
+    const legal = w.freeze > 0 || onHalfOf(e.x, p.team) || e.carrying !== null || e.turret !== null;
+    const frozenAlready = w.freeze > 0 && ((e.frozenUntil ?? 0) > s.time || (e.freezeImmuneUntil ?? 0) > s.time);
+    const score = d * (2 - c) * (legal ? 1 : 2.5) * (frozenAlready ? 4 : 1);
     if (score < bestScore) {
       bestScore = score;
       best = e;
@@ -731,7 +725,7 @@ function pressTag(s: GameState, p: Player) {
     (d) => d.team !== p.team && d.level === p.level && dist2(p.x, p.z, d.x, d.z) <= Math.min(bestD, TAG_RANGE * TAG_RANGE),
   );
   if (!best && !decoy) {
-    p.tagReadyAt = s.time + BLASTER_COOLDOWN;
+    p.tagReadyAt = s.time + weaponOf(p.weapon).cooldown;
     fireBlaster(s, p);
     return;
   }
@@ -751,35 +745,143 @@ function pressTag(s: GameState, p: Player) {
 }
 
 function fireBlaster(s: GameState, p: Player) {
+  const w = weaponOf(p.weapon);
   const y0 = yOf(p) + 1;
-  let vx = p.fx * BLASTER_SPEED;
-  let vz = p.fz * BLASTER_SPEED;
-  let vy = 0;
-  const target = blasterTarget(s, p);
+  // aim: straight ahead, or at the locked-on target
+  let ax = p.fx;
+  let az = p.fz;
+  let slope = 0; // rise per metre
+  const target = blasterTarget(s, p, w);
   if (target) {
     const dx = target.x - p.x;
     const dz = target.z - p.z;
     const d = Math.hypot(dx, dz) || 1;
-    vx = (dx / d) * BLASTER_SPEED;
-    vz = (dz / d) * BLASTER_SPEED;
-    vy = (yOf(target) + 1 - y0) / (d / BLASTER_SPEED);
+    ax = dx / d;
+    az = dz / d;
+    slope = (yOf(target) + 1 - y0) / d;
   }
-  const len = Math.hypot(vx, vz) || 1;
-  s.bolts.push({
-    id: s.nextId++,
-    team: p.team,
-    owner: p.id,
-    turret: null,
-    // start just in front of the muzzle so it can't hit a wall you're hugging from behind
-    x: p.x + (vx / len) * 0.5,
-    y: y0,
-    z: p.z + (vz / len) * 0.5,
-    vx,
-    vy,
-    vz,
-    expiresAt: s.time + BLASTER_RANGE / BLASTER_SPEED,
-  });
+  const al = Math.hypot(ax, az) || 1;
+  ax /= al;
+  az /= al;
   emit(s, { t: 'blast', by: p.id });
+  if (w.kind === 'beam') {
+    fireBeam(s, p, w, ax, az, slope, y0);
+    return;
+  }
+  for (let i = 0; i < w.pellets; i++) {
+    const u = w.pellets === 1 ? 0 : i / (w.pellets - 1) - 0.5; // -0.5 .. 0.5
+    // fan (rotate the aim) or side-by-side (offset sideways)
+    const ang = u * ((w.spreadDeg * Math.PI) / 180);
+    const c = Math.cos(ang);
+    const sn = Math.sin(ang);
+    const dx = ax * c - az * sn;
+    const dz = ax * sn + az * c;
+    const off = u * w.gap;
+    s.bolts.push({
+      id: s.nextId++,
+      team: p.team,
+      owner: p.id,
+      turret: null,
+      weapon: w.id,
+      // start just in front of the muzzle so it can't hit a wall you're hugging from behind
+      x: p.x + dx * 0.5 - az * off,
+      y: y0,
+      z: p.z + dz * 0.5 + ax * off,
+      vx: dx * w.speed,
+      vy: slope * w.speed,
+      vz: dz * w.speed,
+      expiresAt: s.time + w.range / w.speed,
+    });
+  }
+}
+
+/** Beam Lance: an instant line that stops at the first wall, barrier, hologram or enemy. */
+function fireBeam(s: GameState, p: Player, w: WeaponDef, ax: number, az: number, slope: number, y0: number) {
+  const STEP = 0.25;
+  const x0 = p.x + ax * 0.5;
+  const z0 = p.z + az * 0.5;
+  let end = w.range;
+  // walls and barriers
+  for (let d = 0; d <= w.range; d += STEP) {
+    const pt = { x: x0 + ax * d, y: y0 + slope * d, z: z0 + az * d };
+    if (pt.y < 0.05 || boltBlockers().some((b) => pt.y < b.top && Math.abs(pt.x - b.x) <= b.hw && Math.abs(pt.z - b.z) <= b.hd) || blockedByBarrier(s, pt)) {
+      end = d;
+      break;
+    }
+  }
+  // first body along the line
+  const along = (ox: number, oz: number, oy: number) => {
+    const t = (ox - x0) * ax + (oz - z0) * az;
+    if (t < 0 || t > end) return null;
+    const px = x0 + ax * t;
+    const pz = z0 + az * t;
+    const py = y0 + slope * t;
+    return dist2(px, pz, ox, oz) + (py - oy) ** 2 <= w.hitRadius * w.hitRadius ? t : null;
+  };
+  let hitT = Infinity;
+  let victim: Player | null = null;
+  let holo: Decoy | null = null;
+  for (const v of Object.values(s.players)) {
+    if (v.team === p.team || !v.alive || v.flight) continue;
+    const t = along(v.x, v.z, yOf(v) + 1);
+    if (t !== null && t < hitT) {
+      hitT = t;
+      victim = v;
+    }
+  }
+  for (const d of s.decoys) {
+    if (d.team === p.team) continue;
+    const t = along(d.x, d.z, yOf(d) + 1);
+    if (t !== null && t < hitT) {
+      hitT = t;
+      holo = d;
+      victim = null;
+    }
+  }
+  if (hitT < Infinity) end = hitT;
+  emit(s, {
+    t: 'beam',
+    by: p.id,
+    team: p.team,
+    x0: round2(x0),
+    y0: round2(y0),
+    z0: round2(z0),
+    x1: round2(x0 + ax * end),
+    y1: round2(y0 + slope * end),
+    z1: round2(z0 + az * end),
+  });
+  if (holo) popDecoy(s, holo, p.id);
+  else if (victim) blasterHit(s, p, victim, w);
+}
+
+/** What a hand-blaster hit does to an enemy. */
+function blasterHit(s: GameState, shooter: Player, v: Player, w: WeaponDef) {
+  if (isInvuln(s, v)) return;
+  if (v.shieldUntil > s.time) {
+    v.shieldUntil = s.time;
+    v.invulnUntil = s.time + SHIELD_BREAK_INVULN;
+    emit(s, { t: 'shieldBlock', by: shooter.id, victim: v.id });
+    return;
+  }
+  if (w.freeze > 0) {
+    // frozen solid wherever they are; teammates can then tag them
+    if (s.time < (v.freezeImmuneUntil ?? 0)) return;
+    v.frozenUntil = s.time + w.freeze;
+    v.stunUntil = Math.max(v.stunUntil, v.frozenUntil);
+    v.freezeImmuneUntil = v.frozenUntil + FREEZE_IMMUNE;
+    emit(s, { t: 'frozen', by: shooter.id, victim: v.id });
+    return;
+  }
+  if (onHalfOf(v.x, shooter.team) || v.carrying !== null || v.turret !== null) {
+    tagPlayer(s, shooter, v);
+    return;
+  }
+  // can't tag them on their own half, but a laser to the chest still stings
+  if (s.time >= (v.zapImmuneUntil ?? 0)) {
+    v.stunUntil = Math.max(v.stunUntil, s.time + BLASTER_STUN);
+    v.zapImmuneUntil = s.time + BLASTER_STUN + BLASTER_STUN_IMMUNE;
+    emit(s, { t: 'zapped', by: shooter.id, victim: v.id });
+  }
 }
 
 function useAbility(s: GameState, p: Player, secondary: boolean) {
@@ -1270,6 +1372,8 @@ export function toView(s: GameState, viewer: Team, events: GameEvent[] = s.event
       shielded: p.shieldUntil > s.time,
       speedy: p.speedUntil > s.time,
       stunned: isStunned(s, p),
+      ...((p.frozenUntil ?? 0) > s.time ? { frozen: true } : {}),
+      weapon: p.weapon,
       dashing: p.dashUntil > s.time,
       field: p.fieldUntil > s.time,
       airborne: !!p.flight,
@@ -1345,6 +1449,7 @@ function decoyView(s: GameState, d: Decoy, viewer: Team): PlayerView {
     shielded: false,
     speedy: false,
     stunned: false,
+    weapon: owner?.weapon,
     dashing: false,
     field: false,
     airborne: false,

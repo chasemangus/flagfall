@@ -3,6 +3,7 @@
 
 import { EFFECTS, SKINS, type Skin, type TrailEffect } from './cosmetics';
 import type { ClassId, PlayerStats } from './types';
+import { DEFAULT_WEAPON, isWeaponId, type WeaponId } from './weapons';
 
 export interface Lifetime {
   tags: number;
@@ -29,6 +30,8 @@ export interface Profile {
     cls: ClassId;
     skin: Record<ClassId, string>;
     effect: string;
+    /** Hand blaster (gameplay choice, every gun is available from the start). */
+    weapon?: WeaponId;
   };
 }
 
@@ -44,7 +47,7 @@ export function newProfile(name = ''): Profile {
     stats: { tags: 0, captures: 0, steals: 0, returns: 0, turretTags: 0, abilities: 0, tagged: 0 },
     bestCaptures: 0,
     achievements: [],
-    loadout: { cls: 'scout', skin: { scout: 'standard', engineer: 'standard', guardian: 'standard', shadow: 'standard' }, effect: 'none' },
+    loadout: { cls: 'scout', skin: { scout: 'standard', engineer: 'standard', guardian: 'standard', shadow: 'standard' }, effect: 'none', weapon: DEFAULT_WEAPON },
   };
 }
 
@@ -216,5 +219,6 @@ export function equipped(p: Profile, cls: ClassId) {
   return {
     skin: skin && isUnlocked(skin, p) ? skin.id : 'standard',
     effect: effect && isUnlocked(effect, p) ? effect.id : 'none',
+    weapon: isWeaponId(p.loadout.weapon) ? p.loadout.weapon : DEFAULT_WEAPON,
   };
 }

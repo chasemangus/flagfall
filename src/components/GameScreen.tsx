@@ -22,10 +22,7 @@ import {
   PLATFORMS,
   RAMPS,
   TAG_RANGE,
-  BLASTER_ASSIST_DEG,
-  BLASTER_COOLDOWN,
   TAG_COOLDOWN,
-  BLASTER_RANGE,
   TEAM_COLORS,
   TURRET_HEAT_MAX,
   TURRET_MOUNT_RANGE,
@@ -36,6 +33,7 @@ import {
 } from '../game/constants';
 import type { GameEvent, GameView, PlayerView, Team } from '../game/types';
 import Icon from './icons';
+import { weaponOf } from '../game/weapons';
 import TouchControls, { buzz, type ButtonState } from './TouchControls';
 import { CLASS_ICON, TEAM_NAME, fmtTime } from './ui';
 
@@ -70,6 +68,8 @@ interface Hud {
 }
 
 let toastId = 0;
+
+const SHOT_SFX = { pulse: 'blaster', twin: 'twin', lance: 'lance', cryo: 'cryo', scatter: 'scatter' } as const satisfies Record<string, Sfx>;
 
 export default function GameScreen({ driver, onExit, exitLabel = 'Leave', renderEnd, endExtra, onMatchEnd }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -116,10 +116,10 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
     const me = v?.players.find((p) => p.id === driver.myId);
     if (!v || !me || !me.alive || me.carrying || me.turret !== null || me.stunned || me.airborne || me.tagReadyAt > v.time + 0.05) return;
     const now = performance.now();
-    if (now - localShotAt.current < BLASTER_COOLDOWN * 1000 - 20) return;
+    if (now - localShotAt.current < weaponOf(me.weapon).cooldown * 1000 - 20) return;
     localShotAt.current = now;
     pendingShots.current = Math.min(pendingShots.current + 1, 3);
-    sound.play('blaster');
+    sound.play(SHOT_SFX[weaponOf(me.weapon).id]);
   }, [driver]);
   const onAction = useCallback(
     (a: Action) => {
@@ -260,7 +260,7 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
               if (pendingShots.current > 0 && performance.now() - localShotAt.current < 1000) pendingShots.current--;
               else {
                 pendingShots.current = 0;
-                play('blaster');
+                play(SHOT_SFX[weaponOf(v.players.find((x) => x.id === myId)?.weapon).id]);
               }
             }
             else {
@@ -268,6 +268,16 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
               const me2 = v.players.find((x) => x.id === myId);
               if (o && me2 && Math.hypot(o.x - me2.x, o.z - me2.z) < 22) play('blasterFar');
             }
+            break;
+          case 'frozen':
+            if (e.victim === myId) {
+              play('freeze');
+              buzz(40);
+              pushBanner('FROZEN!', '#9fe8ff', `by ${name(v, e.by)}'s Cryo Ray — 3 seconds`, 1500);
+            } else if (e.by === myId) {
+              play('freeze');
+              pushToast(`Froze ${name(v, e.victim)} — tag them!`, '#9fe8ff');
+            } else if (teamOf(v, e.victim) !== myTeam) pushToast(`${name(v, e.by)} froze ${name(v, e.victim)}`, '#9fe8ff');
             break;
           case 'zapped':
             if (e.victim === myId) {
@@ -436,6 +446,7 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
   const t = v?.time ?? 0;
   const ready = (readyAt: number, cd: number) => (readyAt <= t ? 1 : Math.max(0, 1 - (readyAt - t) / cd));
   const secs = (readyAt: number) => Math.max(0, readyAt - t);
+  const myGun = weaponOf(me?.weapon);
   // Someone you could tag right now (in reach, or in the blaster's sights): FIRE lights up.
   const inReach =
     !!me &&
@@ -444,18 +455,20 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
     !me.airborne &&
     !!v?.players.some((o) => {
       if (o.team === me.team || !o.alive || o.hidden || o.invuln || o.field || o.airborne || o.level !== me.level) return false;
-      if (!(o.carrying !== null || o.turret !== null || (me.team === 'red' ? o.x < 0 : o.x > 0))) return false;
+      const legal = o.carrying !== null || o.turret !== null || (me.team === 'red' ? o.x < 0 : o.x > 0);
       const dx = o.x - me.x;
       const dz = o.z - me.z;
       const d = Math.hypot(dx, dz);
-      if (d <= TAG_RANGE) return true;
-      return d <= BLASTER_RANGE * 0.8 && (dx * me.fx + dz * me.fz) / d >= Math.cos((BLASTER_ASSIST_DEG * Math.PI) / 180);
+      if (d <= TAG_RANGE) return legal;
+      // the Cryo Ray is worth firing at anyone not already frozen; other guns want a taggable target
+      const worth = myGun.freeze > 0 ? !o.frozen : legal;
+      return worth && d <= myGun.range * 0.85 && (dx * me.fx + dz * me.fz) / d >= Math.cos((myGun.assistDeg * Math.PI) / 180);
     });
   const tagBtn: ButtonState = {
     hot: inReach,
     label: me?.carrying ? 'CARRYING' : 'FIRE',
     icon: me?.carrying ? 'flag' : 'blaster',
-    ready: me ? ready(me.tagReadyAt, me.tagReadyAt - t > BLASTER_COOLDOWN + 0.05 ? TAG_COOLDOWN : BLASTER_COOLDOWN) : 1,
+    ready: me ? ready(me.tagReadyAt, Math.max(me.tagReadyAt - t > myGun.cooldown + 0.05 ? TAG_COOLDOWN : 0, myGun.cooldown)) : 1,
     disabled: !!me?.carrying,
   };
   const abBtn: ButtonState = cls

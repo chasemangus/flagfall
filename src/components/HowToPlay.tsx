@@ -13,7 +13,13 @@ export default function HowToPlay() {
           Everyone carries a <b>blaster</b>. Hit <b>FIRE</b> to shoot a laser bolt where you’re facing (it locks onto an enemy in
           front of you); right next to someone it tags instantly. A hit <b>tags</b> enemies on your half of the map — or a flag
           carrier anywhere. Tagged players drop the flag and respawn in 3s. Hit an enemy on <b>their own</b> half and they’re
-          just stunned for a moment — handy for clearing a defender out of your way. Walls and barriers stop bolts.
+          just stunned for a moment — handy for clearing a defender out of your way. Walls and barriers stop bolts. Hold FIRE to keep
+          shooting.
+        </li>
+        <li>
+          Pick your gun in the <b>Character Garage</b>: <b>Pulse Blaster</b> (fast all-rounder), <b>Twin Repeater</b> (two lasers
+          side by side), <b>Beam Lance</b> (instant long beam, slow recharge), <b>Cryo Ray</b> (freezes anyone for 3 seconds on
+          either half, but doesn’t tag) or <b>Scatter Cannon</b> (five-pellet blast, short range).
         </li>
         <li>Carriers can’t shoot or tag and move a little slower — bring an escort!</li>
         <li>

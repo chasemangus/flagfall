@@ -17,7 +17,6 @@ import {
   PLAYER_RADIUS,
   RAMPS,
   TAG_RANGE,
-  BLASTER_RANGE,
   TURRETS,
   TURRET_MOUNT_RANGE,
   UPPER_SPEED_MULT,
@@ -27,6 +26,7 @@ import {
 } from './constants';
 import { turretRects, moveBody, onGround, beyondLow, lateralWithin, layerOf, lowEdge, onDeck, onUpper, rampHigh, rampLow } from './levels';
 import { blasterTarget, canTag, circleRectOverlap, ensureMap, hiddenFrom, muzzleOf, obstaclesOf, other, rand, yOf } from './sim';
+import { weaponOf } from './weapons';
 import type { GameState, Level, Player, PlayerInput, Rect, Team } from './types';
 
 const CELL = 1;
@@ -879,12 +879,13 @@ export class BotBrain {
         const chance = near(victim) <= TAG_RANGE * 0.55 ? 0.3 + this.skill * 0.5 : 0.08 + this.skill * 0.3;
         if (rand(s) < chance) inp.tagN++;
       } else {
-        const t = s.time - (m.shotAt ?? -9) >= 1.0 - this.skill * 0.15 ? blasterTarget(s, p) : null;
+        const w = weaponOf(p.weapon);
+        const t = s.time - (m.shotAt ?? -9) >= Math.max(w.cooldown, 1.0 - this.skill * 0.15) ? blasterTarget(s, p, w) : null;
         if (t) {
           const dist = Math.hypot(t.x - p.x, t.z - p.z);
-          const legal = t.carrying !== null || t.turret !== null || (p.team === 'red' ? t.x < 0 : t.x > 0);
+          const legal = w.freeze > 0 || t.carrying !== null || t.turret !== null || (p.team === 'red' ? t.x < 0 : t.x > 0);
           // better bots wait for a closer, cleaner shot; everyone shoots more at real targets
-          const reach = BLASTER_RANGE * (0.45 + this.skill * 0.35);
+          const reach = w.range * (0.45 + this.skill * 0.35);
           // raiders on the enemy half zap defenders out of their way
           const raiding = p.team === 'red' ? p.x > 0 : p.x < 0;
           const chance = (legal ? 0.02 + this.skill * 0.06 : raiding ? 0.02 + this.skill * 0.05 : 0.005) * (dist < reach ? 1 : 0.2);

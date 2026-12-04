@@ -8,6 +8,11 @@ export type Sfx =
   | 'whiff'
   | 'blaster'
   | 'blasterFar'
+  | 'twin'
+  | 'lance'
+  | 'cryo'
+  | 'scatter'
+  | 'freeze'
   | 'steal'
   | 'alarm'
   | 'capture'
@@ -114,6 +119,28 @@ class SoundKit {
         // classic "pew": a quick downward square chirp over a soft sine
         this.tone(1500, 0.13, 'square', 0, 0.16, 260);
         this.tone(900, 0.1, 'sine', 0, 0.18, 200);
+        break;
+      case 'twin':
+        this.tone(1400, 0.1, 'square', 0, 0.13, 280);
+        this.tone(1650, 0.1, 'square', 0.035, 0.11, 320);
+        break;
+      case 'lance':
+        // charged zap: bright sweep plus a crackle
+        this.tone(2200, 0.32, 'sawtooth', 0, 0.16, 500);
+        this.tone(220, 0.3, 'sine', 0, 0.22, 110);
+        this.hiss(0.25, 0, 0.12, 4000);
+        break;
+      case 'cryo':
+        this.tone(600, 0.35, 'sine', 0, 0.22, 1800);
+        this.tone(1200, 0.25, 'triangle', 0.05, 0.1, 2400);
+        break;
+      case 'scatter':
+        this.hiss(0.18, 0, 0.35, 900);
+        this.tone(180, 0.18, 'square', 0, 0.22, 60);
+        break;
+      case 'freeze':
+        [0, 0.06, 0.12].forEach((t, i) => this.tone(1800 + i * 500, 0.18, 'triangle', t, 0.12));
+        this.hiss(0.4, 0, 0.12, 6000);
         break;
       case 'blasterFar':
         this.tone(1300, 0.11, 'square', 0, 0.06, 300);

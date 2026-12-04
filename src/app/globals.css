@@ -2817,3 +2817,61 @@ h3 {
 .player-card.bot-slot .pc-name {
   font-style: italic;
 }
+
+/* Garage: blaster cards */
+.gun-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+.gun-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--gun) 14%, transparent), rgba(255, 255, 255, 0.03));
+  color: inherit;
+  cursor: pointer;
+}
+.gun-card.on {
+  border-color: var(--gun);
+  box-shadow: 0 0 0 1px var(--gun), 0 0 18px color-mix(in srgb, var(--gun) 35%, transparent);
+}
+.gun-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.gun-head b {
+  color: var(--gun);
+}
+.gun-tag {
+  opacity: 0.85;
+  min-height: 2.6em;
+}
+.gun-stat {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.gun-bars {
+  display: flex;
+  gap: 3px;
+}
+.gun-bars i {
+  width: 16px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.gun-bars i.full {
+  background: var(--gun);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--gun) 60%, transparent);
+}
+.gun-fx {
+  opacity: 0.75;
+}

@@ -1,4 +1,5 @@
 // Fills empty slots in an online match with server-run bots.
+import { WEAPON_IDS } from '../src/game/weapons';
 import { BOT_NAMES } from '../src/game/bots';
 import { MAX_PER_TEAM } from '../src/game/constants';
 import type { ClassId, PlayerSetup, Team } from '../src/game/types';
@@ -28,7 +29,9 @@ export function fillWithBots(humans: PlayerSetup[], teamSize: number): { setups:
       const cls = CLASSES.find((c) => !used.includes(c)) ?? CLASSES[(i + n) % CLASSES.length];
       used.push(cls);
       const id = `bot-${team}-${i}`;
-      setups.push({ id, name: names[n % names.length] ?? `Bot ${n + 1}`, team, cls });
+      // bots carry a spread of blasters (one in three keeps the standard Pulse)
+      const weapon = n % 3 === 0 ? 'pulse' : WEAPON_IDS[(n * 7 + i) % WEAPON_IDS.length];
+      setups.push({ id, name: names[n % names.length] ?? `Bot ${n + 1}`, team, cls, weapon });
       botIds.push(id);
       n++;
     }

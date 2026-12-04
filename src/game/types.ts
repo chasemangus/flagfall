@@ -1,3 +1,4 @@
+import type { WeaponId } from './weapons';
 // Shared types for the FLAGFALL simulation. Used by the browser (solo mode,
 // prediction, rendering) and by the authoritative game server.
 
@@ -70,6 +71,12 @@ export interface Player {
   trail?: number[];
   /** No blaster stuns until this time. */
   zapImmuneUntil?: number;
+  /** Hand blaster (see weapons.ts). */
+  weapon: WeaponId;
+  /** Frozen solid by a Cryo Ray until this time (also counts as stunned). */
+  frozenUntil?: number;
+  /** No Cryo freezes until this time. */
+  freezeImmuneUntil?: number;
   lastAbN: number;
   lastAb2N: number;
   lastUseN: number;
@@ -159,6 +166,8 @@ export interface Bolt {
   owner: string;
   /** Turret that fired it, or null for a hand blaster shot. */
   turret: number | null;
+  /** Hand blaster that fired it. */
+  weapon?: WeaponId;
   x: number;
   y: number;
   z: number;
@@ -207,6 +216,8 @@ export type GameEvent =
   | { t: 'whiff'; by: string }
   | { t: 'blast'; by: string }
   | { t: 'zapped'; by: string; victim: string }
+  | { t: 'frozen'; by: string; victim: string }
+  | { t: 'beam'; by: string; team: Team; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
   | { t: 'shieldBlock'; by: string; victim: string }
   | { t: 'steal'; by: string; core: Team }
   | { t: 'pickup'; by: string; core: Team }
@@ -275,6 +286,8 @@ export interface PlayerView {
   shielded: boolean;
   speedy: boolean;
   stunned: boolean;
+  frozen?: boolean;
+  weapon?: WeaponId;
   dashing: boolean;
   field: boolean;
   airborne: boolean;
@@ -328,6 +341,8 @@ export interface PlayerSetup {
   /** Cosmetic only. */
   skin?: string;
   effect?: string;
+  /** Hand blaster picked in the garage (see weapons.ts). */
+  weapon?: string;
 }
 
 export interface GameOptions {

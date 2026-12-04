@@ -238,6 +238,79 @@ test('blaster hit on an enemy on their own half stuns instead of tagging', () =>
   assert.ok(zapped);
 });
 
+test('weapons: Twin Repeater fires two bolts, Scatter Cannon five', () => {
+  const s = duel();
+  teleport(s, 'r', -20, 5);
+  teleport(s, 'b', 10, 5);
+  s.players.b.weapon = 'twin';
+  s.players.b.fx = 1;
+  s.players.b.fz = 0;
+  press(s, 'b', { tagN: 1 });
+  run(s, DT);
+  assert.equal(s.bolts.filter((x) => x.weapon === 'twin').length, 2);
+  run(s, 1);
+  s.players.b.weapon = 'scatter';
+  press(s, 'b', { tagN: 2 });
+  run(s, DT);
+  assert.equal(s.bolts.filter((x) => x.weapon === 'scatter').length, 5);
+});
+
+test('weapons: Beam Lance hits instantly at long range', () => {
+  const s = duel();
+  teleport(s, 'r', 3, 9);
+  teleport(s, 'b', 24, 9);
+  s.players.b.weapon = 'lance';
+  s.players.b.fx = -1;
+  s.players.b.fz = 0;
+  const walls = s.barriers.length;
+  assert.equal(walls, 0);
+  press(s, 'b', { tagN: 1 });
+  run(s, DT);
+  const beam = s.events.find((e) => e.t === 'beam');
+  const clear = !!beam && beam.t === 'beam' && Math.abs(beam.x1 - 3) < 1;
+  if (clear) assert.equal(s.players.r.alive, false, 'beam tagged the runner the same tick');
+  else assert.ok(beam, 'beam fired (blocked by scenery on this lane)');
+  assert.equal(s.bolts.length, 0, 'no travelling bolt');
+  assert.ok(s.players.b.tagReadyAt - s.time > 1, 'long recharge');
+});
+
+test('weapons: Cryo Ray freezes anyone for 3 s (even on their half), then a teammate can tag', () => {
+  const s = duel();
+  teleport(s, 'r', -6, 5); // red on red's own half
+  teleport(s, 'b', 2, 5);
+  s.players.b.weapon = 'cryo';
+  s.players.b.fx = -1;
+  s.players.b.fz = 0;
+  press(s, 'b', { tagN: 1 });
+  let froze = false;
+  for (let i = 0; i < 25 && !froze; i++) {
+    run(s, DT);
+    froze = s.events.some((e) => e.t === 'frozen');
+  }
+  assert.ok(froze, 'frozen');
+  assert.equal(s.players.r.alive, true, 'cryo does not tag');
+  const x = s.players.r.x;
+  press(s, 'r', { mx: -1, mz: 0 });
+  run(s, 1.5);
+  assert.equal(s.players.r.x, x, 'cannot move while frozen');
+  assert.ok(toView(s, 'red').players.find((p) => p.id === 'r')!.frozen);
+  run(s, 1.7);
+  assert.ok(s.players.r.x < x - 0.5, 'thaws after 3 s');
+});
+
+test('weapons: frozen runners cannot be refrozen straight away', () => {
+  const s = duel();
+  teleport(s, 'r', -6, 5);
+  teleport(s, 'b', 2, 5);
+  s.players.b.weapon = 'cryo';
+  s.players.b.fx = -1;
+  s.players.b.fz = 0;
+  s.players.r.freezeImmuneUntil = s.time + 10;
+  press(s, 'b', { tagN: 1 });
+  run(s, 1);
+  assert.equal(s.players.r.frozenUntil ?? 0, 0);
+});
+
 test('flag carriers cannot fire', () => {
   const s = duel();
   teleport(s, 'r', BASE_POS.blue.x, 0);

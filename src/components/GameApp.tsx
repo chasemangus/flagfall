@@ -24,6 +24,7 @@ import type { ClassId, GameView, PlayerSetup, Team } from '../game/types';
 import ClassPicker from './ClassPicker';
 import GameScreen from './GameScreen';
 import GaragePreview from './GaragePreview';
+import { WEAPONS, WEAPON_IDS, type WeaponId } from '../game/weapons';
 import { HERO_SRC, MenuBackdrop, MenuIcons } from './MenuArt';
 import HowToPlay from './HowToPlay';
 import MapPicker, { resolveMap, type MapChoice } from './MapPicker';
@@ -86,13 +87,15 @@ function buildPlayers(cfg: MatchConfig, profile: Profile): PlayerSetup[] {
   const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
   const mine = equipped(profile, cfg.cls);
   const out: PlayerSetup[] = [
-    { id: 'me', name: cleanName(profile.name) || 'You', team: cfg.team, cls: cfg.cls, skin: mine.skin, effect: mine.effect },
+    { id: 'me', name: cleanName(profile.name) || 'You', team: cfg.team, cls: cfg.cls, skin: mine.skin, effect: mine.effect, weapon: mine.weapon },
   ];
   let n = 0;
   const pickCls = () => CLASS_IDS[(Math.random() * CLASS_IDS.length) | 0];
   const pickSkin = () => SKINS[(Math.random() * 5) | 0].id;
-  for (let i = 1; i < cfg.perTeam; i++) out.push({ id: `bot${n}`, name: names[n++], team: cfg.team, cls: pickCls(), skin: pickSkin() });
-  for (let i = 0; i < cfg.perTeam; i++) out.push({ id: `bot${n}`, name: names[n++], team: enemy, cls: pickCls(), skin: pickSkin() });
+  // a third of bots keep the standard Pulse Blaster, the rest carry any gun
+  const pickGun = () => (Math.random() < 0.34 ? 'pulse' : WEAPON_IDS[(Math.random() * WEAPON_IDS.length) | 0]);
+  for (let i = 1; i < cfg.perTeam; i++) out.push({ id: `bot${n}`, name: names[n++], team: cfg.team, cls: pickCls(), skin: pickSkin(), weapon: pickGun() });
+  for (let i = 0; i < cfg.perTeam; i++) out.push({ id: `bot${n}`, name: names[n++], team: enemy, cls: pickCls(), skin: pickSkin(), weapon: pickGun() });
   return out;
 }
 
@@ -656,6 +659,7 @@ function GarageScreen({ back, profile, setProfile }: { back: React.ReactNode; pr
     const s = SKINS.find((x) => x.id === id)!;
     if (isUnlocked(s, profile)) setProfile({ ...profile, loadout: { ...profile.loadout, skin: { ...profile.loadout.skin, [cls]: id } } });
   };
+  const equipGun = (id: WeaponId) => setProfile({ ...profile, loadout: { ...profile.loadout, weapon: id } });
   const equipFx = (id: string) => {
     setPreviewFx(id);
     const f = EFFECTS.find((x) => x.id === id)!;
@@ -682,7 +686,7 @@ function GarageScreen({ back, profile, setProfile }: { back: React.ReactNode; pr
         ))}
       </div>
       <section className="panel garage-stage">
-        <GaragePreview cls={cls} skin={previewSkin} effect={previewFx} team={team} />
+        <GaragePreview cls={cls} skin={previewSkin} effect={previewFx} team={team} weapon={eq.weapon} />
         <div className="garage-side">
           <div className="seg">
             {(['red', 'blue'] as Team[]).map((t) => (
@@ -708,6 +712,60 @@ function GarageScreen({ back, profile, setProfile }: { back: React.ReactNode; pr
           >
             {profile.loadout.cls === cls ? '✓ Main class' : 'Set as main class'}
           </button>
+        </div>
+      </section>
+      <section className="panel">
+        <h3>Blasters</h3>
+        <p className="muted small">Your gun goes with every class. Each one trades fire rate, range and punch.</p>
+        <div className="gun-grid">
+          {WEAPON_IDS.map((id) => {
+            const w = WEAPONS[id];
+            const on = eq.weapon === id;
+            const hex = w.color === null ? TEAM_COLORS[team].glow : `#${w.color.toString(16).padStart(6, '0')}`;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`gun-card ${on ? 'on' : ''}`}
+                style={{ '--gun': hex } as React.CSSProperties}
+                onClick={() => equipGun(id)}
+                aria-pressed={on}
+              >
+                <span className="gun-head">
+                  <b>{w.name}</b>
+                  <span className="small muted">{on ? '✓ Equipped' : 'Tap to equip'}</span>
+                </span>
+                <span className="small gun-tag">{w.tagline}</span>
+                {(
+                  [
+                    ['Fire rate', w.bars.rate],
+                    ['Range', w.bars.range],
+                    ['Power', w.bars.power],
+                  ] as const
+                ).map(([label, n]) => (
+                  <span key={label} className="gun-stat">
+                    <span className="small muted">{label}</span>
+                    <span className="gun-bars" aria-label={`${label} ${n} of 5`}>
+                      {[1, 2, 3, 4, 5].map((i) => (
+                        <i key={i} className={i <= n ? 'full' : ''} />
+                      ))}
+                    </span>
+                  </span>
+                ))}
+                <span className="small gun-fx">
+                  {w.freeze > 0
+                    ? `Freezes for ${w.freeze}s`
+                    : w.kind === 'beam'
+                      ? 'Instant beam'
+                      : w.pellets > 1
+                        ? `${w.pellets} shots per pull`
+                        : 'Laser bolt'}
+                  {' · '}
+                  {(1 / w.cooldown).toFixed(1)}/s · {w.range} m
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
       <section className="panel">

@@ -75,9 +75,19 @@ test('equipped(): locked or unknown items fall back to defaults', () => {
   const p = newProfile();
   p.loadout.skin.scout = 'chrome'; // level 6, locked
   p.loadout.effect = 'comet'; // level 5, locked
-  assert.deepEqual(equipped(p, 'scout'), { skin: 'standard', effect: 'none' });
+  assert.deepEqual(equipped(p, 'scout'), { skin: 'standard', effect: 'none', weapon: 'pulse' });
   p.xp = 99999;
-  assert.deepEqual(equipped(p, 'scout'), { skin: 'chrome', effect: 'comet' });
+  assert.deepEqual(equipped(p, 'scout'), { skin: 'chrome', effect: 'comet', weapon: 'pulse' });
+});
+
+test('equipped(): blasters are a free choice; unknown ids fall back to the Pulse Blaster', () => {
+  const p = newProfile();
+  p.loadout.weapon = 'cryo';
+  assert.equal(equipped(p, 'guardian').weapon, 'cryo');
+  (p.loadout as { weapon?: string }).weapon = 'banana';
+  assert.equal(equipped(p, 'guardian').weapon, 'pulse');
+  delete p.loadout.weapon; // profiles saved before blasters existed
+  assert.equal(equipped(p, 'guardian').weapon, 'pulse');
 });
 
 test('level-up is reported', () => {
