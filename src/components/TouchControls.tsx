@@ -1,5 +1,6 @@
 'use client';
 
+import { AUTO_FIRE_MS } from '../client/input';
 import { useEffect, useRef, useState } from 'react';
 import type { Action } from '../client/driver';
 import Icon from './icons';
@@ -170,14 +171,35 @@ export default function TouchControls({ onMove, onAction, tag, ability, ability2
         {ability2 && <ActionButton cls="btn-ab2" state={ability2} onPress={() => press('ability2')} />}
         {ability && <ActionButton cls="btn-ab" state={ability} onPress={() => press('ability')} />}
         {use && <ActionButton cls="btn-use" state={use} onPress={() => press('use')} />}
-        <ActionButton cls="btn-tag" state={tag} onPress={() => press('tag')} big />
+        <ActionButton cls="btn-tag" state={tag} onPress={() => press('tag')} big autoRepeat />
       </div>
     </>
   );
 }
 
-function ActionButton({ cls, state, onPress, big }: { cls: string; state: ButtonState; onPress: () => void; big?: boolean }) {
+function ActionButton({
+  cls,
+  state,
+  onPress,
+  big,
+  autoRepeat,
+}: {
+  cls: string;
+  state: ButtonState;
+  onPress: () => void;
+  big?: boolean;
+  /** Hold to keep pressing (the blaster). */
+  autoRepeat?: boolean;
+}) {
   const [fired, setFired] = useState(false);
+  const repeat = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+  const pressFn = useRef(onPress);
+  pressFn.current = onPress;
+  const stopRepeat = () => {
+    clearInterval(repeat.current);
+    repeat.current = undefined;
+  };
+  useEffect(() => stopRepeat, []);
   const prev = useRef(state.ready);
   useEffect(() => {
     // Flash when an ability goes from ready to cooling down (= it just activated).
@@ -201,7 +223,15 @@ function ActionButton({ cls, state, onPress, big }: { cls: string; state: Button
       onPointerDown={(e) => {
         e.preventDefault();
         onPress();
+        if (autoRepeat) {
+          (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+          stopRepeat();
+          repeat.current = setInterval(() => pressFn.current(), AUTO_FIRE_MS);
+        }
       }}
+      onPointerUp={stopRepeat}
+      onPointerCancel={stopRepeat}
+      onLostPointerCapture={stopRepeat}
       onContextMenu={(e) => e.preventDefault()}
       aria-label={state.label}
     >

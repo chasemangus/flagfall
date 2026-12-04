@@ -1227,7 +1227,7 @@ test('4v4 bot match plays to a finish with captures and tags', () => {
   let upstairs = 0;
   let shots = 0;
   const t0 = Date.now();
-  while (s.phase !== 'ended' && s.time < 400) {
+  while (s.phase !== 'ended' && s.time < 480) {
     for (const id of ids) setInput(s, id, brain.think(s, id));
     upstairs += Object.values(s.players).filter((p) => p.level === 1).length;
     for (const e of step(s)) {

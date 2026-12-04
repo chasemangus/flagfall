@@ -36,6 +36,7 @@ import {
   SPEED_BOOST_TIME,
   TAG_COOLDOWN,
   BLASTER_ASSIST_DEG,
+  BLASTER_COOLDOWN,
   BLASTER_HIT_RADIUS,
   BLASTER_RANGE,
   BLASTER_SPEED,
@@ -729,15 +730,17 @@ function pressTag(s: GameState, p: Player) {
   const decoy = s.decoys.find(
     (d) => d.team !== p.team && d.level === p.level && dist2(p.x, p.z, d.x, d.z) <= Math.min(bestD, TAG_RANGE * TAG_RANGE),
   );
+  if (!best && !decoy) {
+    p.tagReadyAt = s.time + BLASTER_COOLDOWN;
+    fireBlaster(s, p);
+    return;
+  }
   p.tagReadyAt = s.time + TAG_COOLDOWN;
   if (decoy) {
     popDecoy(s, decoy, p.id);
     return;
   }
-  if (!best) {
-    fireBlaster(s, p);
-    return;
-  }
+  if (!best) return;
   if (best.shieldUntil > s.time) {
     best.shieldUntil = s.time;
     best.invulnUntil = s.time + SHIELD_BREAK_INVULN;

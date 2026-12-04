@@ -221,9 +221,11 @@ export const BOLT_SPEED = 28;
 export const BOLT_RANGE = 27;
 export const BOLT_HIT_RADIUS = 1.05;
 // Hand blaster: TAG fires a laser bolt (a point-blank press still tags instantly).
+/** Time between blaster shots (hold FIRE to keep shooting). A point-blank tag uses TAG_COOLDOWN. */
+export const BLASTER_COOLDOWN = 0.28;
 export const BLASTER_SPEED = 26; // slow enough to sidestep at range
 export const BLASTER_RANGE = 15;
-export const BLASTER_HIT_RADIUS = 0.8;
+export const BLASTER_HIT_RADIUS = 0.7;
 /** Aim assist cone (half-angle, degrees) around where you face. */
 export const BLASTER_ASSIST_DEG = 30;
 /** A hit on someone you can't tag (they're on their own half) stuns them briefly instead. */

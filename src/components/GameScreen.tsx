@@ -23,6 +23,8 @@ import {
   RAMPS,
   TAG_RANGE,
   BLASTER_ASSIST_DEG,
+  BLASTER_COOLDOWN,
+  TAG_COOLDOWN,
   BLASTER_RANGE,
   TEAM_COLORS,
   TURRET_HEAT_MAX,
@@ -108,12 +110,15 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
   // right away when the blaster is ready, and skip the echo when the event lands.
   const viewRef = useRef<GameView | null>(null);
   const localShotAt = useRef(0);
+  const pendingShots = useRef(0);
   const fireFeedback = useCallback(() => {
     const v = viewRef.current;
     const me = v?.players.find((p) => p.id === driver.myId);
     if (!v || !me || !me.alive || me.carrying || me.turret !== null || me.stunned || me.airborne || me.tagReadyAt > v.time + 0.05) return;
-    if (performance.now() - localShotAt.current < 700) return;
-    localShotAt.current = performance.now();
+    const now = performance.now();
+    if (now - localShotAt.current < BLASTER_COOLDOWN * 1000 - 20) return;
+    localShotAt.current = now;
+    pendingShots.current = Math.min(pendingShots.current + 1, 3);
     sound.play('blaster');
   }, [driver]);
   const onAction = useCallback(
@@ -251,7 +256,12 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
             break;
           case 'blast':
             if (e.by === myId) {
-              if (performance.now() - localShotAt.current > 700) play('blaster');
+              // already played on the tap; only play shots the tap didn't predict
+              if (pendingShots.current > 0 && performance.now() - localShotAt.current < 1000) pendingShots.current--;
+              else {
+                pendingShots.current = 0;
+                play('blaster');
+              }
             }
             else {
               const o = v.players.find((x) => x.id === e.by);
@@ -445,7 +455,7 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
     hot: inReach,
     label: me?.carrying ? 'CARRYING' : 'FIRE',
     icon: me?.carrying ? 'flag' : 'blaster',
-    ready: me ? ready(me.tagReadyAt, 0.9) : 1,
+    ready: me ? ready(me.tagReadyAt, me.tagReadyAt - t > BLASTER_COOLDOWN + 0.05 ? TAG_COOLDOWN : BLASTER_COOLDOWN) : 1,
     disabled: !!me?.carrying,
   };
   const abBtn: ButtonState = cls

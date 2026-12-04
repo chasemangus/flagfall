@@ -15,6 +15,9 @@ export interface ControlSink {
   toggleMute?(): void;
 }
 
+/** While FIRE is held, press it again this often (the game's cooldown decides the real rate). */
+export const AUTO_FIRE_MS = 140;
+
 export function attachKeyboard(sink: ControlSink) {
   const keys = new Set<string>();
   const update = () => {
@@ -32,11 +35,20 @@ export function attachKeyboard(sink: ControlSink) {
     const t = e.target as HTMLElement | null;
     return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
   };
+  let fireTimer: ReturnType<typeof setInterval> | undefined;
   const down = (e: KeyboardEvent) => {
     if (isTyping(e)) return;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
-    if (e.code === 'Space' || e.code === 'KeyJ') sink.action('tag');
+    if (e.code === 'Space' || e.code === 'KeyJ') {
+      sink.action('tag');
+      // hold to keep firing
+      clearInterval(fireTimer);
+      fireTimer = setInterval(() => {
+        if (keys.has('Space') || keys.has('KeyJ')) sink.action('tag');
+        else clearInterval(fireTimer);
+      }, AUTO_FIRE_MS);
+    }
     else if (e.code === 'KeyE' || e.code === 'KeyK' || e.code === 'ShiftLeft') sink.action('ability');
     else if (e.code === 'KeyQ' || e.code === 'KeyL') sink.action('ability2');
     else if (e.code === 'KeyF' || e.code === 'Enter') sink.action('use');
@@ -50,6 +62,7 @@ export function attachKeyboard(sink: ControlSink) {
     update();
   };
   const blur = () => {
+    clearInterval(fireTimer);
     keys.clear();
     update();
   };
@@ -60,5 +73,6 @@ export function attachKeyboard(sink: ControlSink) {
     window.removeEventListener('keydown', down);
     window.removeEventListener('keyup', up);
     window.removeEventListener('blur', blur);
+    clearInterval(fireTimer);
   };
 }

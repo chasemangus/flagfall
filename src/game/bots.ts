@@ -514,6 +514,8 @@ interface BotMemory {
   personality: Personality;
   lastPos: { x: number; z: number };
   stuckFor: number;
+  /** Last blaster shot: bots keep a human-ish trigger rhythm instead of maxing the fire rate. */
+  shotAt?: number;
   /** Turret this bot has decided to go and man, and until when that plan stands. */
   turretPlan: number | null;
   planUntil: number;
@@ -872,7 +874,7 @@ export class BotBrain {
         const chance = near(victim) <= TAG_RANGE * 0.55 ? 0.3 + this.skill * 0.5 : 0.08 + this.skill * 0.3;
         if (rand(s) < chance) inp.tagN++;
       } else {
-        const t = blasterTarget(s, p);
+        const t = s.time - (m.shotAt ?? -9) >= 1.0 - this.skill * 0.15 ? blasterTarget(s, p) : null;
         if (t) {
           const dist = Math.hypot(t.x - p.x, t.z - p.z);
           const legal = t.carrying !== null || t.turret !== null || (p.team === 'red' ? t.x < 0 : t.x > 0);
@@ -881,7 +883,10 @@ export class BotBrain {
           // raiders on the enemy half zap defenders out of their way
           const raiding = p.team === 'red' ? p.x > 0 : p.x < 0;
           const chance = (legal ? 0.02 + this.skill * 0.06 : raiding ? 0.02 + this.skill * 0.05 : 0.005) * (dist < reach ? 1 : 0.2);
-          if (rand(s) < chance) inp.tagN++;
+          if (rand(s) < chance) {
+            inp.tagN++;
+            m.shotAt = s.time;
+          }
         }
       }
     }
