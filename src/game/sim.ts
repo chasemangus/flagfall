@@ -64,6 +64,7 @@ import {
   TURRET_TURN_MAX,
   UPPER_Y,
   LAVA,
+  CLIFF_H,
   TOP_Y,
   RAMPS,
   BOLT_HIT_RADIUS,
@@ -74,7 +75,7 @@ import {
   UPPER_SPEED_MULT,
   WIN_SCORE,
 } from './constants';
-import { activeGates, columnHeight, heightAt, layerOf, moveBody, onDeck, onGround, onPlatform, onUpper, pushOut, rampAt, resolveGround, settle, inLava } from './levels';
+import { activeGates, columnHeight, heightAt, layerOf, moveBody, onDeck, onGround, onPlatform, onUpper, pushOut, rampAt, resolveGround, settle, inBounds, inLava } from './levels';
 import { FALL_RESPAWN, ISLANDS, jumpApex, JUMP_PADS, JUMP_PAD_RADIUS, PILLARS, WALLS, WARPS, WARP_COOLDOWN, WARP_RADIUS } from './constants';
 import type {
   Bolt,
@@ -557,6 +558,7 @@ function updateBolts(s: GameState) {
       b.y += (b.vy * DT) / steps;
       b.z += (b.vz * DT) / steps;
       if (b.y < 0.05 || Math.abs(b.x) > HALF_W + 2 || Math.abs(b.z) > HALF_D + 2) gone = true;
+      else if (b.y < CLIFF_H && !inBounds(b.x, b.z)) gone = true; // into the cliffs round a shaped arena
       else if (boltBlockers().some((w) => b.y < w.top && Math.abs(b.x - w.x) <= w.hw && Math.abs(b.z - w.z) <= w.hd)) gone = true;
       else if (hand && blockedByBarrier(s, b)) gone = true;
       else if (hand && weaponOf(b.weapon).blast) {
@@ -881,7 +883,7 @@ function fireBeam(s: GameState, p: Player, w: WeaponDef, ax: number, az: number,
   // walls and barriers
   for (let d = 0; d <= w.range; d += STEP) {
     const pt = { x: x0 + ax * d, y: y0 + slope * d, z: z0 + az * d };
-    if (pt.y < 0.05 || boltBlockers().some((b) => pt.y < b.top && Math.abs(pt.x - b.x) <= b.hw && Math.abs(pt.z - b.z) <= b.hd) || blockedByBarrier(s, pt)) {
+    if (pt.y < 0.05 || (pt.y < CLIFF_H && !inBounds(pt.x, pt.z)) || boltBlockers().some((b) => pt.y < b.top && Math.abs(pt.x - b.x) <= b.hw && Math.abs(pt.z - b.z) <= b.hd) || blockedByBarrier(s, pt)) {
       end = d;
       break;
     }

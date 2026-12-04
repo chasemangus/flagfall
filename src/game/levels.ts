@@ -14,6 +14,7 @@ import {
   GATE_WARN,
   HALF_D,
   HALF_W,
+  BOUNDS,
   LASER_GATES,
   PILLARS,
   PLATFORMS,
@@ -91,8 +92,57 @@ export function inLava(x: number, z: number, margin = 0.25): boolean {
   return false;
 }
 
+/** Inside the arena outline by at least `margin` (always true on a plain rectangular arena). */
+export function inBounds(x: number, z: number, margin = 0): boolean {
+  if (!BOUNDS.length) return true;
+  const inside = (px: number, pz: number, m: number) => {
+    for (const b of BOUNDS) {
+      if ('r' in b) {
+        if ((px - b.x) ** 2 + (pz - b.z) ** 2 <= (b.r - m) ** 2) return true;
+      } else if (Math.abs(px - b.x) <= b.hw - m && Math.abs(pz - b.z) <= b.hd - m) return true;
+    }
+    return false;
+  };
+  if (inside(x, z, margin)) return true;
+  if (margin <= 0 || !inside(x, z, 0)) return false;
+  // near the seam of two overlapping shapes: inside the union if the points around it are
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    if (!inside(x + Math.cos(a) * margin, z + Math.sin(a) * margin, 0)) return false;
+  }
+  return true;
+}
+
+/** Nearest spot inside the arena outline, `margin` in from the cliffs. */
+export function clampToBounds(x: number, z: number, margin: number): { x: number; z: number } {
+  if (!BOUNDS.length || inBounds(x, z, margin)) return { x, z };
+  let best = { x, z };
+  let bestD = Infinity;
+  for (const b of BOUNDS) {
+    let px: number;
+    let pz: number;
+    if ('r' in b) {
+      const dx = x - b.x;
+      const dz = z - b.z;
+      const d = Math.hypot(dx, dz) || 1;
+      const rr = Math.max(0, b.r - margin - 0.001);
+      px = b.x + (dx / d) * Math.min(d, rr);
+      pz = b.z + (dz / d) * Math.min(d, rr);
+    } else {
+      px = Math.max(b.x - b.hw + margin + 0.001, Math.min(b.x + b.hw - margin - 0.001, x));
+      pz = Math.max(b.z - b.hd + margin + 0.001, Math.min(b.z + b.hd - margin - 0.001, z));
+    }
+    const d = (px - x) ** 2 + (pz - z) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = { x: px, z: pz };
+    }
+  }
+  return best;
+}
+
 export function onGround(x: number, z: number, margin = 0): boolean {
-  if (!ISLANDS.length) return true;
+  if (!ISLANDS.length) return BOUNDS.length ? inBounds(x, z, margin) : true;
   if (margin > 0 && !onGround(x, z, 0)) return false; // fast reject: out over the void
   for (const i of ISLANDS) {
     if ('r' in i) {
@@ -173,6 +223,7 @@ export function pushOut(x: number, z: number, rects: Rect[], clamp: boolean, r =
   if (clamp) {
     x = Math.max(-HALF_W + r, Math.min(HALF_W - r, x));
     z = Math.max(-HALF_D + r, Math.min(HALF_D - r, z));
+    if (BOUNDS.length) ({ x, z } = clampToBounds(x, z, r)); // shaped arena: the cliffs stop you
   }
   return { x, z };
 }

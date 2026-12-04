@@ -195,6 +195,10 @@ export let WARPS: WarpPair[] = MAP_DEF.warps;
 export let LAVA: Rect[] = MAP_DEF.lava ?? [];
 /** Floating islands (empty = the whole arena floor is solid ground). */
 export let ISLANDS: (Rect | Circle)[] = MAP_DEF.islands ?? [];
+/** Arena outline walled by cliffs (empty = the plain rectangle). */
+export let BOUNDS: (Rect | Circle)[] = MAP_DEF.bounds ?? [];
+/** Height of the cliffs around a shaped arena: blocks shots fired from the ground floor. */
+export const CLIFF_H = 3.6;
 
 /** Make `id` the active map (cheap if it already is). Unknown ids fall back to the default map. */
 export function useMap(id: string | undefined): MapDef {
@@ -218,6 +222,7 @@ export function useMap(id: string | undefined): MapDef {
   WARPS = def.warps;
   LAVA = def.lava ?? [];
   ISLANDS = def.islands ?? [];
+  BOUNDS = def.bounds ?? [];
   return def;
 }
 

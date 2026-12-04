@@ -45,13 +45,33 @@ export function MapPreview({ map, className }: { map: MapDef; className?: string
             <rect key={`i${k}`} x={i.x - i.hw} y={i.z - i.hd} width={i.hw * 2} height={i.hd * 2} fill={ground} />
           ),
         )
+      ) : map.bounds ? (
+        // shaped arena: ground inside the outline, cliffs (darker) around it
+        <>
+          <rect x={-map.halfW} y={-map.halfD} width={W} height={D} fill={map.theme === 'volcano' ? '#5a3428' : '#8fb4d6'} rx={1.5} />
+          {map.bounds.map((i, k) =>
+            'r' in i ? (
+              <circle key={`b${k}`} cx={i.x} cy={i.z} r={i.r} fill={ground} />
+            ) : (
+              <rect key={`b${k}`} x={i.x - i.hw} y={i.z - i.hd} width={i.hw * 2} height={i.hd * 2} fill={ground} />
+            ),
+          )}
+        </>
       ) : (
         <rect x={-map.halfW} y={-map.halfD} width={W} height={D} fill={ground} rx={1.5} />
       )}
       {/* team halves */}
       <rect x={-map.halfW} y={-map.halfD} width={map.halfW} height={D} fill="rgba(255,59,92,0.10)" />
       <rect x={0} y={-map.halfD} width={map.halfW} height={D} fill="rgba(47,128,255,0.10)" />
-      {(map.lava ?? []).map((r, i) => rect(r, '#ff5a1a', {}, `l${i}`))}
+      {map.bounds && (
+        <clipPath id={`clip-${map.id}`}>
+          {map.bounds.map((i, k) =>
+            'r' in i ? <circle key={k} cx={i.x} cy={i.z} r={i.r} /> : <rect key={k} x={i.x - i.hw} y={i.z - i.hd} width={i.hw * 2} height={i.hd * 2} />,
+          )}
+        </clipPath>
+      )}
+      {/* lava that runs on under the cliffs is hidden there, as in the game */}
+      <g clipPath={map.bounds ? `url(#clip-${map.id})` : undefined}>{(map.lava ?? []).map((r, i) => rect(r, '#ff5a1a', {}, `l${i}`))}</g>
       {map.walls.map((r, i) => rect(r, hex(T.wall.color), { stroke: 'rgba(0,0,0,0.35)', strokeWidth: 0.3 }, `w${i}`))}
       {map.towers.map((t, i) => (
         <circle key={`t${i}`} cx={t.x} cy={t.z} r={t.r} fill={hex(T.towerColor)} stroke={hex(T.towerGlow)} strokeWidth={0.35} />

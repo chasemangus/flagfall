@@ -16,6 +16,7 @@ import {
   HALF_D,
   HALF_W,
   ISLANDS,
+  BOUNDS,
   JUMP_PADS,
   LASER_GATES,
   PILLARS,
@@ -887,6 +888,21 @@ function drawMinimap(c: HTMLCanvasElement | null, v: GameView, myId: string, rig
   g.clearRect(0, 0, W, H);
   g.fillStyle = 'rgba(4,7,20,0.92)';
   g.fillRect(0, 0, W, H);
+  if (BOUNDS.length) {
+    // shaped arena: cliffs dark, the playable ground lighter
+    g.fillStyle = 'rgba(1,2,8,0.95)';
+    g.fillRect(0, 0, W, H);
+    // one path for every shape, filled once: the union reads as a single area (no stacked overlaps)
+    g.fillStyle = 'rgba(110,130,160,0.5)';
+    g.beginPath();
+    for (const i of BOUNDS) {
+      if ('r' in i) {
+        g.moveTo(X(i.x) + i.r * sx, Z(i.z));
+        g.ellipse(X(i.x), Z(i.z), i.r * sx, i.r * sz, 0, 0, Math.PI * 2);
+      } else g.rect(X(i.x - i.hw), Z(i.z - i.hd), i.hw * 2 * sx, i.hd * 2 * sz);
+    }
+    g.fill('nonzero');
+  }
   if (ISLANDS.length) {
     // floating islands: the void is dark, solid ground is lighter
     g.fillStyle = 'rgba(1,2,8,0.95)';

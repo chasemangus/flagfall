@@ -5,8 +5,9 @@
 import type { Level } from '../types';
 import type { MapDef } from './types';
 import { mirror, mirrorPts, padPair, rampPair, rotPair } from './util';
+import { scaleMap } from './scale';
 
-export const GLACIER: MapDef = {
+const LAYOUT: MapDef = {
   id: 'glacier',
   name: 'Frozen Glacier',
   blurb: 'Open frozen lake, a long ice arch, watchtower turrets.',
@@ -82,4 +83,28 @@ export const GLACIER: MapDef = {
     { id: 1, x: -41.5, z: -24, exit: { x: -40, z: -21.5 } },
     { id: 2, x: 41.5, z: 24, exit: { x: 40, z: 21.5 } },
   ],
+};
+
+// Grown by a third and given a glacial-valley outline instead of a box: rounded ice bowls
+// around each base, four bulging side coves for the flank corridors, and coves top and bottom
+// of the lake. Tall ice cliffs wall it all in.
+const BIG = scaleMap(LAYOUT, 1.35);
+const outside = (w: { x: number; z: number }) => Math.abs(w.x) > 64 && Math.abs(w.z) > 32; // old box corners
+export const GLACIER: MapDef = {
+  ...BIG,
+  size: 'Large',
+  blurb: 'A winding glacial valley: frozen lake, long ice arch, watchtower turrets.',
+  bounds: [
+    { x: 0, z: 0, hw: 62, hd: 34 }, // the lake and the arch
+    { x: -52, z: 0, r: 40 }, // base bowls
+    { x: 52, z: 0, r: 40 },
+    { x: -30, z: -30, r: 20 }, // flank coves
+    { x: -30, z: 30, r: 20 },
+    { x: 30, z: -30, r: 20 },
+    { x: 30, z: 30, r: 20 },
+    { x: 0, z: -36, r: 16 }, // lake coves
+    { x: 0, z: 36, r: 16 },
+  ],
+  walls: BIG.walls.filter((w) => !outside(w)),
+  warps: BIG.warps.map((w) => ({ ...w, a: { x: Math.sign(w.a.x) * 66, z: Math.sign(w.a.z) * 22 } })),
 };

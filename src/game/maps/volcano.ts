@@ -4,9 +4,10 @@
 // break up each half.
 import type { Level } from '../types';
 import type { MapDef } from './types';
+import { scaleMap } from './scale';
 import { mirror, mirrorPts, padPair, rampPair, rotPair } from './util';
 
-export const VOLCANO: MapDef = {
+const LAYOUT: MapDef = {
   id: 'volcano',
   name: 'Lava Volcano',
   blurb: 'A lava river splits the map: hold the bridges or jump it.',
@@ -76,4 +77,31 @@ export const VOLCANO: MapDef = {
     { id: 1, x: -14.5, z: -4, exit: { x: -12, z: -2 } },
     { id: 2, x: 14.5, z: 4, exit: { x: 12, z: 2 } },
   ],
+};
+
+// Grown by a third and shaped like a caldera: twin round craters split by the lava river (which
+// runs out under the rim at both ends), a rounded bay behind each base and four side vents.
+// Black basalt cliffs ring the whole thing.
+const BIG = scaleMap(LAYOUT, 1.35);
+export const VOLCANO: MapDef = {
+  ...BIG,
+  size: 'Large',
+  blurb: 'Twin craters split by a lava river: cross it, and don’t fall in.',
+  bounds: [
+    { x: -16, z: 0, r: 47 }, // twin craters, one each side of the river…
+    { x: 16, z: 0, r: 47 }, // …which runs out under the cliffs where they meet
+    { x: -50, z: 0, r: 36 }, // base bays
+    { x: 50, z: 0, r: 36 },
+    { x: -44, z: -34, r: 20 }, // side vents
+    { x: -44, z: 34, r: 20 },
+    { x: 44, z: -34, r: 20 },
+    { x: 44, z: 34, r: 20 },
+  ],
+  warps: BIG.warps.map((w) => ({
+    ...w,
+    a: { x: Math.sign(w.a.x) * 54, z: Math.sign(w.a.z) * 36 },
+    b: { x: Math.sign(w.b.x) * 24, z: Math.sign(w.b.z) * 40 },
+  })),
+  // the crater-rim flag spot sits just inside the new rim
+  coreSpots: BIG.coreSpots.map((c) => (c.name === 'crater rim' ? { ...c, x: -33, z: 40 } : c)),
 };

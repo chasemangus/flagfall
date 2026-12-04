@@ -28,7 +28,7 @@ import {
   WARPS,
   useMap,
 } from '../src/game/constants';
-import { columnHeight, heightAt, inRect, onGround, onPlatform, onUpper, platLevel, rampHigh } from '../src/game/levels';
+import { columnHeight, heightAt, inBounds, inRect, onGround, onPlatform, onUpper, platLevel, rampHigh } from '../src/game/levels';
 import { MAPS, MAP_IDS } from '../src/game/maps';
 import { rampLanding } from '../src/game/maps/clearance';
 import { createGame, emptyInput, setInput, spawnPoint, step, toView, yOf } from '../src/game/sim';
@@ -423,6 +423,49 @@ for (const id of MAP_IDS) {
     Object.assign(s.players.r, { x: -40, z: 30 });
     const ev = walk(s as ReturnType<typeof two>, 0, 1, 2);
     assert.ok(!ev.includes('fell'));
+  });
+}
+
+// ---------------------------------------------------------------- shaped arenas
+for (const id of MAP_IDS.filter((m) => MAPS[m].bounds)) {
+  test(`${id}: cliffs wall in the shaped arena — no running or shooting through them`, () => {
+    const s = createGame(
+      [
+        { id: 'r', name: 'R', team: 'red', cls: 'scout' },
+        { id: 'b', name: 'B', team: 'blue', cls: 'scout' },
+      ],
+      1,
+      { map: id },
+    );
+    for (let i = 0; i < 120; i++) step(s);
+    const r = s.players.r;
+    // run hard toward each corner of the old rectangle (now cliffs) from the middle
+    for (const [mx, mz] of [
+      [-1, -1],
+      [-1, 1],
+      [1, -1],
+      [1, 1],
+      [0, 1],
+      [0, -1],
+    ]) {
+      Object.assign(r, { x: 0, z: mz ? 6 * mz : 0, level: 0, alive: true });
+      for (let i = 0; i < 300; i++) {
+        setInput(s, 'r', { ...emptyInput(), mx: mx * Math.SQRT1_2 * (mz ? 1 : Math.SQRT2), mz: mz * Math.SQRT1_2, seq: 10000 + i });
+        setInput(s, 'b', { ...emptyInput(), seq: 10000 + i });
+        step(s);
+        if (r.level !== 0 || !r.alive) break;
+        assert.ok(inBounds(r.x, r.z, -0.05), `left the arena at ${r.x.toFixed(1)},${r.z.toFixed(1)}`);
+      }
+    }
+    // a shot fired at the cliffs dies there
+    Object.assign(r, { x: 0, z: 0, level: 0 });
+    s.bolts.push({ id: 999, team: 'red', owner: 'r', turret: null, weapon: 'pulse', x: HALF_W * 0.6, y: 1, z: HALF_D * 0.6, vx: 20, vy: 0, vz: 20, expiresAt: s.time + 5 });
+    let gone = false;
+    for (let i = 0; i < 90 && !gone; i++) {
+      step(s);
+      gone = !s.bolts.some((b) => b.id === 999);
+    }
+    assert.ok(gone, 'the cliff stopped the shot');
   });
 }
 

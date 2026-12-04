@@ -25,13 +25,15 @@ import {
   WALLS,
   LAVA,
   ISLANDS,
+  BOUNDS,
+  CLIFF_H,
   jumpApex,
   MAP_DEF,
 } from '../game/constants';
 import { THEMES, type Theme } from './themes';
 import { muzzleOf } from '../game/sim';
 import { effectById } from '../game/cosmetics';
-import { columnHeight, gateState, heightAt, lowEdge, onGround, onUpper, platLevel, rampHigh } from '../game/levels';
+import { columnHeight, gateState, heightAt, inBounds, lowEdge, onGround, onUpper, platLevel, rampHigh } from '../game/levels';
 import { Avatar } from './avatar';
 import type { CameraRig } from './camera';
 import { rampPose } from './rampPose';
@@ -661,6 +663,7 @@ export class Renderer {
     else {
       this.buildFloor();
       this.buildSurroundings();
+      if (BOUNDS.length) this.buildCliffs();
     }
 
     // ---- Walls: panelled metal with glowing seams
@@ -785,6 +788,146 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------- themed terrain
+
+  // ------------------------------------------------------------- shaped arenas
+
+  /** Shaped arenas: a rim of tall rock / ice slabs along the outline and a raised plateau
+   *  filling everything outside it, with a few spikes or smoking vents for life. Instanced so it
+   *  costs a handful of draw calls however long the outline is. */
+  private buildCliffs() {
+    const T = this.T;
+    const ice = T.id === 'glacier';
+    const H = CLIFF_H;
+    const mx = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const v = new THREE.Vector3();
+    const sc = new THREE.Vector3();
+    const inside = (x: number, z: number) => inBounds(x, z, 0);
+    // rand that's the same every time the map is built
+    let seed = 1234;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+    // ---- rim: walk every shape's edge; keep the pieces that are on the outline of the union
+    const rim: { x: number; z: number; yaw: number; len: number }[] = [];
+    const edge = (x: number, z: number, nx: number, nz: number, len: number) => {
+      if (inside(x + nx * 0.35, z + nz * 0.35) || !inside(x - nx * 0.35, z - nz * 0.35)) return;
+      if (Math.abs(x) > HALF_W + 0.5 || Math.abs(z) > HALF_D + 0.5) return;
+      rim.push({ x: x + nx * 1.1, z: z + nz * 1.1, yaw: Math.atan2(nx, nz), len });
+    };
+    for (const b of BOUNDS) {
+      if ('r' in b) {
+        const n = Math.ceil((Math.PI * 2 * b.r) / 1.7);
+        for (let i = 0; i < n; i++) {
+          const a = ((i + 0.5) / n) * Math.PI * 2;
+          edge(b.x + Math.cos(a) * b.r, b.z + Math.sin(a) * b.r, Math.cos(a), Math.sin(a), ((Math.PI * 2 * b.r) / n) * 1.15);
+        }
+      } else {
+        for (const [ox, oz, nx, nz, L] of [
+          [0, -b.hd, 0, -1, b.hw],
+          [0, b.hd, 0, 1, b.hw],
+          [-b.hw, 0, -1, 0, b.hd],
+          [b.hw, 0, 1, 0, b.hd],
+        ] as const) {
+          const n = Math.max(1, Math.ceil((L * 2) / 1.7));
+          for (let i = 0; i < n; i++) {
+            const t = ((i + 0.5) / n) * 2 - 1;
+            edge(b.x + ox + (nz !== 0 ? t * L : 0), b.z + oz + (nx !== 0 ? t * L : 0), nx, nz, ((L * 2) / n) * 1.12);
+          }
+        }
+      }
+    }
+    const rockMat = ice
+      ? std(0xbfe4ff, { roughness: 0.25, metalness: 0.05, flatShading: true, emissive: 0x2a5a8a, emissiveIntensity: 0.25 })
+      : std(T.wall.color, { roughness: 0.95, flatShading: true });
+    const rimGeo = new THREE.DodecahedronGeometry(1, 0);
+    const rimMesh = new THREE.InstancedMesh(rimGeo, rockMat, rim.length * 2);
+    let k = 0;
+    for (const r of rim) {
+      // two overlapping craggy blocks per piece: a tall face and a lower shoulder behind it
+      for (const [back, hk] of [
+        [0, 1],
+        [1.6, 0.8],
+      ] as const) {
+        const h = H * (0.95 + rnd() * 0.45) * hk;
+        q.setFromAxisAngle(up, r.yaw + (rnd() - 0.5) * 0.25);
+        mx.compose(
+          v.set(r.x + Math.sin(r.yaw) * back, h * 0.45, r.z + Math.cos(r.yaw) * back),
+          q,
+          sc.set(r.len * 0.62, h * 0.62, 1.5 + rnd() * 0.5),
+        );
+        rimMesh.setMatrixAt(k++, mx);
+      }
+    }
+    rimMesh.count = k;
+    rimMesh.instanceMatrix.needsUpdate = true;
+    this.scene.add(rimMesh);
+
+    // ---- plateau: fill everything beyond the rim with raised ground
+    const CELL = 2;
+    const cells: { x: number; z: number }[] = [];
+    for (let x = -HALF_W + CELL / 2; x < HALF_W; x += CELL)
+      for (let z = -HALF_D + CELL / 2; z < HALF_D; z += CELL) if (!inBounds(x, z, -2.2)) cells.push({ x, z });
+    const topMat = ice
+      ? std(0xeaf6ff, { roughness: 0.6, flatShading: true })
+      : std(0x1c100d, { roughness: 1, flatShading: true });
+    const plateau = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), topMat, Math.max(1, cells.length));
+    cells.forEach((c, i) => {
+      const h = H + 0.3 + rnd() * 0.5;
+      q.identity();
+      mx.compose(v.set(c.x, h / 2, c.z), q, sc.set(CELL + 0.02, h, CELL + 0.02));
+      plateau.setMatrixAt(i, mx);
+    });
+    plateau.count = cells.length;
+    plateau.instanceMatrix.needsUpdate = true;
+    this.scene.add(plateau);
+
+    // ---- life on the plateau: ice spikes on the glacier, glowing smoking vents on the volcano
+    const spots = cells.filter(() => rnd() < (ice ? 0.06 : 0.035));
+    if (ice) {
+      const spikes = new THREE.InstancedMesh(
+        new THREE.ConeGeometry(0.8, 1, 5),
+        std(0xa8dcff, { roughness: 0.2, flatShading: true, emissive: 0x3a7ab0, emissiveIntensity: 0.4 }),
+        Math.max(1, spots.length),
+      );
+      spots.forEach((c, i) => {
+        const h = 2 + rnd() * 4;
+        q.setFromAxisAngle(up, rnd() * 6);
+        mx.compose(v.set(c.x + (rnd() - 0.5), H + 0.6 + h / 2, c.z + (rnd() - 0.5)), q, sc.set(0.8 + rnd(), h, 0.8 + rnd()));
+        spikes.setMatrixAt(i, mx);
+      });
+      spikes.count = spots.length;
+      spikes.instanceMatrix.needsUpdate = true;
+      this.scene.add(spikes);
+    } else {
+      const glow = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.7, 1.1, 0.25, 8),
+        new THREE.MeshBasicMaterial({ color: 0xff6a1a }),
+        Math.max(1, spots.length),
+      );
+      spots.forEach((c, i) => {
+        q.identity();
+        mx.compose(v.set(c.x, H + 0.85, c.z), q, sc.set(1, 1, 1));
+        glow.setMatrixAt(i, mx);
+      });
+      glow.count = spots.length;
+      glow.instanceMatrix.needsUpdate = true;
+      this.scene.add(glow);
+      // a lazy wisp of smoke from a few vents
+      const puffs = spots.slice(0, 10);
+      if (puffs.length) {
+        this.life.push({
+          update: (t) => {
+            if (Math.random() < 0.25) {
+              const c = puffs[(Math.random() * puffs.length) | 0];
+              this.burst(c.x, H + 1.2, c.z, 0x3a2e2c, 1, 0.6, 3);
+            }
+            void t;
+          },
+        });
+      }
+    }
+  }
 
   // ------------------------------------------------------------- floating islands
 

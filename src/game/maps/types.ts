@@ -78,6 +78,10 @@ export interface MapDef {
    *  rects have hw/hd). Step off them at ground level and you fall (respawn like a tag). Decks and
    *  ramps above the void are fine — railings keep you on them. */
   islands?: (Rect | Circle)[];
+  /** Arena outline: if set, the ground floor is ONLY inside these shapes (circles have `r`, rects
+   *  hw/hd), walled in by tall cliffs that stop players, bots and shots. Unlike islands, you can't
+   *  fall: the cliffs just block. Lets an arena be any shape instead of a plain rectangle. */
+  bounds?: (Rect | Circle)[];
   /** Lava: blocks walking on the ground floor but lies flat (you can see and shoot across). */
   lava?: Rect[];
   /** Upper-floor decks (level 1 by default). */
