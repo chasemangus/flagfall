@@ -174,7 +174,10 @@ runners slimmer) with its own clips: idle (Mummy Stagger), shamble (Frankenstein
 brutes) and run (runners).
 A model file is a ~10k-triangle textured, rigged body plus `idle`, `walk` and `run` clips, made with
 Meshy (image → A-pose reference → image-to-3D → remesh → rigging + idle animation), then packed with
-`tools/meshy-character.py` (the Meshy steps) and `tools/pack.sh` (resize/webp + `tools/pack-character.mjs`). Players get a team-colour rim glow on it.
+`tools/meshy-character.py` (the Meshy steps) and `tools/pack.sh` (resize/webp + `tools/pack-character.mjs`). Players get a team-colour rim glow on it. Class models also carry gun clips from Meshy's catalog: a ready stance
+(Alert), standing fidgets (Standing Reload, Lower Weapon/Look/Raise), a gun run (Rifle Charge), Run and Shoot, and
+Walk Forward While Shooting, whose upper body is layered over the stance's legs to aim while standing still
+(`tools/meshy-animate.py` adds clips to an existing rig).
 Laser guns are Meshy models too (`public/models/guns/<id>.glb`, ~3k triangles, made with `tools/meshy-prop.py`,
 normalised by `tools/pack-gun.mjs` to barrel +Z / grip at origin / 1 unit long with the muzzle point in extras); the block
 guns are the fallback, and the gun picker's cards are rendered from the models.

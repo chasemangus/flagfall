@@ -100,6 +100,12 @@ export class Avatar {
   private model: ModelInstance | null = null;
   /** Blend weight per clip name (the model fades between them). */
   private clipW: Record<string, number> = {};
+  private animT = 0;
+  private aim = 0;
+  private aimUntil = -1;
+  private stillFor = 0;
+  private nextFidget = 5 + Math.random() * 6;
+  private fidget: { name: string; until: number } | null = null;
   private disposed = false;
   private readonly onModel = (m: CharacterModel) => {
     if (!this.disposed) this.useModel(m);
@@ -384,32 +390,70 @@ export class Avatar {
     this.model = inst;
   }
 
-  /** Blend idle / walk / run (zombies: idle / shamble / run / lumber), then keep the blaster in the right hand. */
+  /** Pick what the model is doing and fade the clips: stance / fidgets / gun run / aiming (zombies: idle / shamble / run / lumber). */
   private animateModel(p: PlayerView, dt: number, running: boolean, fast: boolean) {
     const md = this.model!;
+    const A = md.actions;
     const Z = this.opts.zombie;
+    this.animT += dt;
     const moving = running && p.alive && p.turret === null && !p.stunned;
-    let want = 'idle';
-    let rate = 1;
-    if (moving) {
-      if (Z === 'brute') (want = md.actions.lumber ? 'lumber' : 'walk'), (rate = 1.1);
-      else if (Z === 'walker') (want = md.actions.shamble ? 'shamble' : 'walk'), (rate = 1.25);
-      else if (Z === 'runner') (want = 'run'), (rate = 1.0);
-      else if (p.carrying) (want = 'walk'), (rate = 1.3);
-      else (want = 'run'), (rate = fast ? 1.4 : 1.05);
+    const tw: Record<string, number> = {};
+    const rate: Record<string, number> = {};
+    if (Z) {
+      let want = 'idle';
+      if (moving) {
+        if (Z === 'brute') (want = A.lumber ? 'lumber' : 'walk'), (rate[want] = 1.1);
+        else if (Z === 'walker') (want = A.shamble ? 'shamble' : 'walk'), (rate[want] = 1.25);
+        else (want = 'run'), (rate[want] = 1);
+      }
+      tw[A[want] ? want : 'idle'] = 1;
+    } else {
+      // aiming: rises on each shot, holds briefly, then lowers
+      const aimT = p.alive && p.turret === null && !p.carrying && this.animT < this.aimUntil ? 1 : 0;
+      this.aim += (aimT - this.aim) * Math.min(1, dt * (aimT ? 14 : 5));
+      const a = this.aim;
+      if (moving) {
+        const run = p.carrying ? 'walk' : A.gunrun ? 'gunrun' : 'run';
+        rate[run] = p.carrying ? 1.3 : fast ? 1.35 : 1.05;
+        const shoot = !p.carrying && A.runshoot ? a : 0;
+        tw[run] = 1 - shoot;
+        if (shoot) (tw.runshoot = shoot), (rate.runshoot = fast ? 1.3 : 1.05);
+        this.fidget = null;
+        this.stillFor = 0;
+      } else {
+        // standing: the ready stance, with an occasional reload or look-around while nothing's happening
+        this.stillFor += dt;
+        if (a > 0.05 || !p.alive) this.fidget = null;
+        if (this.fidget && this.animT > this.fidget.until) this.fidget = null;
+        if (!this.fidget && p.alive && a < 0.05 && this.stillFor > this.nextFidget) {
+          const pick = ['reload', 'lookaround'].filter((n) => A[n]);
+          const n = pick[Math.floor(Math.random() * pick.length)];
+          if (n) {
+            A[n].time = 0;
+            if (A[`${n}Lower`]) A[`${n}Lower`].time = 0;
+            this.fidget = { name: n, until: this.animT + A[n].getClip().duration - 0.25 };
+          }
+          this.stillFor = 0;
+          this.nextFidget = 6 + Math.random() * 7;
+        }
+        const stance = this.fidget?.name ?? (A.alert ? 'alert' : 'idle');
+        if (a > 0 && A.aimUpper && A[`${stance}Lower`]) {
+          tw[stance] = 1 - a;
+          tw[`${stance}Lower`] = a;
+          tw.aimUpper = a;
+        } else tw[stance] = 1;
+      }
     }
-    if (!md.actions[want]) want = 'idle';
     const k = Math.min(1, dt * 9);
-    let rest = 1;
-    for (const [name, a] of Object.entries(md.actions)) {
-      if (name === 'idle') continue;
-      const w = (this.clipW[name] ?? 0) + ((name === want ? 1 : 0) - (this.clipW[name] ?? 0)) * k;
+    for (const [name, act] of Object.entries(A)) {
+      const w = (this.clipW[name] ?? 0) + ((tw[name] ?? 0) - (this.clipW[name] ?? 0)) * k;
       this.clipW[name] = w;
-      rest -= w;
-      a.setEffectiveWeight(w);
-      if (name === want) a.setEffectiveTimeScale(rate);
+      act.setEffectiveWeight(w < 0.002 ? 0 : w);
+      act.setEffectiveTimeScale(rate[name] ?? 1);
+      // a stance's legs-only copy stays in step with the full clip
+      const lower = A[`${name}Lower`];
+      if (lower) lower.time = act.time;
     }
-    md.actions.idle?.setEffectiveWeight(Math.max(0, rest));
     md.mixer.update(dt);
     if (this.hitT < 1 && Z) {
       // took a hit but still standing: flash white-hot
@@ -558,6 +602,7 @@ export class Avatar {
   /** Blaster shot: snap the arm up to aim, kick back, glow the muzzle. */
   shoot() {
     this.shootT = 0;
+    this.aimUntil = this.animT + 0.9; // the model raises its gun (see animateModel)
   }
 
   cast(color: number) {

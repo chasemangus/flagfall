@@ -68,6 +68,9 @@ export function requestModel(cls: ModelKey, onReady: (m: CharacterModel) => void
         const scale = (HEIGHT[cls] ?? TARGET_HEIGHT) / h;
         const clips: Record<string, THREE.AnimationClip> = {};
         for (const a of gltf.animations as THREE.AnimationClip[]) clips[a.name] = a;
+        // layering for aiming while standing: the aim clip's upper body over a stance's legs
+        if (clips.aimwalk) clips.aimUpper = splitClip(clips.aimwalk, 'aimUpper', false);
+        for (const n of ['alert', 'idle', 'reload', 'lookaround']) if (clips[n]) clips[`${n}Lower`] = splitClip(clips[n], `${n}Lower`, true);
         const m: CharacterModel = { scene, clips, scale, lift: -box.min.y * scale };
         ready.set(cls, m);
         for (const cb of waiting.get(cls) ?? []) cb(m);
@@ -88,6 +91,12 @@ export function requestModel(cls: ModelKey, onReady: (m: CharacterModel) => void
 /** Stop waiting for a model (the avatar went away first). */
 export function cancelModel(cls: ModelKey, onReady: (m: CharacterModel) => void) {
   waiting.get(cls)?.delete(onReady);
+}
+
+/** Hips and legs; everything else (spine, head, arms) is the upper body. */
+const LOWER = /^(Hips|LeftUpLeg|LeftLeg|LeftFoot|LeftToeBase|RightUpLeg|RightLeg|RightFoot|RightToeBase)\./;
+function splitClip(c: THREE.AnimationClip, name: string, lower: boolean) {
+  return new THREE.AnimationClip(name, c.duration, c.tracks.filter((t) => LOWER.test(t.name) === lower));
 }
 
 export interface ModelInstance {
