@@ -24,6 +24,8 @@ export const OVERTIME_TIME = 60;
 
 export const TAG_RANGE = 2.9; // centre-to-centre (bodies are 0.6 m radius, so ~1.7 m of reach)
 export const TAG_COOLDOWN = 0.9;
+/** Running this close (centre to centre) to someone you're allowed to tag tags them automatically. */
+export const AUTO_TAG_RANGE = 2.2;
 export const WHIFF_COOLDOWN = 0.25;
 export const TAG_TRAIL_TICKS = 6;
 export const RESPAWN_TIME = 3;

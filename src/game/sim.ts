@@ -36,6 +36,7 @@ import {
   SPEED_BOOST_MULT,
   SPEED_BOOST_TIME,
   TAG_COOLDOWN,
+  AUTO_TAG_RANGE,
   BLASTER_STUN,
   BLASTER_STUN_IMMUNE,
   TAG_TRAIL_TICKS,
@@ -738,41 +739,56 @@ export function blasterTarget(s: GameState, p: Player, w: WeaponDef = weaponOf(p
 }
 
 /** Press TAG: point-blank it's an instant tag, otherwise it fires a blaster bolt. */
-function pressTag(s: GameState, p: Player) {
-  if (!p.alive || isStunned(s, p) || p.carrying || p.flight || s.time < p.tagReadyAt) return;
-  if (isCloaked(s, p)) p.cloakUntil = s.time; // attacking reveals you
+/**
+ * Close-range tag on the nearest legal target within `range` (a hologram closer than any real
+ * target soaks it up). Returns false if there was nobody to tag.
+ */
+function meleeTag(s: GameState, p: Player, range: number): boolean {
   let best: Player | null = null;
   let bestD = Infinity;
   for (const v of Object.values(s.players)) {
     if (!canTag(s, p, v)) continue;
     const d = tagDist2(p, v);
-    if (d < bestD) {
+    if (d <= range * range && d < bestD) {
       bestD = d;
       best = v;
     }
   }
-  // A hologram closer than any real target soaks up the tag.
   const decoy = s.decoys.find(
-    (d) => d.team !== p.team && d.level === p.level && dist2(p.x, p.z, d.x, d.z) <= Math.min(bestD, TAG_RANGE * TAG_RANGE),
+    (d) => d.team !== p.team && d.level === p.level && dist2(p.x, p.z, d.x, d.z) <= Math.min(bestD, range * range),
   );
-  if (!best && !decoy) {
-    p.tagReadyAt = s.time + weaponOf(p.weapon).cooldown;
-    fireBlaster(s, p);
-    return;
-  }
+  if (!best && !decoy) return false;
+  if (isCloaked(s, p)) p.cloakUntil = s.time; // attacking reveals you
   p.tagReadyAt = s.time + TAG_COOLDOWN;
   if (decoy) {
     popDecoy(s, decoy, p.id);
-    return;
+    return true;
   }
-  if (!best) return;
-  if (best.shieldUntil > s.time) {
-    best.shieldUntil = s.time;
-    best.invulnUntil = s.time + SHIELD_BREAK_INVULN;
-    emit(s, { t: 'shieldBlock', by: p.id, victim: best.id });
-    return;
+  if (best!.shieldUntil > s.time) {
+    best!.shieldUntil = s.time;
+    best!.invulnUntil = s.time + SHIELD_BREAK_INVULN;
+    emit(s, { t: 'shieldBlock', by: p.id, victim: best!.id });
+    return true;
   }
-  tagPlayer(s, p, best);
+  tagPlayer(s, p, best!);
+  return true;
+}
+
+const canAct = (s: GameState, p: Player) => p.alive && !isStunned(s, p) && !p.carrying && !p.flight && p.turret === null;
+
+/** Press TAG: point-blank it's an instant tag, otherwise it fires your blaster. */
+function pressTag(s: GameState, p: Player) {
+  if (!canAct(s, p) || s.time < p.tagReadyAt) return;
+  if (meleeTag(s, p, TAG_RANGE)) return;
+  if (isCloaked(s, p)) p.cloakUntil = s.time; // shooting reveals you too
+  p.tagReadyAt = s.time + weaponOf(p.weapon).cooldown;
+  fireBlaster(s, p);
+}
+
+/** Running into someone you're allowed to tag tags them, no button needed. */
+function autoTag(s: GameState, p: Player) {
+  if (!canAct(s, p) || s.time < p.tagReadyAt) return;
+  meleeTag(s, p, AUTO_TAG_RANGE);
 }
 
 function fireBlaster(s: GameState, p: Player) {
@@ -1198,6 +1214,7 @@ export function step(s: GameState): GameEvent[] {
       if (p.turret !== null) fireTurret(s, p);
       else pressTag(s, p);
     }
+    autoTag(s, p);
     if (p.input.abN > p.lastAbN) {
       p.lastAbN = p.input.abN;
       if (p.turret === null) useAbility(s, p, false);

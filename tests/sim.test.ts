@@ -132,6 +132,7 @@ test('players cannot walk through walls', () => {
 
 test('steal enemy core and capture it at home base', () => {
   const s = duel();
+  teleport(s, 'b', 0, 20); // the defender is away (standing next to them would auto-tag the thief)
   teleport(s, 'r', BASE_POS.blue.x - 0.5, 0);
   run(s, DT * 2);
   assert.equal(s.players.r.carrying, 'blue');
@@ -360,6 +361,40 @@ test('weapons: a Nova bomb that hits nothing bursts at the end of its range', ()
   assert.equal(s.bolts.length, 0);
 });
 
+test('auto-tag: running into an enemy you can tag tags them, no button', () => {
+  const s = duel();
+  teleport(s, 'r', 6, 5); // red runner on blue's half
+  teleport(s, 'b', 12, 5);
+  press(s, 'r', { mx: 1, mz: 0 }); // runs straight at the defender
+  for (let i = 0; i < 30 && s.players.r.alive; i++) {
+    press(s, 'b', {});
+    step(s);
+  }
+  assert.equal(s.players.r.alive, false, 'the defender tagged the runner by contact');
+  assert.equal(s.players.b.stats.tags, 1);
+  assert.equal(inputs.get('b')!.tagN, 0, 'without pressing anything');
+});
+
+test('auto-tag follows the rules: not on their half, not while carrying, not through respawn protection', () => {
+  const s = duel();
+  // red next to blue on RED's half: blue can't tag there, red can (but only once in range)
+  teleport(s, 'b', -10, 5);
+  teleport(s, 'r', -10, 9);
+  run(s, DT * 3);
+  assert.equal(s.players.r.alive, true, 'blue cannot auto-tag on red half');
+  // a carrier never tags
+  const s2 = duel();
+  teleport(s2, 'r', BASE_POS.blue.x, 0);
+  teleport(s2, 'b', 0, 20);
+  run(s2, DT * 2);
+  assert.equal(s2.players.r.carrying, 'blue');
+  teleport(s2, 'r', -10, 5);
+  teleport(s2, 'b', -11.5, 5);
+  s2.players.b.invulnUntil = s2.time + 5;
+  run(s2, DT * 3);
+  assert.equal(s2.players.b.alive, true, 'flag carrier did not tag; respawn protection holds');
+});
+
 test('flag carriers cannot fire', () => {
   const s = duel();
   teleport(s, 'r', BASE_POS.blue.x, 0);
@@ -399,10 +434,11 @@ test('respawn after 3s with brief invulnerability', () => {
 test('Guardian aegis blocks one tag', () => {
   const s = duel();
   teleport(s, 'b', -10, 5); // blue guardian on red half
-  teleport(s, 'r', -11, 5);
+  teleport(s, 'r', -20, 5);
   press(s, 'b', { abN: 1 });
   run(s, DT * 2);
   assert.ok(s.players.b.shieldUntil > s.time);
+  teleport(s, 'r', -11, 5);
   press(s, 'r', { tagN: 1 });
   run(s, DT * 2);
   assert.equal(s.players.b.alive, true);

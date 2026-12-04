@@ -11,7 +11,7 @@ export default function HowToPlay() {
         <li>Carry it back to <b>your own base</b> to score. First team to <b>3 captures</b> wins (6 minutes, then overtime).</li>
         <li>
           Everyone carries a <b>blaster</b>. Hit <b>FIRE</b> to shoot a laser bolt where you’re facing (it locks onto an enemy in
-          front of you); right next to someone it tags instantly. A hit <b>tags</b> enemies on your half of the map — or a flag
+          front of you). <b>Run into</b> an enemy you’re allowed to tag and you tag them automatically — no button needed. A hit <b>tags</b> enemies on your half of the map — or a flag
           carrier anywhere. Tagged players drop the flag and respawn in 3s. Hit an enemy on <b>their own</b> half and they’re
           just stunned for a moment — handy for clearing a defender out of your way. Walls and barriers stop bolts. Hold FIRE to keep
           shooting.
