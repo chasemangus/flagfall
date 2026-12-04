@@ -25,6 +25,7 @@ import ClassPicker from './ClassPicker';
 import GameScreen from './GameScreen';
 import GaragePreview from './GaragePreview';
 import { WEAPONS, WEAPON_IDS, type WeaponId } from '../game/weapons';
+import GunSelectScreen, { renderThumbs } from './GunSelect';
 import { HERO_SRC, MenuBackdrop, MenuIcons } from './MenuArt';
 import HowToPlay from './HowToPlay';
 import MapPicker, { resolveMap, type MapChoice } from './MapPicker';
@@ -53,8 +54,8 @@ export interface MatchConfig {
   map: MapChoice;
 }
 
-type Screen = 'home' | 'bots' | 'custom' | 'friends' | 'garage' | 'profile' | 'achievements';
-const SCREENS: Screen[] = ['home', 'bots', 'custom', 'friends', 'garage', 'profile', 'achievements'];
+type Screen = 'home' | 'bots' | 'custom' | 'friends' | 'garage' | 'guns' | 'profile' | 'achievements';
+const SCREENS: Screen[] = ['home', 'bots', 'custom', 'friends', 'garage', 'guns', 'profile', 'achievements'];
 
 const DEFAULT_CFG: MatchConfig = {
   cls: 'scout',
@@ -236,7 +237,7 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
       { id: 'friends', icon: 'friends', title: 'Play With Friends', sub: online ? 'Private room code' : 'Needs the online app' },
       { id: 'bots', icon: 'robot', title: 'Play vs Bots', sub: '1v1 to 8v8' },
       { id: 'custom', icon: 'gear', title: 'Custom Match', sub: 'Rules, length, bot style' },
-      { id: 'garage', icon: 'helmet', title: 'Character Garage', sub: 'Skins & trails' },
+      { id: 'garage', icon: 'helmet', title: 'Character Garage', sub: 'Laser guns, skins & trails' },
       { id: 'profile', icon: 'stats', title: 'Player Profile', sub: `${profile.wins}W · ${profile.losses}L` },
       { id: 'achievements', icon: 'trophy', title: 'Achievements', sub: `${profile.achievements.length}/${ACHIEVEMENTS.length} earned` },
     ];
@@ -394,7 +395,19 @@ export default function GameApp({ online }: { online?: OnlineHooks }) {
     );
   }
 
-  if (screen === 'garage') return <GarageScreen back={back} profile={profile} setProfile={setProfile} />;
+  if (screen === 'garage') return <GarageScreen back={back} profile={profile} setProfile={setProfile} onGuns={() => go('guns')} />;
+  if (screen === 'guns')
+    return (
+      <GunSelectScreen
+        back={
+          <button type="button" className="back" onClick={() => go('garage')}>
+            ← Garage
+          </button>
+        }
+        profile={profile}
+        setProfile={setProfile}
+      />
+    );
 
   if (screen === 'profile') {
     const total = profile.matches || 1;
@@ -642,7 +655,22 @@ function FriendsScreen({
   );
 }
 
-function GarageScreen({ back, profile, setProfile }: { back: React.ReactNode; profile: Profile; setProfile: (p: Profile) => void }) {
+function GarageScreen({
+  back,
+  profile,
+  setProfile,
+  onGuns,
+}: {
+  back: React.ReactNode;
+  profile: Profile;
+  setProfile: (p: Profile) => void;
+  onGuns: () => void;
+}) {
+  const [gunArt, setGunArt] = useState<Partial<Record<WeaponId, string>>>({});
+  useEffect(() => {
+    const t = setTimeout(() => setGunArt(renderThumbs()), 60);
+    return () => clearTimeout(t);
+  }, []);
   const [cls, setCls] = useState<ClassId>(profile.loadout.cls);
   const [team, setTeam] = useState<Team>('red');
   const eq = equipped(profile, cls);
@@ -659,7 +687,6 @@ function GarageScreen({ back, profile, setProfile }: { back: React.ReactNode; pr
     const s = SKINS.find((x) => x.id === id)!;
     if (isUnlocked(s, profile)) setProfile({ ...profile, loadout: { ...profile.loadout, skin: { ...profile.loadout.skin, [cls]: id } } });
   };
-  const equipGun = (id: WeaponId) => setProfile({ ...profile, loadout: { ...profile.loadout, weapon: id } });
   const equipFx = (id: string) => {
     setPreviewFx(id);
     const f = EFFECTS.find((x) => x.id === id)!;
@@ -714,59 +741,16 @@ function GarageScreen({ back, profile, setProfile }: { back: React.ReactNode; pr
           </button>
         </div>
       </section>
-      <section className="panel">
-        <h3>Blasters</h3>
-        <p className="muted small">Your gun goes with every class. Each one trades fire rate, range and punch.</p>
-        <div className="gun-grid">
-          {WEAPON_IDS.map((id) => {
-            const w = WEAPONS[id];
-            const on = eq.weapon === id;
-            const hex = w.color === null ? TEAM_COLORS[team].glow : `#${w.color.toString(16).padStart(6, '0')}`;
-            return (
-              <button
-                key={id}
-                type="button"
-                className={`gun-card ${on ? 'on' : ''}`}
-                style={{ '--gun': hex } as React.CSSProperties}
-                onClick={() => equipGun(id)}
-                aria-pressed={on}
-              >
-                <span className="gun-head">
-                  <b>{w.name}</b>
-                  <span className="small muted">{on ? '✓ Equipped' : 'Tap to equip'}</span>
-                </span>
-                <span className="small gun-tag">{w.tagline}</span>
-                {(
-                  [
-                    ['Fire rate', w.bars.rate],
-                    ['Range', w.bars.range],
-                    ['Power', w.bars.power],
-                  ] as const
-                ).map(([label, n]) => (
-                  <span key={label} className="gun-stat">
-                    <span className="small muted">{label}</span>
-                    <span className="gun-bars" aria-label={`${label} ${n} of 5`}>
-                      {[1, 2, 3, 4, 5].map((i) => (
-                        <i key={i} className={i <= n ? 'full' : ''} />
-                      ))}
-                    </span>
-                  </span>
-                ))}
-                <span className="small gun-fx">
-                  {w.freeze > 0
-                    ? `Freezes for ${w.freeze}s`
-                    : w.kind === 'beam'
-                      ? 'Instant beam'
-                      : w.pellets > 1
-                        ? `${w.pellets} shots per pull`
-                        : 'Laser bolt'}
-                  {' · '}
-                  {(1 / w.cooldown).toFixed(1)}/s · {w.range} m
-                </span>
-              </button>
-            );
-          })}
-        </div>
+      <section className="panel gun-row" style={{ '--gun': `#${WEAPONS[eq.weapon].ui.toString(16).padStart(6, '0')}` } as React.CSSProperties}>
+        <span className="gun-row-art">{gunArt[eq.weapon] ? <img src={gunArt[eq.weapon]} alt="" /> : null}</span>
+        <span className="gun-row-text">
+          <span className="small muted">Laser gun</span>
+          <b>{WEAPONS[eq.weapon].name}</b>
+          <span className="small">{WEAPONS[eq.weapon].short}</span>
+        </span>
+        <button type="button" className="btn primary" onClick={onGuns}>
+          Change gun ›
+        </button>
       </section>
       <section className="panel">
         <h3>Skins</h3>

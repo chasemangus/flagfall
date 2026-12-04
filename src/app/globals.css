@@ -2818,60 +2818,361 @@ h3 {
   font-style: italic;
 }
 
-/* Garage: blaster cards */
-.gun-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 10px;
+/* Garage: current laser gun row */
+.gun-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid color-mix(in srgb, var(--gun) 55%, transparent);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--gun) 18%, transparent), rgba(255, 255, 255, 0.03) 60%);
 }
-.gun-card {
+.gun-row-art {
+  width: 92px;
+  height: 64px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--gun) 60%, transparent));
+}
+.gun-row-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.gun-row-text {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  text-align: left;
-  padding: 12px;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: linear-gradient(160deg, color-mix(in srgb, var(--gun) 14%, transparent), rgba(255, 255, 255, 0.03));
-  color: inherit;
-  cursor: pointer;
+  flex: 1;
+  min-width: 0;
 }
-.gun-card.on {
-  border-color: var(--gun);
-  box-shadow: 0 0 0 1px var(--gun), 0 0 18px color-mix(in srgb, var(--gun) 35%, transparent);
-}
-.gun-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-}
-.gun-head b {
+.gun-row-text b {
+  font-family: var(--font-hero), var(--display);
+  font-style: italic;
+  font-size: 1.15rem;
   color: var(--gun);
 }
-.gun-tag {
-  opacity: 0.85;
-  min-height: 2.6em;
+
+/* ------------------------------------------------------------------ Select Laser Gun */
+.gs-page {
+  --gs-blue: #3d8bff;
+  position: relative;
+  isolation: isolate;
+  padding-bottom: calc(110px + var(--safe-b));
+  min-height: 100dvh;
 }
-.gun-stat {
+/* full-bleed nebula behind the whole screen, tinted by the selected gun */
+.gs-page::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(45% 35% at 32% 32%, color-mix(in srgb, var(--gun) 28%, transparent), transparent 70%),
+    radial-gradient(40% 30% at 78% 18%, rgba(61, 139, 255, 0.22), transparent 70%),
+    radial-gradient(70% 45% at 50% 100%, rgba(40, 80, 200, 0.28), transparent 70%),
+    linear-gradient(90deg, rgba(255, 40, 80, 0.08), transparent 30%, transparent 70%, rgba(61, 139, 255, 0.1)),
+    #060a1c;
+  transition: background 0.4s;
+}
+.gs-top {
   display: flex;
-  justify-content: space-between;
   align-items: center;
 }
-.gun-bars {
+.gs-banner {
   display: flex;
-  gap: 3px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 6px 0 4px;
 }
-.gun-bars i {
-  width: 16px;
-  height: 6px;
-  border-radius: 3px;
+.gs-banner h2 {
+  margin: 0;
+  padding: 10px 26px;
+  font-family: var(--font-hero), var(--display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: clamp(1.25rem, 5.4vw, 2.1rem);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 2px 0 #1b2a6b, 0 0 18px rgba(120, 180, 255, 0.55);
+  background: linear-gradient(180deg, rgba(20, 34, 90, 0.95), rgba(8, 14, 44, 0.95));
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%);
+  box-shadow: inset 0 0 0 2px #3d8bff;
+  position: relative;
+}
+.gs-banner h2::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  clip-path: inherit;
+  box-shadow: inset 0 0 0 2px rgba(142, 197, 255, 0.9), inset 0 0 18px rgba(61, 139, 255, 0.6);
+  pointer-events: none;
+}
+.gs-stripes {
+  width: 46px;
+  height: 10px;
+  background: repeating-linear-gradient(-60deg, #3d8bff 0 7px, transparent 7px 12px);
+  filter: drop-shadow(0 0 6px #3d8bff);
+}
+
+.gs-stage {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 10px;
+  align-items: center;
+}
+.gs-hero {
+  position: relative;
+  aspect-ratio: 5 / 4;
+  min-height: 220px;
+}
+.gs-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 0 22px color-mix(in srgb, var(--gun) 45%, transparent));
+}
+.gs-panel {
+  position: relative;
+  padding: 18px 18px 14px;
+  background: linear-gradient(160deg, rgba(14, 18, 48, 0.94), rgba(10, 12, 32, 0.94));
+  clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gun) 80%, transparent), inset 0 0 28px color-mix(in srgb, var(--gun) 22%, transparent);
+}
+.gs-panel h3 {
+  margin: 4px 0 6px;
+  font-family: var(--font-hero), var(--display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: clamp(1.3rem, 4.8vw, 1.9rem);
+  color: #fff;
+  text-shadow: 0 0 14px color-mix(in srgb, var(--gun) 70%, transparent);
+  text-transform: none;
+  letter-spacing: 0.01em;
+  padding-right: 96px;
+}
+.gs-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 5px 12px;
+  font-family: var(--font-ui), var(--display);
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gun) 95%, #fff 5%), color-mix(in srgb, var(--gun) 70%, #000 30%));
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  box-shadow: 0 0 14px var(--gun);
+}
+.gs-tagline {
+  margin: 0 0 10px;
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 1.05rem;
+  line-height: 1.3;
+  color: #dfe6ff;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 10px;
+}
+.gs-stat,
+.gs-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 1.02rem;
+  color: #e8ecff;
+}
+.gs-foot {
+  border-bottom: 0;
+  padding-top: 10px;
+}
+.gs-ic {
+  color: #c9d4ff;
+  display: grid;
+  place-items: center;
+}
+.gs-label {
+  flex: 1;
+}
+.gs-bars {
+  display: flex;
+  gap: 5px;
+}
+.gs-bars i {
+  width: clamp(16px, 4.2vw, 24px);
+  height: 9px;
+  border-radius: 5px;
   background: rgba(255, 255, 255, 0.12);
 }
-.gun-bars i.full {
+.gs-bars i.full {
   background: var(--gun);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--gun) 60%, transparent);
+  box-shadow: 0 0 8px var(--gun);
 }
-.gun-fx {
-  opacity: 0.75;
+.gs-note {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  opacity: 0.6;
+}
+
+.gs-cards {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(118px, 1fr);
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding: 16px 4px 8px;
+  margin: 6px -4px 0;
+  scrollbar-width: none;
+}
+.gs-cards::-webkit-scrollbar {
+  display: none;
+}
+.gs-card {
+  position: relative;
+  scroll-snap-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 8px 12px;
+  border: 0;
+  color: #fff;
+  cursor: pointer;
+  background:
+    radial-gradient(80% 60% at 50% 35%, color-mix(in srgb, var(--c) 45%, transparent), transparent 75%),
+    linear-gradient(160deg, color-mix(in srgb, var(--c) 30%, #0a0f2a), #070b20 80%);
+  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 70%, transparent);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.gs-card.sel {
+  transform: translateY(-6px);
+  box-shadow: inset 0 0 0 3px var(--c), inset 0 0 26px color-mix(in srgb, var(--c) 55%, transparent);
+}
+.gs-card:active {
+  transform: scale(0.97);
+}
+.gs-art {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--c) 70%, transparent));
+}
+.gs-art img {
+  width: 112%;
+  height: 112%;
+  object-fit: contain;
+}
+.gs-art-ph {
+  width: 60%;
+  height: 30%;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c) 40%, transparent);
+}
+.gs-card b {
+  font-family: var(--font-hero), var(--display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 1rem;
+  text-align: center;
+  line-height: 1.1;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+.gs-sub {
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 0.82rem;
+  color: color-mix(in srgb, var(--c) 55%, #fff);
+  text-align: center;
+}
+.gs-check {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 30px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  font-weight: 900;
+  font-size: 1rem;
+  color: #fff;
+  background: var(--c);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 22% 100%);
+  padding-left: 5px;
+  box-shadow: 0 0 12px var(--c);
+}
+
+.gs-cta {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 16px calc(14px + var(--safe-b));
+  background: linear-gradient(0deg, rgba(4, 7, 22, 0.98) 55%, rgba(4, 7, 22, 0));
+}
+.gs-chev {
+  font-family: var(--font-hero), var(--display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 2rem;
+  letter-spacing: -0.1em;
+  color: #ffb52e;
+  text-shadow: 0 0 12px #ff9a1a;
+}
+.gs-equip {
+  min-width: min(62vw, 340px);
+  padding: 14px 30px;
+  border: 0;
+  cursor: pointer;
+  font-family: var(--font-hero), var(--display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: clamp(1.5rem, 6vw, 2.2rem);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #1a1000;
+  background: linear-gradient(180deg, #fff1a0 0%, #ffd23f 35%, #ffa21a 100%);
+  clip-path: polygon(22px 0, calc(100% - 22px) 0, 100% 50%, calc(100% - 22px) 100%, 22px 100%, 0 50%);
+  filter: drop-shadow(0 0 14px rgba(255, 170, 30, 0.75));
+  transition: transform 0.1s;
+}
+.gs-equip:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.gs-equip:disabled {
+  cursor: default;
+  color: rgba(255, 255, 255, 0.85);
+  background: linear-gradient(180deg, #3a4370, #232a52);
+  filter: none;
+}
+
+@media (max-width: 620px) {
+  .gs-stage {
+    grid-template-columns: 1fr;
+  }
+  .gs-hero {
+    aspect-ratio: 16 / 10;
+    min-height: 0;
+    margin-bottom: -18px;
+  }
+}
+@media (min-width: 760px) {
+  .gs-cards {
+    overflow: visible;
+    grid-auto-columns: 1fr;
+  }
 }
