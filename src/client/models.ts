@@ -273,6 +273,8 @@ export function gunInstance(m: GunModel, length: number, ownMaterials: boolean):
 export interface PropModel {
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
+  /** Widest horizontal extent at height 1. */
+  width: number;
 }
 const propCache = new Map<string, Promise<PropModel | null>>();
 
@@ -303,7 +305,7 @@ export function loadProp(name: string): Promise<PropModel | null> {
           geometry.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
           geometry.scale(1 / h, 1 / h, 1 / h);
           geometry.computeBoundingSphere();
-          done({ geometry, material });
+          done({ geometry, material, width: Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / h });
         },
         undefined,
         (err) => {

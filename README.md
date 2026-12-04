@@ -181,11 +181,13 @@ Walk Forward While Shooting, whose upper body is layered over the stance's legs 
 Laser guns are Meshy models too (`public/models/guns/<id>.glb`, ~3k triangles, made with `tools/meshy-prop.py`,
 normalised by `tools/pack-gun.mjs` to barrel +Z / grip at origin / 1 unit long with the muzzle point in extras); the block
 guns are the fallback, and the gun picker's cards are rendered from the models.
-Maps can use photo textures and 3D props (theme `photo` / `props`): the Jungle has seamless Meshy textures for the
-floor and stonework (`src/assets/textures`, made tileable by edge blending) and Meshy scenery in
-`public/models/props/` (tree, palm, fern bush, mossy rock, ruin pillar) drawn as instanced meshes, with the simple
-shapes as stand-ins until they load.
-The solo page loads them from `models/` next to the HTML, so publish `public/models/*.glb` as `models/*.glb`.
+Every map uses photo textures and 3D props (theme `photo` / `props`): seamless Meshy textures for the floor and
+stonework in `public/textures/` (`tools/meshy-texture.sh` + `tools/tileable.py`; Volcano and Neon light up from their
+own lava / light strips via `glow`), and Meshy scenery in `public/models/props/<map>-<thing>.glb` drawn as instanced
+meshes, plus a realistic model for each map's arena obstacles (trees, boulders, columns, spires, pines, coolant tanks).
+The simple shapes are stand-ins until the models load.
+The solo page loads them from `models/` next to the HTML, so publish `public/models/*.glb` as `models/*.glb` (or upload them as assets and list them in
+`playground/model-assets.json`), and `public/textures/*.webp` as `textures/*.webp`.
 
 ## 11. Known limitations / next steps
 

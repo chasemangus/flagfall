@@ -475,6 +475,20 @@ export class Renderer {
     return t;
   }
 
+  /** A lit material showing a photo texture; themes with `glow` also light it from its own bright parts (lava, neon strips). */
+  private photoMat(url: string, rx: number, ry: number, color = 0xffffff, extra: THREE.MeshStandardMaterialParameters = {}) {
+    const map = this.photo(url, rx, ry);
+    const glow = this.T.photo?.glow ?? 0;
+    return new THREE.MeshStandardMaterial({
+      map,
+      color,
+      roughness: this.T.id === 'neon' ? 0.45 : this.T.id === 'glacier' ? 0.35 : 0.95,
+      metalness: this.T.id === 'neon' ? 0.5 : 0,
+      ...(glow ? { emissive: 0xffffff, emissiveMap: map, emissiveIntensity: glow } : {}),
+      ...extra,
+    });
+  }
+
   private buildFloor() {
     // ---- Floor: hex tiles, panel seams, team zones, lanes, base hazard rings
     const c = document.createElement('canvas');
@@ -607,7 +621,7 @@ export class Renderer {
       const ph = T.photo;
       const ground = new THREE.Mesh(
         new THREE.PlaneGeometry(HALF_W * 2, HALF_D * 2),
-        new THREE.MeshStandardMaterial({ map: this.photo(ph.ground, (HALF_W * 2) / ph.groundTile, (HALF_D * 2) / ph.groundTile), roughness: 0.95, metalness: 0 }),
+        this.photoMat(ph.ground, (HALF_W * 2) / ph.groundTile, (HALF_D * 2) / ph.groundTile),
       );
       ground.rotation.x = -Math.PI / 2;
       ground.receiveShadow = true;
@@ -722,6 +736,20 @@ export class Renderer {
         isl.add(rock, crystal);
         isl.position.set(Math.cos(a) * r * 1.3, -2 + (i % 3) * 3, Math.sin(a) * r);
         this.scene.add(isl);
+        if (T.props) {
+          // a realistic crystal-topped rock replaces the simple one once it loads
+          const size = 13 + (i % 4) * 2.5;
+          void loadProp('neon-crystal').then((pm) => {
+            if (!pm || this.disposed) return;
+            const m = new THREE.Mesh(pm.geometry, pm.material);
+            m.scale.setScalar(size);
+            m.position.y = -size * 0.45;
+            m.rotation.y = i * 1.3;
+            isl.add(m);
+            rock.visible = false;
+            crystal.visible = false;
+          });
+        }
         const phase = i * 1.7;
         this.life.push({
           update: (t) => {
@@ -796,7 +824,7 @@ export class Renderer {
         const ph = T.photo;
         const m = new THREE.Mesh(
           geo,
-          std(0xffffff, { map: this.photo(ph.wall, Math.max(1, Math.round(Math.max(w, d) / ph.wallTile)), Math.max(1, Math.round(h / (ph.wallTile * 0.6)))), roughness: 0.95, metalness: 0 }),
+          this.photoMat(ph.wall, Math.max(1, Math.round(Math.max(w, d) / ph.wallTile)), Math.max(1, Math.round(h / (ph.wallTile * 0.6)))),
         );
         m.position.set(x, h / 2, z);
         m.castShadow = true;
@@ -1075,6 +1103,13 @@ export class Renderer {
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.anisotropy = 8;
     const topMat = (xc: number, zc: number, w: number, d: number) => {
+      if (T.photo) {
+        // realistic meadow, tiled in world space so neighbouring islands line up
+        const tl = T.photo.groundTile;
+        const m = this.photoMat(T.photo.ground, w / tl, d / tl, 0xffffff, { roughness: 0.95, metalness: 0 });
+        m.map!.offset.set((xc - w / 2) / tl, -(zc + d / 2) / tl);
+        return m;
+      }
       const t = tex.clone();
       t.needsUpdate = true;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -1640,6 +1675,17 @@ export class Renderer {
       this.scene.add(im);
       return im;
     };
+    /** A stand-in's placement re-used for a prop: same spot and yaw, scale = the stand-in's height (`axis`) × `k`,
+     *  feet at `y` (or the stand-in's centre + `dy`). */
+    const resized = (m: THREE.Matrix4, axis: 'y', y: number, k = 1, dy?: number) => {
+      const pos = new THREE.Vector3();
+      const rot = new THREE.Quaternion();
+      const s3 = new THREE.Vector3();
+      m.decompose(pos, rot, s3);
+      const H = s3[axis] * k;
+      mx.compose(v.set(pos.x, dy === undefined ? y : pos.y + dy, pos.z), rot, sc.set(H, H, H));
+      return mx.clone();
+    };
     /** Realistic prop copies at `list` (scale = height); the simple shapes in `stand_ins` go once it loads. */
     const prop = (name: string, list: THREE.Matrix4[], standIns: (THREE.Object3D | null)[], shadows = false) => {
       if (!T.props || !list.length) return;
@@ -1678,14 +1724,21 @@ export class Renderer {
           pines.push(place(p.x, s * 1.1, p.z, s * 0.55, s * 1.6, s * 0.55, 0));
           trunks.push(place(p.x, 0.5, p.z, 0.35, 1.8, 0.35, 0));
         }
-        instanced(
+        const sh = instanced(
           new THREE.OctahedronGeometry(1, 0),
           std(0xb8e4ff, { roughness: 0.08, metalness: 0.1, emissive: 0x2a6aa0, emissiveIntensity: 0.35, flatShading: true }),
           shards,
         );
         instanced(new THREE.SphereGeometry(1, 12, 8), std(0xf2f7fc, { roughness: 0.7, metalness: 0 }), mounds);
-        instanced(new THREE.ConeGeometry(1, 1.4, 7), std(0x2e5a4a, { roughness: 0.9, metalness: 0, flatShading: true }), pines);
-        instanced(new THREE.CylinderGeometry(1, 1, 1, 6), std(0x4a3628, { roughness: 1, metalness: 0 }), trunks);
+        const pi = instanced(new THREE.ConeGeometry(1, 1.4, 7), std(0x2e5a4a, { roughness: 0.9, metalness: 0, flatShading: true }), pines);
+        const tk = instanced(new THREE.CylinderGeometry(1, 1, 1, 6), std(0x4a3628, { roughness: 1, metalness: 0 }), trunks);
+        // realistic versions: ice crystal clusters, snowy pines, snow-capped boulders
+        const iceAt = shards.map((m) => resized(m, 'y', -0.5, 1.3));
+        const pineAt = pines.map((m) => resized(m, 'y', -0.45, 1.6));
+        const rockAt = spots(34, 3, 55).map((p) => place(p.x, -0.45, p.z, 1 + p.r * 2.4, 1 + p.r * 2.4, 1 + p.r * 2.4));
+        prop('glacier-ice', iceAt, [sh]);
+        prop('glacier-pine', pineAt, [pi, tk]);
+        prop('glacier-rock', rockAt, []);
         break;
       }
       case 'desert': {
@@ -1705,8 +1758,23 @@ export class Renderer {
           blocks.push(place(p.x, s * 0.4 - 0.4, p.z, s * 1.6, s * 0.8, s, undefined, (Math.random() - 0.5) * 0.3));
         }
         instanced(new THREE.SphereGeometry(1, 16, 8), std(0xdcaa6c, { roughness: 1, metalness: 0 }), dunes);
-        instanced(new THREE.CylinderGeometry(0.8, 0.9, 1, 12), std(0xd2a66c, { roughness: 0.9, metalness: 0 }), stumps);
+        const st = instanced(new THREE.CylinderGeometry(0.8, 0.9, 1, 12), std(0xd2a66c, { roughness: 0.9, metalness: 0 }), stumps);
         instanced(new THREE.BoxGeometry(1, 1, 1), std(0xc89a62, { roughness: 0.95, metalness: 0 }), blocks);
+        // realistic versions: sandstone hoodoos, saguaro cacti, temple columns and an oasis palm or two
+        prop(
+          'desert-rock',
+          stumps.map((m) => {
+            const pos = new THREE.Vector3();
+            const s3 = new THREE.Vector3();
+            m.decompose(pos, new THREE.Quaternion(), s3);
+            const H = Math.max(s3.y, 2) * 1.5; // always upright
+            return place(pos.x, -0.5, pos.z, H, H, H);
+          }),
+          [st],
+        );
+        prop('desert-cactus', spots(40, 3, 60).map((p) => place(p.x, -0.45, p.z, 2.6 + p.r * 3.4, 2.6 + p.r * 3.4, 2.6 + p.r * 3.4)), []);
+        prop('desert-column', spots(14, 4, 34).map((p) => place(p.x, -0.5, p.z, 4 + p.r * 2.5, 4 + p.r * 2.5, 4 + p.r * 2.5, undefined, (Math.random() - 0.5) * 0.12)), []);
+        prop('jungle-palm', spots(12, 8, 55).map((p) => place(p.x, -0.5, p.z, 7 + p.r * 4, 7 + p.r * 4, 7 + p.r * 4)), []);
         // a pair of distant pyramids
         for (const [x, z, s] of [
           [-HALF_W - 70, -60, 46],
@@ -1730,8 +1798,12 @@ export class Renderer {
           const s = 1 + p.r * 2.5;
           rocks.push(place(p.x, s * 0.3 - 0.4, p.z, s, s * 0.6, s * 0.9));
         }
-        instanced(new THREE.ConeGeometry(1, 1, 6), std(0x241614, { roughness: 0.95, metalness: 0.05, flatShading: true }), spires);
-        instanced(new THREE.DodecahedronGeometry(1, 0), std(0x2e1c18, { roughness: 0.95, metalness: 0, flatShading: true }), rocks);
+        const sp = instanced(new THREE.ConeGeometry(1, 1, 6), std(0x241614, { roughness: 0.95, metalness: 0.05, flatShading: true }), spires);
+        const rk = instanced(new THREE.DodecahedronGeometry(1, 0), std(0x2e1c18, { roughness: 0.95, metalness: 0, flatShading: true }), rocks);
+        // realistic versions: basalt spires, lava-cracked boulders, charred dead trees
+        prop('volcano-spire', spires.map((m) => resized(m, 'y', -0.5, 1)), [sp]);
+        prop('volcano-rock', rocks.map((m) => resized(m, 'y', -0.45, 1.4)), [rk]);
+        prop('volcano-tree', spots(22, 4, 50).map((p) => place(p.x, -0.45, p.z, 4 + p.r * 3, 4 + p.r * 3, 4 + p.r * 3)), []);
         // glowing lava pools beyond the walls
         const poolMat = new THREE.MeshBasicMaterial({ color: 0xff5a1a });
         for (const p of spots(10, 8, 45)) {
@@ -1763,9 +1835,20 @@ export class Renderer {
             pines.push(place(x + Math.cos(pa) * pr, y + 2.5, z + Math.sin(pa) * pr, 1.4, 4, 1.4, 0));
           }
         }
-        instanced(new THREE.CylinderGeometry(1, 0.97, 1.2, 14), std(0x5e7e48, { roughness: 0.95, metalness: 0 }), tops);
-        instanced(new THREE.ConeGeometry(1, 1, 9), std(0x4a4656, { roughness: 0.95, metalness: 0, flatShading: true }), roots);
-        instanced(new THREE.ConeGeometry(1, 1, 7), std(0x2e5a3a, { roughness: 0.9, metalness: 0, flatShading: true }), pines);
+        const tp = instanced(new THREE.CylinderGeometry(1, 0.97, 1.2, 14), std(0x5e7e48, { roughness: 0.95, metalness: 0 }), tops);
+        const rt = instanced(new THREE.ConeGeometry(1, 1, 9), std(0x4a4656, { roughness: 0.95, metalness: 0, flatShading: true }), roots);
+        const pn = instanced(new THREE.ConeGeometry(1, 1, 7), std(0x2e5a3a, { roughness: 0.9, metalness: 0, flatShading: true }), pines);
+        // realistic floating islands (grass top, hanging rock and roots) with pines on top
+        const isleAt: THREE.Matrix4[] = [];
+        for (const m of tops) {
+          const pos = new THREE.Vector3();
+          const sc2 = new THREE.Vector3();
+          m.decompose(pos, new THREE.Quaternion(), sc2);
+          const H = sc2.x * 1.9; // the model is a bit narrower than tall
+          isleAt.push(place(pos.x, pos.y + 0.6 - H * 0.95, pos.z, H, H, H)); // grass top level with the old island top
+        }
+        prop('sky-island', isleAt, [tp, rt]);
+        prop('sky-pine', pines.map((m) => resized(m, 'y', 0, 1.6, -2)), [pn]);
         // small boulders scattered round the rims of the battlefield islands (decoration only)
         const rocks: THREE.Matrix4[] = [];
         for (const i of ISLANDS) {
@@ -2134,7 +2217,7 @@ export class Renderer {
 
     // Ramps: sloped glass deck + a solid wedge underneath
     const stoneOr = (fallback: THREE.Material, rx = 1 / 2.4, ry = 1 / 2.4) =>
-      T.photo ? std(0xd8d8d0, { map: this.photo(T.photo.wall, rx, ry), roughness: 0.95, metalness: 0, side: THREE.DoubleSide }) : fallback;
+      T.photo ? this.photoMat(T.photo.wall, rx, ry, 0xd8d8d0, { side: THREE.DoubleSide }) : fallback;
     const wedgeMat = stoneOr(std(T.ramp.color, T.id === 'neon' ? { emissive: 0x0b1240, emissiveIntensity: 0.8, metalness: 0.5, side: THREE.DoubleSide } : { emissive: T.ramp.emissive, emissiveIntensity: 0.4, metalness: 0.05, roughness: 0.9, side: THREE.DoubleSide }));
     for (const r of RAMPS) {
       const ax = r.axis === 'x';
@@ -2177,7 +2260,7 @@ export class Renderer {
       const h = columnHeight(p) - 0.1; // stop just under the deck or ramp it holds up
       const col = new THREE.Mesh(
         new THREE.CylinderGeometry(p.hw, p.hw, h, 12),
-        T.photo ? std(0xe0e0d8, { map: this.photo(T.photo.wall, 1, Math.max(1, Math.round(h / 2))), roughness: 0.95, metalness: 0 }) : pillarMat,
+        T.photo ? this.photoMat(T.photo.wall, 1, Math.max(1, Math.round(h / 2)), 0xe0e0d8) : pillarMat,
       );
       col.position.set(p.x, h / 2, p.z);
       this.scene.add(col);
@@ -2858,20 +2941,31 @@ export class Renderer {
       built.push(m);
       return m;
     };
-    if (T.tower === 'tree' && T.props) {
-      // a realistic jungle tree replaces the simple one once its model arrives (the trunk is what you bump into)
-      void loadProp('jungle-tree').then((pm) => {
+    // Realistic obstacle models, swapped in for the simple shapes once loaded. `fit` sizes the model's footprint to
+    // the solid obstacle you bump into; trees keep their natural shape (the trunk is the solid part).
+    const TOWER_PROPS: Partial<Record<string, { name: string; height: number; fit: boolean; y?: number }>> = {
+      tree: { name: 'jungle-tree', height: 8 + (Math.abs(t.x * 7 + t.z * 3) % 2), fit: false },
+      pine: { name: 'sky-pine', height: 7 + (Math.abs(t.x * 5 + t.z * 3) % 1.5), fit: false },
+      boulder: { name: 'glacier-rock', height: t.r * 2.1, fit: true },
+      column: { name: 'desert-column', height: 4.6 + (Math.abs(t.x * 7 + t.z * 3) % 3) * 0.3, fit: true },
+      spire: { name: 'volcano-spire', height: 6.2, fit: true },
+      coolant: { name: 'neon-coolant', height: 4.2, fit: true },
+    };
+    const tp = T.props ? TOWER_PROPS[T.tower] : undefined;
+    if (tp) {
+      void loadProp(tp.name).then((pm) => {
         if (!pm || this.disposed) return;
-        const tree = new THREE.Mesh(pm.geometry, pm.material);
-        const H = 8 + (Math.abs(t.x * 7 + t.z * 3) % 2);
-        // a little stouter than the model so the trunk roughly fills the solid trunk you bump into
-        const k = Math.min(1.5, Math.max(1, (t.r * 2) / (H * 0.1)));
-        tree.scale.set(H * k, H, H * k);
-        tree.position.set(t.x, -0.2, t.z);
-        tree.rotation.y = (t.x * 13 + t.z * 7) % (Math.PI * 2);
-        tree.castShadow = true;
-        tree.receiveShadow = true;
-        this.scene.add(tree);
+        const mesh = new THREE.Mesh(pm.geometry, pm.material);
+        const H = tp.height;
+        const k = tp.fit
+          ? Math.min(1.8, Math.max(0.6, (t.r * 2.1) / (pm.width * H)))
+          : Math.min(1.5, Math.max(1, (t.r * 2) / (H * 0.1)));
+        mesh.scale.set(H * k, H, H * k);
+        mesh.position.set(t.x, tp.y ?? -0.15, t.z);
+        mesh.rotation.y = (t.x * 13 + t.z * 7) % (Math.PI * 2);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        this.scene.add(mesh);
         for (const o of built) this.scene.remove(o);
       });
     }

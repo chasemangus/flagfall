@@ -1,10 +1,13 @@
 // Visual themes, one per map style. The renderer reads these instead of hard-coded colours;
 // the NEON theme reproduces the original look exactly.
 import type { ThemeId } from '../game/maps/types';
-import jungleGround from '../assets/textures/jungle-ground.webp';
-import jungleWall from '../assets/textures/jungle-wall.webp';
 
-const url = (a: string | { src: string }) => (typeof a === 'string' ? a : a.src);
+/** Photo texture files live in public/textures (the solo page maps them to its uploaded copies). */
+const tex = (name: string) => {
+  const file = `textures/${name}.webp`;
+  const g = globalThis as { __FF_MODEL_URLS?: Record<string, string>; __FF_MODEL_BASE?: string };
+  return g.__FF_MODEL_URLS?.[file] ?? (g.__FF_MODEL_BASE ? g.__FF_MODEL_BASE.replace(/models\/$/, '') : '/') + file;
+};
 
 export type Skyline = 'city' | 'peaks' | 'dunes' | 'volcanoes' | 'canopy' | 'clouds';
 export type FloorStyle = 'hex' | 'snow' | 'sand' | 'basalt' | 'moss' | 'grass';
@@ -33,7 +36,7 @@ export interface Theme {
   veins: number;
   wall: { style: WallStyle; color: number; hi: string; lo: string; seam: string; edge: number; edgeOpacity: number; trim: number | null };
   /** Photo textures (seamless tiles) for a realistic floor and walls, metres per tile; painted look when absent. */
-  photo?: { ground: string; groundTile: number; wall: string; wallTile: number };
+  photo?: { ground: string; groundTile: number; wall: string; wallTile: number; glow?: number };
   /** Realistic 3D scenery props (public/models/props/<name>.glb) replacing the simple shapes, when present. */
   props?: boolean;
   /** Raised arena rim. */
@@ -92,6 +95,8 @@ export const THEMES: Record<ThemeId, Theme> = {
     warp: { rim: 0xb388ff, swirl: 'rgba(200,150,255,0.9)' },
     weather: 'none',
     dust: 0xbfefff,
+    photo: { ground: tex('neon-ground'), groundTile: 3, wall: tex('neon-wall'), wallTile: 2.4, glow: 0.9 },
+    props: true,
   },
   glacier: {
     id: 'glacier',
@@ -129,6 +134,8 @@ export const THEMES: Record<ThemeId, Theme> = {
     warp: { rim: 0x8fd8ff, swirl: 'rgba(170,230,255,0.9)' },
     weather: 'snow',
     dust: 0xffffff,
+    photo: { ground: tex('glacier-ground'), groundTile: 4.5, wall: tex('glacier-wall'), wallTile: 2.4 },
+    props: true,
   },
   desert: {
     id: 'desert',
@@ -167,6 +174,8 @@ export const THEMES: Record<ThemeId, Theme> = {
     warp: { rim: 0xffd36e, swirl: 'rgba(255,220,140,0.9)' },
     weather: 'dust',
     dust: 0xf0c890,
+    photo: { ground: tex('desert-ground'), groundTile: 4, wall: tex('desert-wall'), wallTile: 2.4 },
+    props: true,
   },
   volcano: {
     id: 'volcano',
@@ -205,6 +214,8 @@ export const THEMES: Record<ThemeId, Theme> = {
     warp: { rim: 0xff8a3a, swirl: 'rgba(255,150,80,0.9)' },
     weather: 'ash',
     dust: 0xff8a3a,
+    photo: { ground: tex('volcano-ground'), groundTile: 3.5, wall: tex('volcano-wall'), wallTile: 2.2, glow: 0.7 },
+    props: true,
   },
   jungle: {
     id: 'jungle',
@@ -242,7 +253,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     warp: { rim: 0x7affc8, swirl: 'rgba(150,255,200,0.9)' },
     weather: 'fireflies',
     dust: 0xd8ff8a,
-    photo: { ground: url(jungleGround), groundTile: 3.2, wall: url(jungleWall), wallTile: 2.4 },
+    photo: { ground: tex('jungle-ground'), groundTile: 3.2, wall: tex('jungle-wall'), wallTile: 2.4 },
     props: true,
   },
   sky: {
@@ -282,5 +293,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     warp: { rim: 0xb388ff, swirl: 'rgba(200,150,255,0.9)' },
     weather: 'wisps',
     dust: 0xffffff,
+    photo: { ground: tex('sky-ground'), groundTile: 3.5, wall: tex('sky-wall'), wallTile: 2.4 },
+    props: true,
   },
 };

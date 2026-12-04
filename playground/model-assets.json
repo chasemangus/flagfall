@@ -14,5 +14,18 @@
   "props/jungle-palm.glb": "/_blob/4726b0e894afe9f38fd89a7acaceaf9c",
   "props/jungle-fern.glb": "/_blob/c94c7c11a44a85bd8418e537116ce597",
   "props/jungle-rock.glb": "/_blob/f2cf1007fec38255de56a1fc1791032d",
-  "props/jungle-ruin.glb": "/_blob/d87682217606d20919fee635b66be576"
+  "props/jungle-ruin.glb": "/_blob/d87682217606d20919fee635b66be576",
+  "props/glacier-pine.glb": "/_blob/ee8debf7a7b727ff0f36cf1f1ebe4956",
+  "props/glacier-ice.glb": "/_blob/9fd281032003f5d26bcb2cdb11d97926",
+  "props/glacier-rock.glb": "/_blob/3d19121fb4b32384740aad89e5d112bf",
+  "props/desert-cactus.glb": "/_blob/eb3c7e2aa33b865acaab446a0f7a70b2",
+  "props/desert-rock.glb": "/_blob/b266407a04722d8b3642f1b407eaaa8d",
+  "props/desert-column.glb": "/_blob/e735c37147d93d7053d747bd06b6a525",
+  "props/volcano-spire.glb": "/_blob/4596fbc327fb9ddaa89a508451772aa4",
+  "props/volcano-rock.glb": "/_blob/2370770e8cf5bf47524982f165f8d42d",
+  "props/volcano-tree.glb": "/_blob/5b35091d4276d8845a87f250eb7fae4f",
+  "props/sky-island.glb": "/_blob/4ca2cecd05fae975a30d7e0266b7150e",
+  "props/sky-pine.glb": "/_blob/9381bc032dd6a346bbec0b9c9d2ade43",
+  "props/neon-crystal.glb": "/_blob/e8a654826e3f11e2d61182541ce7a745",
+  "props/neon-coolant.glb": "/_blob/869957ca3624101e8c21f009b7c1f9c2"
 }
