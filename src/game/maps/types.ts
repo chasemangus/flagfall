@@ -2,7 +2,7 @@
 // start of each match (see useMap in constants.ts).
 import type { Level, Platform, PowerKind, Ramp, Rect, Team } from '../types';
 
-export type MapId = 'neon' | 'glacier' | 'desert' | 'volcano' | 'jungle' | 'sky';
+export type MapId = 'neon' | 'glacier' | 'desert' | 'volcano' | 'jungle' | 'sky' | 'metro';
 export type ThemeId = MapId;
 
 export interface CoreSpot {
@@ -87,8 +87,9 @@ export interface MapDef {
   /** Upper-floor decks (level 1 by default). */
   platforms: Platform[];
   ramps: Ramp[];
-  /** Support columns (solid on the ground floor); `top` = floor they hold up. */
-  pillars: (Rect & { top?: Level })[];
+  /** Support columns (solid on the ground floor); `top` = floor they hold up. `building`: a solid
+   *  block of that height that holds nothing up (city buildings). */
+  pillars: (Rect & { top?: Level; building?: boolean })[];
   /** Round obstacles (solid on the ground floor). */
   towers: Circle[];
   jumpPads: JumpPad[];
@@ -100,6 +101,8 @@ export interface MapDef {
   turrets: TurretDef[];
   /** Ground lanes the renderer paints (z positions), purely visual. */
   lanes: number[];
+  /** How the two halves match: 'rotate' (default, 180° about the centre) or 'mirror' (across x = 0). */
+  symmetry?: 'rotate' | 'mirror';
   /** Camera far plane / fog distance hint for the renderer. */
   viewDist?: number;
 }

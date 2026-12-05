@@ -1,0 +1,118 @@
+// METRO CITY: a downtown grid seen from the air. City Hall (helipad on the roof, a grand stair up
+// from the plaza) heads a central park with a big fountain; four city blocks of offices,
+// apartments and parking lots sit round it, ringed by streets with crosswalks and traffic.
+// Red holds the west end of the cross street, blue the east.
+//
+// The layout is mirrored left/right (fair for both teams). Buildings are tall solid blocks (they
+// stop shots); parked cars are low cover you can shoot over; trees, the fountain and the gazebos
+// are round obstacles; the ponds have stone rims (can't wade in, can see and shoot across).
+import type { Level, Rect } from '../types';
+import type { Circle, MapDef, PowerSpawn } from './types';
+
+/** A rect and its mirror across x = 0. */
+const lr = <T extends { x: number }>(o: T): T[] => (o.x === 0 ? [o] : [o, { ...o, x: -o.x }]);
+
+// ---- streets (open ground; the renderer paints them). Exported for the city scenery + traffic.
+export const METRO_ROADS: (Rect & { lanes: 'x' | 'z' })[] = [
+  { x: -42, z: -36, hw: 20, hd: 3.6, lanes: 'x' }, // north street, west of City Hall
+  { x: 42, z: -36, hw: 20, hd: 3.6, lanes: 'x' }, // … east of it
+  { x: 0, z: 37.5, hw: 65.6, hd: 3.6, lanes: 'x' }, // south street
+  { x: -62, z: 0.75, hw: 3.6, hd: 40.35, lanes: 'z' }, // west avenue
+  { x: 62, z: 0.75, hw: 3.6, hd: 40.35, lanes: 'z' }, // east avenue
+  { x: -42, z: 0, hw: 20, hd: 3.6, lanes: 'x' }, // cross street, west
+  { x: 42, z: 0, hw: 20, hd: 3.6, lanes: 'x' }, // cross street, east
+  { x: -22, z: -13, hw: 3.6, hd: 30.6, lanes: 'z' }, // park ring, west side
+  { x: 22, z: -13, hw: 3.6, hd: 30.6, lanes: 'z' }, // park ring, east side
+  { x: 0, z: 14, hw: 25.6, hd: 3.6, lanes: 'x' }, // park ring, south side
+  { x: 0, z: 27.75, hw: 4, hd: 10.15, lanes: 'z' }, // south avenue
+];
+
+// ---- buildings (solid to the top floor's height; they block shots)
+export const METRO_BUILDINGS: (Rect & { kind: 'office' | 'apartment' | 'shop' | 'cityhall'; top: Level })[] = [
+  ...lr({ x: -49, z: -24.5, hw: 7, hd: 6, kind: 'office' as const, top: 2 as Level }),
+  ...lr({ x: -50, z: -9, hw: 6, hd: 3.2, kind: 'shop' as const, top: 1 as Level }),
+  ...lr({ x: -49, z: 13.5, hw: 7, hd: 6, kind: 'apartment' as const, top: 2 as Level }),
+  { x: 0, z: -34.5, hw: 15, hd: 6.5, kind: 'cityhall', top: 1 },
+];
+
+// ---- parking lots (the renderer paints bays; parked cars are the cover below)
+export const METRO_LOTS: Rect[] = [...lr({ x: -33.5, z: -24, hw: 6.5, hd: 7 }), ...lr({ x: -38, z: 28, hw: 9, hd: 4 }), ...lr({ x: 11, z: 27, hw: 5.5, hd: 6 })];
+
+/** Parked cars (low cover): each is a wall the size of a car, nose along `axis`. */
+export const METRO_PARKED: (Rect & { axis: 'x' | 'z' })[] = [
+  ...[-37.5, -34.5, -29.5].flatMap((x) => lr({ x, z: -29, hw: 1, hd: 2.2, axis: 'z' as const })),
+  ...[-36, -31.5].flatMap((x) => lr({ x, z: -19, hw: 1, hd: 2.2, axis: 'z' as const })),
+  ...[-44, -40.5, -34].flatMap((x) => lr({ x, z: 28, hw: 1, hd: 2.2, axis: 'z' as const })),
+  ...[22, 31].flatMap((z) => lr({ x: 8.5, z, hw: 2.2, hd: 1, axis: 'x' as const })),
+];
+
+/** Street trees and park trees (round obstacles). */
+const TREES: Circle[] = [
+  // park round the plaza
+  ...[-14, 14].flatMap((x) => [-15, -9, 3, 8].map((z) => ({ x, z, r: 0.55 }))),
+  ...[-8, 8].flatMap((x) => [8].map((z) => ({ x, z, r: 0.55 }))),
+  // blocks
+  ...lr({ x: -41, z: -5.5, r: 0.55 }),
+  ...lr({ x: -28, z: -6, r: 0.55 }),
+  ...lr({ x: -55, z: 24, r: 0.55 }),
+  ...lr({ x: -28, z: 7, r: 0.55 }),
+  ...lr({ x: -16, z: 31, r: 0.55 }),
+  ...lr({ x: -18, z: 19.5, r: 0.55 }),
+];
+
+export const METRO_FOUNTAIN: Circle = { x: 0, z: -3, r: 4.2 };
+export const METRO_GAZEBOS: Circle[] = [...lr({ x: -33, z: -9, r: 1.8 })];
+/** The pond in the south-west park (the east one mirrors it: a fenced fountain pool by the court). */
+export const METRO_POND: Rect = { x: -13, z: 26, hw: 3.5, hd: 3 };
+export const METRO_TREES = TREES;
+
+const powerups: PowerSpawn[] = [
+  { x: 0, z: -34.5, kind: 'charge', level: 1 }, // the helipad
+  { x: 0, z: 14, kind: 'speed', level: 0 },
+  ...lr({ x: -42, z: -36, kind: 'speed' as const, level: 0 as Level }),
+  ...lr({ x: -42, z: 37.5, kind: 'speed' as const, level: 0 as Level }),
+  ...lr({ x: -10, z: 2, kind: 'shield' as const, level: 0 as Level }),
+  ...lr({ x: -33.5, z: -24, kind: 'shield' as const, level: 0 as Level }),
+];
+
+export const METRO: MapDef = {
+  id: 'metro',
+  name: 'Metro City',
+  blurb: 'Downtown streets, City Hall helipad, a fountain plaza and live traffic.',
+  size: 'Huge',
+  theme: 'metro',
+  halfW: 68,
+  halfD: 42,
+  base: { red: { x: -52, z: 0 }, blue: { x: 52, z: 0 } },
+  lanes: [],
+  // parked cars + the pond (its stone rim keeps you out; you can shoot across)
+  walls: [...METRO_PARKED.map(({ x, z, hw, hd }) => ({ x, z, hw, hd })), ...lr(METRO_POND)],
+  platforms: [{ x: 0, z: -34.5, hw: 15, hd: 6.5 }], // City Hall roof (helipad)
+  ramps: [{ x: 0, z: -22.75, hw: 4, hd: 5.75, axis: 'z', dir: 1 }], // the grand stair, up from the plaza
+  // buildings are solid blocks; only City Hall holds up a deck (its roof)
+  // (City Hall's block stops half a metre short of the grand stair, which runs up onto its roof)
+  pillars: METRO_BUILDINGS.map(({ x, z, hw, hd, top, kind }) =>
+    kind === 'cityhall' ? { x, z: z - 0.25, hw, hd: hd - 0.25, top } : { x, z, hw, hd, top, building: true },
+  ),
+  towers: [METRO_FOUNTAIN, ...METRO_GAZEBOS, ...TREES],
+  jumpPads: [
+    // plaza corners up onto the City Hall roof
+    { id: 1, x: -12, z: -19, to: { x: -10, z: -34, level: 1 }, dur: 1.2 },
+    { id: 2, x: 12, z: -19, to: { x: 10, z: -34, level: 1 }, dur: 1.2 },
+  ],
+  gates: [],
+  warps: [],
+  powerups,
+  coreSpots: [
+    { x: -52, z: 0, level: 0, name: 'base' },
+    { x: -40, z: 0, level: 0, name: 'cross street' },
+    { x: -62, z: -20, level: 0, name: 'north avenue' },
+    { x: -22, z: -8, level: 0, name: 'park ring' },
+    { x: -12, z: 0, level: 0, name: 'fountain plaza' },
+    { x: -42, z: -36, level: 0, name: 'north street' },
+    { x: -30, z: -12, level: 0, name: 'gazebo lawn' },
+  ],
+  turrets: [],
+  symmetry: 'mirror',
+  viewDist: 220,
+};

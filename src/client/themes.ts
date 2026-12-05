@@ -3,7 +3,7 @@
 import type { ThemeId } from '../game/maps/types';
 
 /** Photo texture files live in public/textures (the solo page maps them to its uploaded copies). */
-const tex = (name: string) => {
+export const tex = (name: string) => {
   const file = `textures/${name}.webp`;
   const g = globalThis as { __FF_MODEL_URLS?: Record<string, string>; __FF_MODEL_BASE?: string };
   return g.__FF_MODEL_URLS?.[file] ?? (g.__FF_MODEL_BASE ? g.__FF_MODEL_BASE.replace(/models\/$/, '') : '/') + file;
@@ -58,6 +58,46 @@ export interface Theme {
 }
 
 export const THEMES: Record<ThemeId, Theme> = {
+  metro: {
+    // golden-hour downtown: warm low sun, lit windows, soft haze
+    id: 'metro',
+    background: 0x9ab0c8,
+    fog: { color: 0xc8b8a8, near: 70, far: 240 },
+    hemi: { sky: 0xd8e4f4, ground: 0x5a5048, intensity: 1.35 },
+    sun: { color: 0xffd2a0, intensity: 2.6, pos: [-26, 30, -18] },
+    rim: { color: 0x9ec4ff, intensity: 0.7 },
+    exposure: 1.05,
+    sky: [
+      [0, '#3c5a8c'],
+      [0.32, '#7a96c0'],
+      [0.46, '#e8b890'],
+      [0.5, '#ffd8a8'],
+      [0.53, '#c8a890'],
+      [1, '#6a6460'],
+    ],
+    stars: 0,
+    skyline: 'city',
+    horizon: [0x5a6478, 0x6a7088, 0x4a5266],
+    surround: { color: 0x5a5a5e },
+    floor: { style: 'sand', stops: ['#8a8a8a', '#959595', '#9a9a98', '#959595', '#8a8a8a'], tint: 'rgba(0,0,0,0.06)', seam: 'rgba(0,0,0,0.18)', lane: 'rgba(255,255,255,0.15)' },
+    veins: 0,
+    wall: { style: 'sandstone', color: 0x9a9a98, hi: '#aaaaaa', lo: '#8a8a8a', seam: '#5a5a5a', edge: 0x5a5a5a, edgeOpacity: 0.25, trim: null },
+    rimSlab: { color: 0x7a7a7a, strip: 0xffd090 },
+    fence: 'rgba(255,220,170,',
+    deck: { color: 0x8a8e96, emissive: 0x1a1c22, emissiveIntensity: 0.1, opacity: 1, edge: 0x5a5e66, topEdge: 0xffd36e, rail: 0xd8dde6, roughness: 0.8 },
+    ramp: { color: 0xc8c2b6, emissive: 0x1a1810 },
+    pillar: { color: 0x9a9a98, emissive: 0x111111, ring: 0x5a5a5a },
+    boost: 'rgba(255,240,170,0.9)',
+    tower: 'tree',
+    towerColor: 0x4a7a3a,
+    towerGlow: 0xffd090,
+    pad: 0x4cc9f0,
+    gate: { beam: 0xffcf6a, post: 0x5a5a5a },
+    warp: { rim: 0x8ec5ff, swirl: 'rgba(160,210,255,0.9)' },
+    weather: 'none',
+    dust: 0xe0d8c8,
+    photo: { ground: tex('metro-sidewalk'), groundTile: 3, wall: tex('metro-concrete'), wallTile: 2.4 },
+  },
   neon: {
     id: 'neon',
     background: 0x060a1c,

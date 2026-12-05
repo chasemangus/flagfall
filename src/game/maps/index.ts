@@ -2,6 +2,7 @@
 import { DESERT } from './desert';
 import { GLACIER } from './glacier';
 import { JUNGLE } from './jungle';
+import { METRO } from './metro';
 import { NEON } from './neon';
 import { SKY } from './sky';
 import { VOLCANO } from './volcano';
@@ -10,6 +11,7 @@ import type { MapDef, MapId } from './types';
 
 // Listed in picker order.
 export const MAPS: Record<MapId, MapDef> = {
+  metro: METRO,
   sky: SKY,
   neon: NEON,
   glacier: GLACIER,

@@ -283,6 +283,7 @@ const MAP_COLOR: Record<string, string> = {
   desert: "#ffb347",
   volcano: "#ff5a2a",
   jungle: "#45e07a",
+  metro: "#ffb35a",
   sky: "#8ec5ff",
   random: "#c9d4ff",
 };

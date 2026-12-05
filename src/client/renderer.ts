@@ -35,6 +35,7 @@ import { muzzleOf } from '../game/sim';
 import { effectById } from '../game/cosmetics';
 import { columnHeight, gateState, heightAt, inBounds, lowEdge, onGround, onUpper, platLevel, rampHigh } from '../game/levels';
 import { Avatar } from './avatar';
+import { Metro } from './metro';
 import { aimEnd, aimPick, MUZZLE_H } from '../game/aim';
 import type { CameraRig } from './camera';
 import { rampPose } from './rampPose';
@@ -147,6 +148,8 @@ export class Renderer {
   private T: Theme;
   /** My gun's pitch (radians, + = up), straight from the camera tilt (no network lag). */
   private myAim = 0;
+  /** Metro City's streets, buildings and traffic (that map only). */
+  private metro?: Metro;
   /** Where you're aiming: a faint laser sight, a dot where it lands, and brackets on a locked target. */
   private aimFx?: { beam: THREE.Mesh; dot: THREE.Mesh; lock: THREE.Group; beamMat: THREE.MeshBasicMaterial; dotMat: THREE.MeshBasicMaterial; lockMat: THREE.MeshBasicMaterial };
 
@@ -203,6 +206,7 @@ export class Renderer {
     this.buildPowerups();
     this.buildLife();
     this.buildFeatures();
+    if (T.id === 'metro') this.metro = new Metro(this.scene, (u, rx, ry) => this.photo(u, rx, ry), this.shadows);
     this.buildLava();
     this.buildWeather();
     // Everything solid built so far casts and receives shadows.
@@ -763,8 +767,8 @@ export class Renderer {
           },
         });
       }
-    } else {
-      this.buildScenery();
+    } else if (T.id !== 'metro') {
+      this.buildScenery(); // (Metro City's surroundings are its own city blocks)
     }
   }
 
@@ -862,7 +866,8 @@ export class Renderer {
       m.add(e);
       this.scene.add(m);
     };
-    for (const w of WALLS) addBox(w.x, w.z, w.hw * 2, w.hd * 2, 1.5, true);
+    // (Metro City draws its own cover: parked cars and pond rims)
+    if (T.id !== 'metro') for (const w of WALLS) addBox(w.x, w.z, w.hw * 2, w.hd * 2, 1.5, true);
     addBox(0, -HALF_D - 0.4, HALF_W * 2 + 1.6, 0.8, 1);
     addBox(0, HALF_D + 0.4, HALF_W * 2 + 1.6, 0.8, 1);
     addBox(-HALF_W - 0.4, 0, 0.8, HALF_D * 2, 1);
@@ -1636,7 +1641,7 @@ export class Renderer {
       new THREE.PlaneGeometry(700, 700),
       new THREE.MeshStandardMaterial({
         map: tex,
-        color: T.photo ? 0x8a9a80 : 0xffffff, // a touch darker than the arena floor
+        color: T.id === 'metro' ? 0x8a8a88 : T.photo ? 0x8a9a80 : 0xffffff, // a touch darker than the arena floor
         roughness: T.id === 'glacier' ? 0.6 : 0.95,
         metalness: 0,
         emissive: T.id === 'volcano' ? 0xffffff : 0x000000,
@@ -2133,7 +2138,8 @@ export class Renderer {
     const edgeTop = new THREE.LineBasicMaterial({ color: T.deck.topEdge });
     for (const pl of PLATFORMS) {
       const geo = new THREE.BoxGeometry(pl.hw * 2, 0.22, pl.hd * 2);
-      const deck = new THREE.Mesh(geo, glass);
+      // (Metro City's one deck is City Hall's solid concrete roof)
+      const deck = new THREE.Mesh(geo, T.id === 'metro' && T.photo ? this.photoMat(T.photo.wall, pl.hw / 2, pl.hd / 2, 0xbab6ae) : glass);
       deck.position.set(pl.x, FLOOR_Y[platLevel(pl)] - 0.11, pl.z);
       deck.renderOrder = 2;
       this.scene.add(deck);
@@ -2261,7 +2267,7 @@ export class Renderer {
         ? std(0x26305e, { emissive: 0x2a3a90, emissiveIntensity: 0.6, metalness: 0.6 })
         : std(T.pillar.color, { emissive: T.pillar.emissive, emissiveIntensity: 0.5, metalness: 0.05, roughness: T.id === 'glacier' ? 0.15 : 0.85 });
     const ringMat = new THREE.MeshBasicMaterial({ color: T.pillar.ring });
-    for (const p of PILLARS) {
+    for (const p of T.id === 'metro' ? [] : PILLARS) {
       const h = columnHeight(p) - 0.1; // stop just under the deck or ramp it holds up
       const col = new THREE.Mesh(
         new THREE.CylinderGeometry(p.hw, p.hw, h, 12),
@@ -2743,7 +2749,7 @@ export class Renderer {
   /** Towers, jump pads, laser gates, warp portals, the reactor monument and base halos. */
   private buildFeatures() {
     const T = this.T;
-    for (const t of TOWERS) this.buildTower(t);
+    if (this.T.id !== 'metro') for (const t of TOWERS) this.buildTower(t); // Metro City: trees, fountain, gazebos are its own models
 
     // Jump pads
     for (const j of JUMP_PADS) {
@@ -3268,7 +3274,7 @@ export class Renderer {
     const T = this.T;
     // Wall top trims (lit edges make obstacles readable at a low camera)
     const trimMat = new THREE.MeshBasicMaterial({ color: T.wall.trim ?? T.wall.edge });
-    for (const w of WALLS) {
+    for (const w of T.id === 'metro' ? [] : WALLS) {
       if (T.wall.trim !== null) {
         const trim = new THREE.Mesh(new THREE.BoxGeometry(w.hw * 2 + 0.04, 0.06, w.hd * 2 + 0.04), trimMat);
         trim.position.set(w.x, 1.53, w.z);
@@ -3933,6 +3939,7 @@ export class Renderer {
 
     // King of the Hill zone
     this.updateHill(view, dt);
+    this.metro?.update(dt, view);
     this.updateAim(view, me);
 
     // Cores (Capture the Flag only)

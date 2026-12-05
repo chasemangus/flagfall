@@ -67,25 +67,27 @@ function groundClear(x: number, z: number, m: number) {
   return true;
 }
 /** Has a 180°-rotated twin in the list (for fairness). */
+let MIRROR = false; // the current map pairs its halves across x = 0 instead of by 180° rotation
 function hasTwin<T extends { x: number; z: number }>(list: T[], item: T, same: (a: T, b: T) => boolean = () => true) {
-  return list.some((o) => Math.abs(o.x + item.x) < 1e-6 && Math.abs(o.z + item.z) < 1e-6 && same(item, o));
+  return list.some((o) => Math.abs(o.x + item.x) < 1e-6 && Math.abs(MIRROR ? o.z - item.z : o.z + item.z) < 1e-6 && same(item, o));
 }
 
 console.log(`FLAGFALL map tests (${MAP_IDS.length} maps)`);
 for (const id of MAP_IDS) {
   const def = useMap(id);
+  MIRROR = def.symmetry === 'mirror';
   console.log(`\n${def.name} (${def.size}, ${def.halfW * 2} × ${def.halfD * 2} m)`);
 
   test('fair: every piece has a twin rotated 180° about the centre', () => {
-    assert.ok(Math.abs(BASE_POS.red.x + BASE_POS.blue.x) < 1e-6 && Math.abs(BASE_POS.red.z + BASE_POS.blue.z) < 1e-6, 'bases');
+    assert.ok(Math.abs(BASE_POS.red.x + BASE_POS.blue.x) < 1e-6 && Math.abs(MIRROR ? BASE_POS.red.z - BASE_POS.blue.z : BASE_POS.red.z + BASE_POS.blue.z) < 1e-6, 'bases');
     const sz = (a: Rect, b: Rect) => Math.abs(a.hw - b.hw) < 1e-6 && Math.abs(a.hd - b.hd) < 1e-6;
     for (const w of WALLS) assert.ok(hasTwin(WALLS, w, sz), `wall at ${w.x},${w.z}`);
     for (const w of LAVA) assert.ok(hasTwin(LAVA, w, sz), `lava at ${w.x},${w.z}`);
     for (const p of PILLARS) assert.ok(hasTwin(PILLARS, p, sz), `pillar at ${p.x},${p.z}`);
     for (const p of PLATFORMS) assert.ok(hasTwin(PLATFORMS, p, (a, b) => sz(a, b) && platLevel(a) === platLevel(b)), `deck at ${p.x},${p.z}`);
-    for (const r of RAMPS) assert.ok(hasTwin(RAMPS, r, (a, b) => sz(a, b) && a.axis === b.axis && a.dir === -b.dir && (a.level ?? 0) === (b.level ?? 0)), `ramp at ${r.x},${r.z}`);
+    for (const r of RAMPS) assert.ok(hasTwin(RAMPS, r, (a, b) => sz(a, b) && a.axis === b.axis && (MIRROR && a.axis === 'z' ? a.dir === b.dir : a.dir === -b.dir) && (a.level ?? 0) === (b.level ?? 0)), `ramp at ${r.x},${r.z}`);
     for (const t of TOWERS) assert.ok(hasTwin(TOWERS, t, (a, b) => a.r === b.r), `tower at ${t.x},${t.z}`);
-    for (const j of JUMP_PADS) assert.ok(hasTwin(JUMP_PADS, j, (a, b) => a.to.x === -b.to.x && a.to.z === -b.to.z && a.to.level === b.to.level), `jump pad ${j.id}`);
+    for (const j of JUMP_PADS) assert.ok(hasTwin(JUMP_PADS, j, (a, b) => a.to.x === -b.to.x && (MIRROR ? a.to.z === b.to.z : a.to.z === -b.to.z) && a.to.level === b.to.level), `jump pad ${j.id}`);
     for (const g of LASER_GATES) assert.ok(hasTwin(LASER_GATES, g, sz), `gate ${g.id}`);
     // (anything on the centre line x = 0 is the same distance from both bases, so it needs no twin)
     for (const p of POWERUP_SPAWNS) assert.ok(p.x === 0 || hasTwin(POWERUP_SPAWNS, p, (a, b) => a.kind === b.kind && a.level === b.level), `power-up at ${p.x},${p.z}`);
@@ -165,6 +167,7 @@ for (const id of MAP_IDS) {
 
   test('columns hold up a walkway and never poke through one', () => {
     for (const pl of PILLARS) {
+      if (pl.building) continue; // a solid city building, not a column
       const top = (pl.top ?? 1) as 1 | 2;
       assert.ok(onUpper(pl.x, pl.z, top) || (top === 2 && onUpper(pl.x, pl.z, 1)), `column at ${pl.x},${pl.z} holds nothing up`);
       for (let lvl = 1; lvl < top; lvl++)

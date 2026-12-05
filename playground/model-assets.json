@@ -30,5 +30,17 @@
   "props/neon-coolant.glb": "/_blob/869957ca3624101e8c21f009b7c1f9c2",
   "props/power-speed.glb": "/_blob/313e69665ec72a13eca4bdc28b0327ad",
   "props/power-shield.glb": "/_blob/ed3110997e26a42549886ba91971a275",
-  "props/power-charge.glb": "/_blob/89e4a726c7a49f591f0de911ff3f089f"
+  "props/power-charge.glb": "/_blob/89e4a726c7a49f591f0de911ff3f089f",
+  "props/city-cityhall.glb": "/_blob/550f01745f21c19d387b8d5d2da9d32e",
+  "props/city-office.glb": "/_blob/d6c4465b7fca7514b8b09e6a1e53adc5",
+  "props/city-apartment.glb": "/_blob/b9d914d9f171743ea308c4dc0a9098e9",
+  "props/city-shop.glb": "/_blob/95c097ac7e968bda4aa25e9a80cfb0f5",
+  "props/city-sedan.glb": "/_blob/66b52fca1856a55e27cec7f32d6f4cec",
+  "props/city-taxi.glb": "/_blob/e4555b4d816dec5452cfe6e9e1d1d551",
+  "props/city-suv.glb": "/_blob/732464be1b39a5431650854b87ce9e2a",
+  "props/city-tree.glb": "/_blob/19ae2bb102bdf83f5e85e4f6041e5a38",
+  "props/city-fountain.glb": "/_blob/a57a5c16df4c01eea1a62b55ec87f962",
+  "props/city-gazebo.glb": "/_blob/6ea074af3d5b8ce1b7e261d5d4f22ddc",
+  "props/city-playground.glb": "/_blob/1448f75b2059a5a7e845685601fb644d",
+  "props/city-streetlamp.glb": "/_blob/7de1f79d2368d9285d331cbe561d7e80"
 }
