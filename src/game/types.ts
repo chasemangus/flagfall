@@ -3,6 +3,16 @@ import type { WeaponId } from './weapons';
 // prediction, rendering) and by the authoritative game server.
 
 export type Team = 'red' | 'blue';
+/** Vanguard's jet pack: a steerable flight. Height follows this profile; x/z are re-aimed every tick
+ *  (x0/z0/t0 = now, x1/z1 = where you'd be at `end` at the current speed) so clients can extrapolate. */
+export interface JetFlight {
+  start: number;
+  end: number;
+  y0: number;
+  cruise: number;
+  /** height of the surface currently below (where you'd touch down) */
+  land: number;
+}
 export type ClassId = 'scout' | 'engineer' | 'guardian' | 'shadow' | 'vanguard';
 export type Phase = 'countdown' | 'playing' | 'overtime' | 'ended';
 export type PowerKind = 'speed' | 'shield' | 'charge';
@@ -135,7 +145,7 @@ export interface Player {
   /** Id of the turret this player is operating, if any. */
   turret: number | null;
   /** In the air after a jump pad. */
-  flight: { x0: number; z0: number; y0: number; x1: number; z1: number; level1: Level; t0: number; dur: number; apex?: number } | null;
+  flight: { x0: number; z0: number; y0: number; x1: number; z1: number; level1: Level; t0: number; dur: number; apex?: number; jet?: JetFlight } | null;
   warpReadyAt: number;
   /** When this player fell off an island (0 = not falling). */
   fellAt?: number;
@@ -368,7 +378,7 @@ export interface PlayerView {
   field: boolean;
   airborne: boolean;
   /** The jump-pad arc while airborne, so clients can draw the flight smoothly every frame. */
-  flight?: { x0: number; z0: number; y0: number; x1: number; z1: number; level1: Level; t0: number; dur: number; apex?: number };
+  flight?: { x0: number; z0: number; y0: number; x1: number; z1: number; level1: Level; t0: number; dur: number; apex?: number; jet?: JetFlight };
   /** Only ever true in the owner's team view: lets teammates see it's a hologram. */
   decoy?: boolean;
   revealed: boolean;

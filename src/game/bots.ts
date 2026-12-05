@@ -527,6 +527,8 @@ interface BotMemory {
   turretPlan: number | null;
   planUntil: number;
   mountedAt: number;
+  /** where a jet-pack flight is headed */
+  jetTo?: { x: number; z: number };
 }
 
 export type BotStyle = 'balanced' | 'aggressive' | 'defensive';
@@ -685,6 +687,16 @@ export class BotBrain {
     const p = s.players[id];
     const inp = m.input;
     inp.seq++;
+    // jet pack: fly toward where we were headed, then hover over it
+    if (p.alive && p.flight?.jet && m.jetTo) {
+      const dx = m.jetTo.x - p.x;
+      const dz = m.jetTo.z - p.z;
+      const d = Math.hypot(dx, dz);
+      inp.mx = d > 1 ? dx / d : 0;
+      inp.mz = d > 1 ? dz / d : 0;
+      m.path = [];
+      return { ...inp };
+    }
     if (!p.alive || p.flight || (s.phase !== 'playing' && s.phase !== 'overtime')) {
       inp.mx = 0;
       inp.mz = 0;
@@ -1056,14 +1068,22 @@ export class BotBrain {
           return (!!thief && near(thief) < 4.2) || close.length >= 2 || (close.length === 1 && (p.carrying || mateCarrierNear || s.mode === 'zombies'));
         }
         case 'leap':
-          return !p.carrying && ((closest < 3.2 && s.mode !== 'zombies') || (m.role === 'attack' && distToEnemyCore > 14 && distToEnemyCore < 40) || (s.mode === 'zombies' && closest < 2.5));
+          return !p.carrying && ((closest < 3 && s.mode !== 'zombies') || (m.role === 'attack' && distToEnemyCore > 22 && distToEnemyCore < 60) || (s.mode === 'zombies' && closest < 2));
         default:
           return false;
       }
     };
     const def = CLASSES[p.cls];
     if (s.time >= p.abReadyAt && roll < eager && situational(def.ability.key)) inp.abN++;
-    else if (def.ability2 && s.time >= p.ab2ReadyAt && rand(s) < eager && situational(def.ability2.key)) inp.ab2N++;
+    else if (def.ability2 && s.time >= p.ab2ReadyAt && rand(s) < eager && situational(def.ability2.key)) {
+      inp.ab2N++;
+      if (def.ability2.key === 'leap') {
+        // fly toward wherever we're going (up to ~30 m along the route), or away from trouble
+        const route = m.path.length ? m.path[Math.min(m.path.length - 1, 12)] : m.target;
+        m.jetTo = route ? { x: route.x, z: route.z } : { x: enemyCore.x, z: enemyCore.z };
+        if (s.mode === 'zombies') m.jetTo = { x: BASE_POS[p.team].x + (rand(s) - 0.5) * 6, z: BASE_POS[p.team].z + (rand(s) - 0.5) * 6 };
+      }
+    }
     return { ...inp };
   }
 }

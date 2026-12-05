@@ -4208,9 +4208,18 @@ export class Renderer {
         isMe ? '#ffffff' : p.team === view.viewer ? tc.glow : '#ffd0d8',
       );
       // Vanguard in the air: jet flames off the back pack
-      if (p.cls === 'vanguard' && p.airborne && !p.hidden && !p.cloaked && Math.random() < 0.8) {
+      if (p.cls === 'vanguard' && p.airborne && !p.hidden && !p.cloaked) {
+        // twin jets off the pack (either side of the spine), blasting down
         const r = entry.av.root;
-        this.burst(r.position.x - p.fx * 0.35, r.position.y + 1.1, r.position.z - p.fz * 0.35, Math.random() < 0.5 ? 0xffa040 : 0xffd27a, 2, 1.2, -4);
+        const sx = -p.fz * 0.16;
+        const sz = p.fx * 0.16;
+        const bx = r.position.x - p.fx * 0.4;
+        const bz = r.position.z - p.fz * 0.4;
+        const y = r.position.y + 0.85;
+        for (const k of [-1, 1]) {
+          this.burst(bx + sx * k, y, bz + sz * k, Math.random() < 0.5 ? 0xffa040 : 0xffe08a, 2, 0.6, 30);
+          if (Math.random() < 0.25) this.burst(bx + sx * k, y - 0.3, bz + sz * k, 0x5a524a, 1, 0.8, -3);
+        }
       }
       // Cosmetic trail
       const fx = effectById(p.effect);

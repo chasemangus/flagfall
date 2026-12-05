@@ -306,7 +306,7 @@ export class NetClientCore {
         continue;
       }
       // still running up to the pad on screen (the newest snapshot already has them in the air)
-      if (fl && renderT < fl.t0) p.airborne = false;
+      if (fl && renderT < fl.t0 && !fl.jet) p.airborne = false;
       if (pa && pb && !pa.hidden && !pb.hidden && pa.alive && pb.alive && !p.hidden) {
         if (Math.hypot(pa.x - pb.x, pa.z - pb.z) < 4) {
           p.x = pa.x + (pb.x - pa.x) * t;

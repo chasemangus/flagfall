@@ -102,6 +102,7 @@ export class Avatar {
   private clipW: Record<string, number> = {};
   private animT = 0;
   private aim = 0;
+  private jetLean = 0;
   private aimUntil = -1;
   private stillFor = 0;
   private nextFidget = 5 + Math.random() * 6;
@@ -406,7 +407,12 @@ export class Avatar {
     const A = md.actions;
     const Z = this.opts.zombie;
     this.animT += dt;
-    const moving = running && p.alive && p.turret === null && !p.stunned;
+    // jet pack: legs still (the ready stance) while flying, leaning into the direction of travel
+    const jet = !!p.flight?.jet && p.airborne;
+    const moving = running && p.alive && p.turret === null && !p.stunned && !jet;
+    const lean = jet && running ? 0.32 : 0;
+    this.jetLean += (lean - this.jetLean) * Math.min(1, dt * 5);
+    if (this.model) this.model.root.rotation.x = this.jetLean;
     const tw: Record<string, number> = {};
     const rate: Record<string, number> = {};
     if (Z) {

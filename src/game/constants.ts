@@ -159,7 +159,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   vanguard: {
     id: 'vanguard',
     name: 'Vanguard',
-    tagline: 'Jump-jet trooper. Slams the ground to stun.',
+    tagline: 'Jet-pack trooper. Slams the ground to stun.',
     speed: 8.6,
     ability: {
       key: 'slam',
@@ -170,20 +170,24 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     },
     ability2: {
       key: 'leap',
-      name: 'Power Leap',
-      desc: 'Jet-jump up to 10m ahead, even up onto a deck. Not while carrying a flag.',
-      cooldown: 9,
-      duration: 0.9,
+      name: 'Jet Pack',
+      desc: 'Fly for 5s: climb high, steer anywhere over walls and gaps, then touch down (even on a deck). No shooting or flag carrying in the air.',
+      cooldown: 15,
+      duration: 5,
     },
     color: '#ff8c42',
   },
 };
 
 export const CLASS_IDS: ClassId[] = ['scout', 'engineer', 'guardian', 'shadow', 'vanguard'];
-/** Vanguard's Shockwave: reach (m), knockback (m). Power Leap: max distance (m). */
+/** Vanguard's Shockwave: reach (m), knockback (m). */
 export const SLAM_RADIUS = 5;
 export const SLAM_PUSH = 2.2;
-export const LEAP_DIST = 10;
+/** Jet Pack: height above where you took off (m), climb time (s), landing time (s), speed vs running. */
+export const JET_RISE = 8;
+export const JET_CLIMB = 0.8;
+export const JET_LAND = 1.0;
+export const JET_SPEED_MULT = 1.35;
 export const AEGIS_RADIUS = 6;
 export const DASH_TIME = 1.5;
 export const DASH_MULT = 2; // Speed Burst: double your normal speed (doesn't stack with the power-up)

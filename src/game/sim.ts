@@ -81,7 +81,11 @@ import {
   BOLT_SPEED,
   BLINK_DIST,
   FLOOR_Y,
-  LEAP_DIST,
+  JET_CLIMB,
+  JET_LAND,
+  JET_RISE,
+  JET_SPEED_MULT,
+  TOWERS,
   SLAM_PUSH,
   SLAM_RADIUS,
   DECOY_SPEED,
@@ -100,6 +104,7 @@ import type {
   GameOptions,
   GameState,
   GameView,
+  JetFlight,
   Level,
   Player,
   PlayerInput,
@@ -789,8 +794,19 @@ export function obstaclesOf(s: { barriers: Barrier[]; time: number; cars?: GameS
 }
 
 /** Where a jump-pad flight is at time t (parabolic arc). */
+/** Jet Pack height at time t: climb, cruise (with a slight bob), then come down to what's below. */
+export function jetY(j: JetFlight, t: number) {
+  const u = t - j.start;
+  const T = j.end - j.start;
+  const ease = (k: number) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
+  if (u < JET_CLIMB) return j.y0 + (j.cruise - j.y0) * ease(u / JET_CLIMB);
+  if (u > T - JET_LAND) return j.cruise + (j.land - j.cruise) * ease((u - (T - JET_LAND)) / JET_LAND);
+  return j.cruise + Math.sin((u - JET_CLIMB) * 2.4) * 0.18;
+}
+
 export function flightPos(f: NonNullable<Player['flight']>, t: number) {
   const k = Math.max(0, Math.min(1, (t - f.t0) / f.dur));
+  if (f.jet) return { x: f.x0 + (f.x1 - f.x0) * k, z: f.z0 + (f.z1 - f.z0) * k, y: jetY(f.jet, t), done: t >= f.jet.end };
   const y1 = heightAt(f.x1, f.z1, f.level1);
   return {
     x: f.x0 + (f.x1 - f.x0) * k,
@@ -828,33 +844,87 @@ function updateDecoys(s: GameState) {
 }
 
 /** Find a free spot up to `dist` ahead on the player's floor (for teleporting). */
-/** Where a Power Leap lands: the furthest clear spot up to LEAP_DIST ahead, preferring a deck one
- *  floor up (or the floor you're on), else anywhere lower you can safely come down. */
-function leapTarget(s: GameState, p: Player): { x: number; z: number; level: Level } | null {
-  const obs = obstaclesOf(s);
-  const tryAt = (tx: number, tz: number, lvl: Level) => {
-    if (lvl > 0) {
-      if (!onUpper(tx, tz, lvl) || rampAt(tx, tz, lvl) !== undefined) return null;
-      const r = settle({ x: tx, z: tz, level: lvl }, obs);
-      return Math.hypot(r.x - tx, r.z - tz) < 0.05 ? r : null;
-    }
-    if (!onGround(tx, tz, 0.8) || inLava(tx, tz, -0.8)) return null;
-    const r = resolveGround(tx, tz, obs);
-    if (Math.hypot(r.x - tx, r.z - tz) > 0.02) return null;
-    if (RAMPS.some((q) => (q.level ?? 0) === 0 && Math.abs(tx - q.x) <= q.hw && Math.abs(tz - q.z) <= q.hd)) return null;
-    return { x: r.x, z: r.z, level: 0 as Level };
-  };
-  const levels = ([2, 1, 0] as Level[]).filter((l) => l <= p.level + 1);
-  for (let d = LEAP_DIST; d >= 3; d -= 0.5) {
-    const tx = p.x + p.fx * d;
-    const tz = p.z + p.fz * d;
-    if (Math.abs(tx) > HALF_W - 1 || Math.abs(tz) > HALF_D - 1) continue;
-    for (const l of levels) {
-      const r = tryAt(tx, tz, l);
-      if (r) return r;
-    }
+/** The surface a jet-pack flyer at height y would come down on: the highest deck below them, else
+ *  the ground (null over the void or lava). */
+function jetSurface(x: number, z: number, y: number): { level: Level; h: number } | null {
+  for (const l of [2, 1] as Level[]) {
+    if (!onUpper(x, z, l) || rampAt(x, z, l) !== undefined) continue;
+    const h = heightAt(x, z, l);
+    if (h <= y + 0.3) return { level: l, h };
   }
+  if (onGround(x, z, 0.3) && !inLava(x, z, 0.1)) return { level: 0, h: 0 };
   return null;
+}
+
+/** Is a flyer at (x, z, height y) inside something solid that tall? Walls and barriers are only
+ *  shoulder-high; columns and buildings go up to their tops; towers all the way. */
+function jetBlocked(x: number, z: number, y: number): boolean {
+  if (Math.abs(x) > HALF_W - 0.6 || Math.abs(z) > HALF_D - 0.6) return true;
+  const r = PLAYER_RADIUS;
+  for (const c of PILLARS) if (y < columnHeight(c) + 0.2 && circleRectOverlap(x, z, r, c)) return true;
+  for (const t of TOWERS) if (Math.hypot(x - t.x, z - t.z) < t.r + r) return true;
+  if (y < 1.6) for (const w of WALLS) if (circleRectOverlap(x, z, r, w)) return true;
+  return false;
+}
+
+/** One tick of jet-pack flight: steer with the stick, slide along anything tall, keep the client's
+ *  extrapolation honest, and touch down when the fuel runs out. */
+function stepJet(s: GameState, p: Player) {
+  const f = p.flight!;
+  const j = f.jet!;
+  const y = jetY(j, s.time);
+  const { mx, mz } = p.input;
+  const mag = p.connected ? Math.hypot(mx, mz) : 0;
+  const go = mag > 0.05;
+  const sp = go ? CLASSES[p.cls].speed * JET_SPEED_MULT : 0;
+  const vx = go ? (mx / Math.max(1, mag)) * sp : 0;
+  const vz = go ? (mz / Math.max(1, mag)) * sp : 0;
+  const nx = p.x + vx * DT;
+  const nz = p.z + vz * DT;
+  if (!jetBlocked(nx, p.z, y)) p.x = nx;
+  if (!jetBlocked(p.x, nz, y)) p.z = nz;
+  if (go) {
+    p.fx = mx / mag;
+    p.fz = mz / mag;
+  }
+  p.moving = go;
+  const under = jetSurface(p.x, p.z, y);
+  if (under) {
+    j.land = under.h;
+    f.level1 = under.level;
+  }
+  // re-aim the arc for clients: straight on at this speed until the end
+  const left = Math.max(DT, j.end - s.time);
+  f.x0 = p.x;
+  f.z0 = p.z;
+  f.t0 = s.time;
+  f.dur = left;
+  f.x1 = Math.max(-HALF_W + 1, Math.min(HALF_W - 1, p.x + vx * left));
+  f.z1 = Math.max(-HALF_D + 1, Math.min(HALF_D - 1, p.z + vz * left));
+  if (s.time < j.end) return;
+  // touch down
+  const land = jetSurface(p.x, p.z, y + 0.5);
+  if (land) {
+    p.level = land.level;
+    p.flight = null;
+    const r = settle(p, obstaclesOf(s));
+    p.x = r.x;
+    p.z = r.z;
+    return;
+  }
+  // over the void or lava: drift to the nearest safe spot
+  for (let rad = 1; rad <= 16; rad += 1)
+    for (let a = 0; a < 16; a++) {
+      const x = p.x + Math.cos((a / 16) * Math.PI * 2) * rad;
+      const z = p.z + Math.sin((a / 16) * Math.PI * 2) * rad;
+      const spot = jetSurface(x, z, y + 0.5);
+      if (spot && !jetBlocked(x, z, spot.h + 0.5)) {
+        p.flight = { x0: p.x, z0: p.z, y0: y, x1: x, z1: z, level1: spot.level, t0: s.time, dur: 0.35 + rad * 0.04, apex: 0.6 };
+        return;
+      }
+    }
+  p.level = 0;
+  p.flight = null; // nothing anywhere near: down you go
 }
 
 function blinkTarget(s: GameState, p: Player, dist: number) {
@@ -1203,32 +1273,26 @@ function useAbility(s: GameState, p: Player, secondary: boolean) {
       return;
     }
     case 'leap': {
+      // Vanguard's Jet Pack: steerable flight (see stepJet)
       if (p.carrying) {
         emit(s, { t: 'denied', by: p.id });
         return;
       }
-      const dest = leapTarget(s, p);
-      if (!dest) {
-        emit(s, { t: 'denied', by: p.id });
-        return;
-      }
       const y0 = yOf(p);
-      const up = FLOOR_Y[dest.level] - y0;
-      const len = Math.hypot(dest.x - p.x, dest.z - p.z);
       p.flight = {
         x0: p.x,
         z0: p.z,
         y0,
-        x1: dest.x,
-        z1: dest.z,
-        level1: dest.level,
+        x1: p.x,
+        z1: p.z,
+        level1: p.level,
         t0: s.time,
-        dur: ab.duration + Math.max(0, up) * 0.04 + len * 0.02,
-        apex: Math.max(2.4, up + 2.2),
+        dur: ab.duration,
+        jet: { start: s.time, end: s.time + ab.duration, y0, cruise: y0 + JET_RISE, land: y0 },
       };
       p.cloakUntil = Math.min(p.cloakUntil, s.time);
       p.trail = [];
-      emit(s, { t: 'leap', by: p.id, x1: p.x, z1: p.z, x2: dest.x, z2: dest.z, y: y0 });
+      emit(s, { t: 'leap', by: p.id, x1: p.x, z1: p.z, x2: p.x, z2: p.z, y: y0 });
       commit();
       return;
     }
@@ -1365,6 +1429,14 @@ export function step(s: GameState): GameEvent[] {
     if (p.turret !== null && (!p.alive || isStunned(s, p))) leaveTurret(s, p);
 
     // In the air after a jump pad: follow the arc, no actions.
+    if (p.flight?.jet) {
+      stepJet(s, p);
+      p.lastTagN = p.input.tagN;
+      p.lastAbN = p.input.abN;
+      p.lastAb2N = p.input.ab2N;
+      p.lastUseN = p.input.useN ?? 0;
+      continue;
+    }
     if (p.flight) {
       const fp = flightPos(p.flight, s.time);
       p.x = fp.x;

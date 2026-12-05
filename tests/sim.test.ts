@@ -1410,7 +1410,7 @@ test("Vanguard's Shockwave stuns, shoves and disarms nearby enemies (not teammat
   assert.ok(s.players.v.abReadyAt > s.time, 'on cooldown');
 });
 
-test("Vanguard's Power Leap flies up to 10m ahead and lands; never while carrying a flag", () => {
+test("Vanguard's Jet Pack flies high for 5s, steers with the stick, then lands; never with a flag", () => {
   inputs.clear();
   const s = createGame([
     { id: 'v', name: 'V', team: 'red', cls: 'vanguard' },
@@ -1418,48 +1418,52 @@ test("Vanguard's Power Leap flies up to 10m ahead and lands; never while carryin
   ]);
   run(s, COUNTDOWN_TIME + 0.1);
   teleport(s, 'v', -20, -4);
-  s.players.v.fx = 1;
-  s.players.v.fz = 0;
-  press(s, 'v', { ab2N: 1 });
+  press(s, 'v', { ab2N: 1, mx: 0, mz: 0 });
   const ev = step(s);
   assert.ok(ev.some((e) => e.t === 'leap'), 'took off');
-  assert.ok(s.players.v.flight, 'in the air');
-  const to = s.players.v.flight!;
-  assert.ok(Math.hypot(to.x1 + 20, to.z1 + 4) > 3 && Math.hypot(to.x1 + 20, to.z1 + 4) <= 10.01, 'lands within 10m');
+  assert.ok(s.players.v.flight?.jet, 'jetting');
+  run(s, 1.5);
+  const y = toView(s, 'red').players.find((p) => p.id === 'v')!.y;
+  assert.ok(y > 6, `high up (${y.toFixed(1)}m)`);
+  assert.ok(Math.hypot(s.players.v.x + 20, s.players.v.z + 4) < 0.5, 'hovers with no stick input');
+  // steer toward +z for 2s
+  for (let i = 0; i < Math.round(2 / DT); i++) {
+    press(s, 'v', { mx: 0, mz: 1 });
+    press(s, 'b', {});
+    step(s);
+  }
+  assert.ok(s.players.v.z > -4 + 15, `flew ${(s.players.v.z + 4).toFixed(1)}m`);
+  assert.ok(s.players.v.flight?.jet, 'still flying at 3.5s');
+  press(s, 'v', { mx: 0, mz: 0 });
   run(s, 2);
-  assert.ok(!s.players.v.flight, 'landed');
-  assert.ok(Math.abs(s.players.v.x - to.x1) < 1.5, 'where it aimed');
+  assert.ok(!s.players.v.flight, 'landed after 5s');
   // with the flag: denied
-  run(s, 10);
+  run(s, 16);
   s.players.v.carrying = 'blue';
-  const ev2 = (press(s, 'v', { ab2N: (inputs.get('v')?.ab2N ?? 0) + 1 }), step(s));
-  assert.ok(ev2.some((e) => e.t === 'denied'), 'no leaping with the flag');
+  press(s, 'v', { ab2N: (inputs.get('v')?.ab2N ?? 0) + 1 });
+  assert.ok(step(s).some((e) => e.t === 'denied'), 'no flying with the flag');
   s.players.v.carrying = null;
 });
 
-test('Power Leap can reach a deck one floor up', () => {
+test('Jet Pack lands on a deck when flown over one', () => {
   inputs.clear();
   const s = createGame([
     { id: 'v', name: 'V', team: 'red', cls: 'vanguard' },
     { id: 'b', name: 'B', team: 'blue', cls: 'scout' },
   ]);
   run(s, COUNTDOWN_TIME + 0.1);
-  let up = false;
-  // try a few approaches toward the middle bridges until one lands upstairs
-  for (const [x, z, fx, fz] of [[-6, -14, 0, 1], [-6, 14, 0, -1], [6, -14, 0, 1], [-14, 0, 1, 0], [-10, -10, 0.7, 0.7]] as const) {
-    teleport(s, 'v', x, z);
-    s.players.v.fx = fx;
-    s.players.v.fz = fz;
-    s.players.v.ab2ReadyAt = 0;
-    press(s, 'v', { ab2N: (inputs.get('v')?.ab2N ?? 0) + 1 });
-    step(s);
-    if (s.players.v.flight?.level1 === 1) {
-      up = true;
-      break;
-    }
-    run(s, 2);
-  }
-  assert.ok(up, 'found a leap that lands on a deck');
+  // find a deck spot and start right beside it on the ground
+  const deck = PLATFORMS.find((q) => (q.level ?? 1) === 1 && q.hw > 1.5 && q.hd > 1.5)!;
+  teleport(s, 'v', deck.x, deck.z); // ground under the deck centre (pillars aside, settle below)
+  s.players.v.ab2ReadyAt = 0;
+  press(s, 'v', { ab2N: 1 });
+  step(s);
+  assert.ok(s.players.v.flight?.jet);
+  s.players.v.x = deck.x; // hold over the deck
+  s.players.v.z = deck.z;
+  run(s, 5.2);
+  assert.ok(!s.players.v.flight, 'landed');
+  assert.equal(s.players.v.level, 1, 'on the deck');
 });
 
 test('bots detour for a useful power-up nearby', () => {
