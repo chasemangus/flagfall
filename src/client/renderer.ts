@@ -100,6 +100,22 @@ export class Renderer {
   private barriers = new Map<number, { mesh: THREE.Group; born: number }>();
   private traps = new Map<number, THREE.Group>();
   private rings: { mesh: THREE.Mesh; t: number; dur: number; max: number }[] = [];
+  /** Ashlynn's thrown lassos: a rope that whips out, holds, then fades */
+  private ropes: { mesh: THREE.Group; mats: THREE.Material[]; t: number; dur: number }[] = [];
+  private throwRope(from: THREE.Vector3, to: THREE.Vector3, caught: boolean) {
+    const mid = from.clone().lerp(to, 0.5);
+    mid.y += caught ? 0.5 : 1.4;
+    const curve = new THREE.QuadraticBezierCurve3(from, mid, to);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xd9a55a, roughness: 0.8, emissive: 0x6a3a10, emissiveIntensity: 0.4, transparent: true });
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.022, 5, false), mat));
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(caught ? 0.5 : 0.42, 0.025, 6, 36), mat);
+    loop.position.copy(to);
+    loop.rotation.x = Math.PI / 2;
+    g.add(loop);
+    this.scene.add(g);
+    this.ropes.push({ mesh: g, mats: [mat], t: 0, dur: caught ? 0.9 : 0.6 });
+  }
   private pPos = new Float32Array(PARTICLES * 3);
   private pCol = new Float32Array(PARTICLES * 3);
   private pVel = new Float32Array(PARTICLES * 3);
@@ -3919,16 +3935,16 @@ export class Renderer {
           break;
         }
         case 'lasso': {
-          // a golden rope from Boots to where she caught them
+          // the rope whips out from her hand and loops round whoever she caught
           const by = P(e.by);
-          const n = 16;
-          for (let i = 0; i <= n; i++) {
-            const k = i / n;
-            const sx = by ? by.x : e.x2;
-            const sz = by ? by.z : e.z2;
-            this.burst(sx + (e.x1 - sx) * k, e.y + 1.2 + Math.sin(k * Math.PI) * 0.6, sz + (e.z1 - sz) * k, 0xffcf5a, 1, 0.4, 0);
-          }
-          this.burst(e.x2, e.y + 1, e.z2, 0xffb347, 16, 4, 4);
+          const from = by ? new THREE.Vector3(by.x + by.fx * 0.3, by.y + 1.45, by.z + by.fz * 0.3) : new THREE.Vector3(e.x1, e.y + 1.4, e.z1);
+          this.throwRope(from, new THREE.Vector3(e.x2, e.y + 0.9, e.z2), true);
+          this.burst(e.x2, e.y + 0.9, e.z2, 0xffcf5a, 14, 3, 3);
+          break;
+        }
+        case 'lassoMiss': {
+          const from = new THREE.Vector3(e.x + e.fx * 0.3, e.y + 1.45, e.z + e.fz * 0.3);
+          this.throwRope(from, new THREE.Vector3(e.x + e.fx * 9, e.y + 0.1, e.z + e.fz * 9), false);
           break;
         }
         case 'grounded': {
@@ -4487,6 +4503,20 @@ export class Renderer {
     this.updateBeams(dt);
     this.syncBarriers(view.barriers);
     this.syncTraps(view.traps, view);
+
+    // Thrown lassos
+    for (let i = this.ropes.length - 1; i >= 0; i--) {
+      const r = this.ropes[i];
+      r.t += dt;
+      const k = r.t / r.dur;
+      for (const m of r.mats) (m as THREE.MeshStandardMaterial).opacity = k < 0.6 ? 1 : Math.max(0, 1 - (k - 0.6) / 0.4);
+      if (k >= 1) {
+        this.scene.remove(r.mesh);
+        r.mesh.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+        for (const m of r.mats) m.dispose();
+        this.ropes.splice(i, 1);
+      }
+    }
 
     // Rings
     for (let i = this.rings.length - 1; i >= 0; i--) {

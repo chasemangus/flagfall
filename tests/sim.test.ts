@@ -1531,10 +1531,18 @@ test("Ashlynn's Lasso yanks the nearest enemy in front to her", () => {
   s.players.k.fx = 1;
   s.players.k.fz = 0;
   press(s, 'k', { abN: 1 });
-  const ev = step(s);
+  step(s);
+  assert.ok(s.players.k.lassoAt, 'twirling');
+  let ev: ReturnType<typeof step> = [];
+  for (let i = 0; i < Math.round(0.7 / DT) && !ev.some((e) => e.t === 'lasso'); i++) {
+    for (const id of ['k', 'm', 'e1', 'e2']) press(s, id, {});
+    ev = step(s);
+  }
   assert.ok(ev.some((e) => e.t === 'lasso' && e.victim === 'e1'), 'roped the one in front');
-  assert.ok(Math.hypot(s.players.e1.x - s.players.k.x, s.players.e1.z - s.players.k.z) < 2.5, 'yanked close');
-  assert.ok(s.players.e1.stunUntil > s.time, 'stunned');
+  const caught = ev.find((e) => e.t === 'lasso') as { x2: number; z2: number };
+  assert.ok(Math.hypot(caught.x2 - s.players.k.x, caught.z2 - s.players.k.z) < 2.5, 'yanked close');
+  // on her own half she tags them right away; otherwise they're stunned
+  assert.ok(s.players.e1.stunUntil > s.time || !s.players.e1.alive, 'stunned (or tagged)');
 });
 
 test("Ashlynn's Stampede knocks down anyone she runs into", () => {

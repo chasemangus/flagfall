@@ -93,6 +93,7 @@ import {
   LASSO_RANGE,
   ROAR_RADIUS,
   STAMPEDE_STUN,
+  LASSO_WINDUP,
   FLASH_CONE_DEG,
   FLASH_RANGE,
   SHIMMER_SPEED_MULT,
@@ -191,6 +192,7 @@ function makePlayer(s: PlayerSetup, index: number, count: number): Player {
     lastUseN: 0,
     lastEmoteN: 0,
     shimmerUntil: 0,
+    lassoAt: 0,
     slowUntil: 0,
     danceUntil: 0,
     stampedeUntil: 0,
@@ -954,6 +956,55 @@ function stepJet(s: GameState, p: Player) {
   p.flight = null; // nothing anywhere near: down you go
 }
 
+/** Ashlynn's Lasso lands: the nearest enemy in front, on this floor, within range, is yanked in. */
+function throwLasso(s: GameState, p: Player) {
+  const ab = CLASSES[p.cls].ability;
+      // Boots' Lasso: the nearest enemy in front, on this floor, within range
+      const cos = Math.cos((LASSO_CONE_DEG * Math.PI) / 180);
+      const y = yOf(p);
+      let best: Player | null = null;
+      let bestD = Infinity;
+      for (const v of Object.values(s.players)) {
+        if (v.team === p.team || !v.alive || v.flight || hiddenFrom(s, v, p.team) || Math.abs(yOf(v) - y) > 1.6) continue;
+        const dx = v.x - p.x;
+        const dz = v.z - p.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.3 || d > LASSO_RANGE || (dx * p.fx + dz * p.fz) / d < cos) continue;
+        if (d < bestD) (best = v), (bestD = d);
+      }
+      if (!best || isInvuln(s, best)) {
+        emit(s, { t: 'lassoMiss', by: p.id, x: p.x, z: p.z, y, fx: p.fx, fz: p.fz });
+        return;
+      }
+      const v = best;
+      if (v.shieldUntil > s.time) {
+        v.shieldUntil = s.time;
+        v.invulnUntil = s.time + SHIELD_BREAK_INVULN;
+        emit(s, { t: 'shieldBlock', by: p.id, victim: v.id });
+        return;
+      }
+      const x1 = v.x;
+      const z1 = v.z;
+      // yank them to just in front of Boots (as far along the rope as there's room)
+      for (let k = 1.6; k <= bestD; k += 0.4) {
+        const tx = p.x + ((v.x - p.x) / bestD) * k;
+        const tz = p.z + ((v.z - p.z) / bestD) * k;
+        const r = settle({ x: tx, z: tz, level: p.level }, obstaclesOf(s));
+        if (Math.hypot(r.x - tx, r.z - tz) < 0.05 && (p.level > 0 ? onUpper(tx, tz, p.level) : onGround(tx, tz, 0.3) && !inLava(tx, tz))) {
+          v.x = r.x;
+          v.z = r.z;
+          v.level = p.level;
+          break;
+        }
+      }
+      v.trail = [];
+      v.stunUntil = Math.max(v.stunUntil, s.time + ab.duration);
+      v.cloakUntil = 0;
+      dropCore(s, v);
+      leaveTurret(s, v);
+      emit(s, { t: 'lasso', by: p.id, victim: v.id, x1, z1, x2: v.x, z2: v.z, y });
+    }
+
 function blinkTarget(s: GameState, p: Player, dist: number) {
   for (let d = dist; d >= 1.5; d -= 0.5) {
     const tx = p.x + p.fx * d;
@@ -1353,51 +1404,8 @@ function useAbility(s: GameState, p: Player, secondary: boolean) {
       return;
     }
     case 'lasso': {
-      // Boots' Lasso: the nearest enemy in front, on this floor, within range
-      const cos = Math.cos((LASSO_CONE_DEG * Math.PI) / 180);
-      const y = yOf(p);
-      let best: Player | null = null;
-      let bestD = Infinity;
-      for (const v of Object.values(s.players)) {
-        if (v.team === p.team || !v.alive || v.flight || hiddenFrom(s, v, p.team) || Math.abs(yOf(v) - y) > 1.6) continue;
-        const dx = v.x - p.x;
-        const dz = v.z - p.z;
-        const d = Math.hypot(dx, dz);
-        if (d < 0.3 || d > LASSO_RANGE || (dx * p.fx + dz * p.fz) / d < cos) continue;
-        if (d < bestD) (best = v), (bestD = d);
-      }
-      if (!best || isInvuln(s, best)) {
-        emit(s, { t: 'denied', by: p.id });
-        return;
-      }
-      const v = best;
-      if (v.shieldUntil > s.time) {
-        v.shieldUntil = s.time;
-        v.invulnUntil = s.time + SHIELD_BREAK_INVULN;
-        emit(s, { t: 'shieldBlock', by: p.id, victim: v.id });
-        commit();
-        return;
-      }
-      const x1 = v.x;
-      const z1 = v.z;
-      // yank them to just in front of Boots (as far along the rope as there's room)
-      for (let k = 1.6; k <= bestD; k += 0.4) {
-        const tx = p.x + ((v.x - p.x) / bestD) * k;
-        const tz = p.z + ((v.z - p.z) / bestD) * k;
-        const r = settle({ x: tx, z: tz, level: p.level }, obstaclesOf(s));
-        if (Math.hypot(r.x - tx, r.z - tz) < 0.05 && (p.level > 0 ? onUpper(tx, tz, p.level) : onGround(tx, tz, 0.3) && !inLava(tx, tz))) {
-          v.x = r.x;
-          v.z = r.z;
-          v.level = p.level;
-          break;
-        }
-      }
-      v.trail = [];
-      v.stunUntil = Math.max(v.stunUntil, s.time + ab.duration);
-      v.cloakUntil = 0;
-      dropCore(s, v);
-      leaveTurret(s, v);
-      emit(s, { t: 'lasso', by: p.id, victim: v.id, x1, z1, x2: v.x, z2: v.z, y });
+      // Ashlynn's Lasso: a quick twirl overhead, then the throw (see throwLasso)
+      p.lassoAt = s.time + LASSO_WINDUP;
       commit();
       return;
     }
@@ -1762,6 +1770,15 @@ export function step(s: GameState): GameEvent[] {
           }
           if (s.time < p.warpReadyAt) break;
         }
+      }
+    }
+
+    // Ashlynn's Lasso: after the twirl, throw it (a stun or a knock-out in the meantime cancels it)
+    if (p.lassoAt) {
+      if (!p.alive || isStunned(s, p) || p.flight) p.lassoAt = 0;
+      else if (s.time >= p.lassoAt) {
+        p.lassoAt = 0;
+        throwLasso(s, p);
       }
     }
 

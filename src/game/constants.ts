@@ -122,7 +122,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     ability: {
       key: 'lasso',
       name: 'Lasso',
-      desc: 'Rope the nearest enemy in front of you (10m): yanked right up to you, stunned 1.2s, flag dropped.',
+      desc: 'Twirl the lasso and throw: the nearest enemy in front of you (10m) is yanked right up to you, stunned 1.2s, flag dropped.',
       cooldown: 11,
       duration: 1.2,
     },
@@ -318,6 +318,8 @@ export const GLIDE_SPEED_MULT = 1.5;
 export const TAILWIND_RADIUS = 7;
 export const LASSO_RANGE = 10;
 export const LASSO_CONE_DEG = 40;
+/** the twirl overhead before the lasso flies (s) */
+export const LASSO_WINDUP = 0.6;
 export const STAMPEDE_STUN = 1;
 /** Anna's Flash Selfie: reach (m) and cone half-angle. Shimmer speed boost. */
 export const FLASH_RANGE = 9;

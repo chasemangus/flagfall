@@ -153,6 +153,8 @@ export interface Player {
   stampedeUntil?: number;
   /** Anna's Shimmer: faster until this time */
   shimmerUntil?: number;
+  /** Ashlynn's Lasso: twirling, it flies at this time */
+  lassoAt?: number;
   /** Dad's joke: groaning, at half speed until this time */
   slowUntil?: number;
   /** Id of the turret this player is operating, if any. */
@@ -290,6 +292,7 @@ export type GameEvent =
   | { t: 'tailwind'; by: string; x: number; z: number; y: number }
   | { t: 'lasso'; by: string; victim: string; x1: number; z1: number; x2: number; z2: number; y: number }
   | { t: 'bump'; by: string; victim: string }
+  | { t: 'lassoMiss'; by: string; x: number; z: number; y: number; fx: number; fz: number }
   | { t: 'grounded'; by: string; victim: string; x1: number; z1: number; x2: number; z2: number; y: number }
   | { t: 'callHome'; by: string; x1: number; z1: number; x2: number; z2: number; y: number }
   | { t: 'dadJoke'; by: string; x: number; z: number; y: number; hits: number }

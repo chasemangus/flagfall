@@ -5,7 +5,7 @@
 import type { ZombieKind } from '../game/types';
 import { weaponOf, type WeaponDef } from '../game/weapons';
 import * as THREE from 'three';
-import { CLASSES, TEAM_COLORS } from '../game/constants';
+import { CLASSES, LASSO_WINDUP, TEAM_COLORS } from '../game/constants';
 import { skinById } from '../game/cosmetics';
 import { cancelGun, cancelModel, gunInstance, instantiate, requestGun, requestModel, type CharacterModel, type GunModel, type ModelInstance, type ModelKey } from './models';
 import type { ClassId, PlayerView, Team } from '../game/types';
@@ -488,6 +488,12 @@ export class Avatar {
       }
     }
     // an ability move overrides: whole body standing, arms only (over the legs of the run) while moving
+    if (this.acting?.then && this.animT > this.acting.until && p.alive) {
+      const n = this.acting.then;
+      A[n].time = 0;
+      if (A[`${n}Upper`]) A[`${n}Upper`].time = 0;
+      this.acting = { name: n, until: this.animT + Math.min(1.2, A[n].getClip().duration) };
+    }
     if (this.acting && (this.animT > this.acting.until || !p.alive || Z)) this.acting = null;
     if (this.acting) {
       const n = this.acting.name;
@@ -521,6 +527,29 @@ export class Avatar {
       this.gun.position.set(v.x, v.y - 0.06, v.z + 0.04);
       // tilt the gun up / down with the aim
       this.gun.rotation.set(p.turret === null && !p.carrying ? -(p.aim ?? 0) : 0, 0, 0);
+      // Ashlynn's lasso: a rope loop spinning above her raised hand
+      const twirling = this.acting?.name === 'twirl';
+      if (twirling && !this.ropeLoop) {
+        const g = new THREE.Group();
+        const rope = new THREE.MeshStandardMaterial({ color: 0xd9a55a, roughness: 0.8, emissive: 0x6a3a10, emissiveIntensity: 0.35 });
+        const loop = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.018, 6, 40), rope);
+        loop.rotation.x = Math.PI / 2;
+        g.add(loop);
+        const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.42, 6), rope);
+        tail.position.set(0.42, -0.2, 0);
+        tail.rotation.z = 0.5;
+        g.add(tail);
+        this.body.add(g);
+        this.ropeLoop = g;
+      }
+      if (this.ropeLoop) {
+        this.ropeLoop.visible = twirling;
+        if (twirling) {
+          this.ropeLoop.position.set(v.x, v.y + 0.35, v.z);
+          this.ropeLoop.rotation.set(0.28, this.animT * 13, 0);
+          this.gun.visible = false;
+        }
+      }
     }
   }
 
@@ -694,13 +723,22 @@ export class Avatar {
   }
 
   /** Act out an ability (by its key): the move that matches it, if the model has one. */
-  private acting: { name: string; until: number } | null = null;
+  private acting: { name: string; until: number; then?: string } | null = null;
+  /** Ashlynn's lasso loop, spun overhead during the twirl */
+  private ropeLoop: THREE.Group | null = null;
   act(kind: string) {
     const A = this.model?.actions;
     if (!A || this.opts.zombie) return;
     const c = CLASSES[this.opts.cls];
     const name = c.ability.key === kind ? 'ab1' : c.ability2?.key === kind ? 'ab2' : null;
     if (!name || !A[name]) return;
+    if (kind === 'lasso' && A.twirl) {
+      // twirl it overhead first, then throw (the throw lands LASSO_WINDUP later in the game)
+      A.twirl.time = 0.4;
+      if (A.twirlUpper) A.twirlUpper.time = 0.4;
+      this.acting = { name: 'twirl', until: this.animT + LASSO_WINDUP, then: name };
+      return;
+    }
     A[name].time = 0;
     if (A[`${name}Upper`]) A[`${name}Upper`].time = 0;
     this.acting = { name, until: this.animT + Math.min(2.4, A[name].getClip().duration) };
