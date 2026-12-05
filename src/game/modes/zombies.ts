@@ -5,10 +5,11 @@
 //
 // Zombies are driven here, inside the deterministic simulation: a breadth-first "flow field" over
 // the ground floor (rebuilt twice a second) points every zombie down the shortest path to the
-// nearest survivor; survivors up on a deck draw the horde to the ramps.
+// nearest survivor; when a deck is involved they take a real route up the ramps (bots' A*).
 import { HALF_D, HALF_W, MAP_ID, RAMPS, TOWERS } from '../constants';
 import { groundColliders, inLava, onGround, rampHigh, rampLow } from '../levels';
 import type { GameEvent, GameState, Level, Player, Ramp, ZombieKind, ZombieWaves } from '../types';
+import { findPath, type Waypoint } from '../bots';
 
 export const ZOMBIE_DOWN_TIME = 6; // seconds a bitten survivor is out
 export const ZOMBIE_BREAK = 8; // seconds between waves
@@ -107,7 +108,6 @@ function buildFlow(s: GameState, g: Grid) {
   const dist = new Float32Array(g.gw * g.gd).fill(Infinity);
   const queue: number[] = [];
   const humans = Object.values(s.players).filter((p) => !p.zombie && p.alive);
-  let upstairs = false;
   for (const h of humans) {
     if (h.level === 0 && !h.flight) {
       const i = cellOf(g, h.x, h.z);
@@ -115,14 +115,8 @@ function buildFlow(s: GameState, g: Grid) {
         dist[i] = 0;
         queue.push(i);
       }
-    } else upstairs = true;
+    }
   }
-  if (upstairs)
-    for (const m of g.mouths)
-      if (dist[m.i] > 4) {
-        dist[m.i] = 4; // a little further than a survivor on the ground
-        queue.push(m.i);
-      }
   // breadth-first over open cells (8-way, diagonals cost √2) — a simple bucket-free Dijkstra
   // is overkill here: a plain BFS with diagonal cost rounding is accurate enough to steer by.
   let head = 0;
@@ -152,6 +146,52 @@ function buildFlow(s: GameState, g: Grid) {
   flow = { map: MAP_ID, at: s.time, dist };
 }
 
+// ---------------------------------------------------------------- routes across floors
+// When the chase involves another floor (survivors up on a deck, or a zombie that's up there
+// itself), zombies use the same three-floor A* as the bots: it knows every ramp and jump pad, so
+// they walk to a ramp's foot, climb it and follow the deck instead of pressing into a railing.
+interface Route {
+  path: Waypoint[];
+  at: number;
+  tx: number;
+  tz: number;
+  tl: Level;
+}
+const routes = new WeakMap<GameState, Map<string, Route>>();
+let budget = { tick: -1, left: 0 };
+const REPATH_PER_TICK = 3;
+
+function followRoute(s: GameState, z: Player, h: Player): { mx: number; mz: number } {
+  let mine = routes.get(s);
+  if (!mine) routes.set(s, (mine = new Map()));
+  let r = mine.get(z.id);
+  if (budget.tick !== s.tick) budget = { tick: s.tick, left: REPATH_PER_TICK };
+  const stale =
+    !r ||
+    !r.path.length ||
+    r.tl !== h.level ||
+    Math.hypot(r.tx - h.x, r.tz - h.z) > 3 ||
+    s.time - r.at > 0.9 + (z.id.charCodeAt(z.id.length - 1) % 5) * 0.08; // staggered so they don't all re-plan at once
+  if (stale && (budget.left > 0 || !r)) {
+    if (budget.left > 0) {
+      budget.left--;
+      r = { path: findPath({ x: z.x, z: z.z, level: z.level }, { x: h.x, z: h.z, level: h.level }, { maxExpand: 4000 }), at: s.time, tx: h.x, tz: h.z, tl: h.level };
+      mine.set(z.id, r);
+    }
+  }
+  const path = r?.path ?? [];
+  for (;;) {
+    if (path.length > 1 && path[0].level === z.level && Math.hypot(path[0].x - z.x, path[0].z - z.z) < 0.7) path.shift();
+    else if (path.length > 1 && path[0].level !== z.level && path[1].level === z.level) path.shift(); // already changed floors
+    else break;
+  }
+  const wp = path[0] ?? h;
+  const dx = wp.x - z.x;
+  const dz = wp.z - z.z;
+  const d = Math.hypot(dx, dz);
+  return d > 0.15 ? { mx: dx / d, mz: dz / d } : { mx: 0, mz: 0 };
+}
+
 /** Which way a zombie should walk this tick. */
 function steer(s: GameState, z: Player, g: Grid): { mx: number; mz: number } {
   const humans = Object.values(s.players).filter((p) => !p.zombie && p.alive && !p.flight);
@@ -164,32 +204,12 @@ function steer(s: GameState, z: Player, g: Grid): { mx: number; mz: number } {
     const d = Math.hypot(dx, dz) || 1;
     return { mx: dx / d, mz: dz / d };
   };
-  if (z.level > 0) {
-    // up on a deck: straight at a survivor up here, or back down the nearest ramp
-    if (sameLevel.length) {
-      const h = nearest(sameLevel);
-      return toward(h.x, h.z);
-    }
-    const down = RAMPS.filter((r) => rampHigh(r) === z.level);
-    if (!down.length) return toward(nearest(humans).x, nearest(humans).z);
-    const r = down.reduce((a, b) => (Math.hypot(b.x - z.x, b.z - z.z) < Math.hypot(a.x - z.x, a.z - z.z) ? b : a));
-    const onRamp = Math.abs(z.x - r.x) <= r.hw && Math.abs(z.z - r.z) <= r.hd;
-    if (onRamp) return r.axis === 'x' ? { mx: r.dir, mz: 0 } : { mx: 0, mz: r.dir }; // walk off the low end
-    const hx = r.axis === 'x' ? r.x - r.dir * (r.hw - 0.6) : r.x;
-    const hz = r.axis === 'z' ? r.z - r.dir * (r.hd - 0.6) : r.z;
-    return toward(hx, hz);
-  }
-  // on the ground: a survivor right here? go straight for them
+  // a survivor right here on the same floor? go straight for them
   const close = sameLevel.length ? nearest(sameLevel) : null;
   if (close && Math.hypot(close.x - z.x, close.z - z.z) < 3) return toward(close.x, close.z);
-  // at a ramp mouth with survivors upstairs: climb
+  // on the ground with survivors on the ground too: follow the flow field downhill
   const here = cellOf(g, z.x, z.z);
-  if (!sameLevel.length || (flow && flow.dist[here] >= 3.5 && flow.dist[here] <= 4.5)) {
-    const m = g.mouths.find((q) => Math.hypot(centerOf(g, q.i).x - z.x, centerOf(g, q.i).z - z.z) < 1.4);
-    if (m && humans.some((h) => h.level > 0)) return m.ramp.axis === 'x' ? { mx: -m.ramp.dir, mz: 0 } : { mx: 0, mz: -m.ramp.dir };
-  }
-  // follow the flow field downhill
-  if (flow) {
+  if (z.level === 0 && close && flow && Number.isFinite(flow.dist[here])) {
     const gx = here % g.gw;
     const gz = (here / g.gw) | 0;
     let best = flow.dist[here];
@@ -212,9 +232,10 @@ function steer(s: GameState, z: Player, g: Grid): { mx: number; mz: number } {
       const c = centerOf(g, (gz + bz) * g.gw + gx + bx);
       return toward(c.x, c.z);
     }
+    return toward(close.x, close.z);
   }
-  const h = close ?? nearest(humans);
-  return toward(h.x, h.z);
+  // anything involving another floor (or a spot the flow field can't see): a real route
+  return followRoute(s, z, close ?? nearest(humans));
 }
 
 export interface ZombieApi {
