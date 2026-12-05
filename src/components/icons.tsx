@@ -74,6 +74,49 @@ const ICONS: Record<string, React.ReactNode> = {
       <path {...P} d="M16 2l4 3-3 4" />
     </>
   ),
+  dance: (
+    <>
+      <circle {...P} cx="13" cy="4" r="2" />
+      <path {...P} d="M13 7l-2 6 3 3-1 6M11 13l-4 2M13 9l5-3M14 16l4 2" />
+      <path {...P} d="M3 5l1 1M19 13l2-1M4 19l1-1" />
+    </>
+  ),
+  roar: (
+    <>
+      <path {...P} d="M4 9c2-4 8-5 11-2l4-2-1 5c1 3-1 7-5 7H9l-3 3v-4c-2-1-3-4-2-7z" />
+      <path {...P} d="M9 11l1 2 1-2 1 2 1-2" />
+    </>
+  ),
+  buddy: (
+    <>
+      <circle {...P} cx="8" cy="7" r="3" />
+      <path {...P} d="M3 20c0-4 2-7 5-7s5 3 5 7" />
+      <circle {...P} cx="17" cy="7" r="3" strokeDasharray="2 2" />
+      <path {...P} d="M13 14c1-1 2-1 4-1 3 0 5 3 5 7" strokeDasharray="2 2" />
+    </>
+  ),
+  glide: (
+    <>
+      <path {...P} d="M2 13l9-2 9-6c1 0 2 1 1 2l-6 8-1 6-2-1-1-5-5 1-2 2-1-1z" />
+    </>
+  ),
+  tailwind: (
+    <>
+      <path {...P} d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7" />
+    </>
+  ),
+  lasso: (
+    <>
+      <ellipse {...P} cx="14" cy="8" rx="7" ry="4" />
+      <path {...P} d="M9 11c-2 2-3 5-2 9M7 20l-3 1" />
+    </>
+  ),
+  stampede: (
+    <>
+      <path {...P} d="M7 3h5v9l4 3v3H5v-3l2-2z" />
+      <path {...P} d="M17 6h4M18 10h3M2 21h20" />
+    </>
+  ),
   use: (
     <>
       <rect {...P} x="5" y="11" width="14" height="6" rx="2" />

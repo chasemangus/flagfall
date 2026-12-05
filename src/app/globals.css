@@ -4356,3 +4356,14 @@ h3 {
     box-shadow: 0 0 0 1px #ff3b3b, 0 0 12px rgba(255, 59, 59, 0.6);
   }
 }
+
+/* The kids' dance emote: sits beside FIRE when there's no turret to mount */
+.btn-dance {
+  grid-area: use;
+  width: 58px;
+  height: 58px;
+  --c: 255, 120, 220;
+}
+.btn-dance .action-label {
+  font-size: 0.62rem;
+}

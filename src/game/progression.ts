@@ -47,7 +47,7 @@ export function newProfile(name = ''): Profile {
     stats: { tags: 0, captures: 0, steals: 0, returns: 0, turretTags: 0, abilities: 0, tagged: 0 },
     bestCaptures: 0,
     achievements: [],
-    loadout: { cls: 'scout', skin: { scout: 'standard', engineer: 'standard', guardian: 'standard', shadow: 'standard', vanguard: 'standard' }, effect: 'none', weapon: DEFAULT_WEAPON },
+    loadout: { cls: 'scout', skin: { rex: 'standard', sky: 'standard', boots: 'standard', scout: 'standard', engineer: 'standard', guardian: 'standard', shadow: 'standard', vanguard: 'standard' }, effect: 'none', weapon: DEFAULT_WEAPON },
   };
 }
 

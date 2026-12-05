@@ -30,7 +30,7 @@ export const AVATAR_SCALE = 1.3;
 export const GUN_LENGTH: Record<string, number> = { pulse: 0.7, twin: 0.72, lance: 0.92, cryo: 0.72, scatter: 0.68, nova: 0.8 };
 
 /** Eye / visor glow per class (standard skin), matched to the class art. */
-const CLASS_EYES: Record<ClassId, number> = { scout: 0xff3a1f, engineer: 0x4cb8ff, guardian: 0x6ef3ff, shadow: 0xc77dff, vanguard: 0xff8c42 };
+const CLASS_EYES: Record<ClassId, number> = { rex: 0x7cff5a, sky: 0x5ad1ff, boots: 0xffb347, scout: 0xff3a1f, engineer: 0x4cb8ff, guardian: 0x6ef3ff, shadow: 0xc77dff, vanguard: 0xff8c42 };
 
 function makeLabelTexture(text: string, color: string) {
   const c = document.createElement('canvas');
@@ -103,6 +103,7 @@ export class Avatar {
   private animT = 0;
   private aim = 0;
   private jetLean = 0;
+  private idleDance = false;
   private aimUntil = -1;
   private stillFor = 0;
   private nextFidget = 5 + Math.random() * 6;
@@ -216,7 +217,7 @@ export class Avatar {
     this.body.add(this.torso);
 
     const heavy = opts.cls === 'guardian' ? 1.25 : opts.cls === 'vanguard' ? 1.15 : opts.cls === 'engineer' ? 1.1 : 0.9; // bulk
-    const slim = opts.cls === 'scout' || opts.cls === 'shadow';
+    const slim = opts.cls === 'scout' || opts.cls === 'shadow' || opts.cls === 'sky' || opts.cls === 'boots' || opts.cls === 'rex';
 
     // Legs (pivot at the hip): suit, knee plate, team shin guard, armoured boot
     for (const [leg, sx] of [
@@ -402,7 +403,10 @@ export class Avatar {
   }
 
   /** Pick what the model is doing and fade the clips: stance / fidgets / gun run / aiming (zombies: idle / shamble / run / lumber). */
-  private animateModel(p: PlayerView, dt: number, running: boolean, fast: boolean) {
+  /** which dance plays next (they alternate) and whether one is on now */
+  private danceIdx = 0;
+  private dancingNow = false;
+  private animateModel(p: PlayerView, dt: number, running: boolean, fast: boolean, celebrate = false) {
     const md = this.model!;
     const A = md.actions;
     const Z = this.opts.zombie;
@@ -435,22 +439,45 @@ export class Avatar {
         tw[run] = 1 - shoot;
         if (shoot) (tw.runshoot = shoot), (rate.runshoot = fast ? 1.3 : 1.05);
         this.fidget = null;
+        this.idleDance = false;
+        this.dancingNow = false;
         this.stillFor = 0;
       } else {
         // standing: the ready stance, with an occasional reload or look-around while nothing's happening
+        // (the kids dance instead: on the emote button, when their team wins, or after standing about)
         this.stillFor += dt;
-        if (a > 0.05 || !p.alive) this.fidget = null;
-        if (this.fidget && this.animT > this.fidget.until) this.fidget = null;
+        const dances = ['dance', 'dance2'].filter((n) => A[n]);
+        const wantDance = dances.length > 0 && p.alive && a < 0.05 && (p.dancing || celebrate);
+        if (wantDance && !(this.fidget && dances.includes(this.fidget.name))) {
+          const n = celebrate && A.cheer && !this.dancingNow ? 'cheer' : dances[this.danceIdx++ % dances.length];
+          A[n].time = 0;
+          this.fidget = { name: n, until: this.animT + A[n].getClip().duration - 0.2 };
+          this.dancingNow = true;
+        }
+        if (this.fidget?.name === 'cheer' && this.animT > this.fidget.until && wantDance) this.fidget = null;
+        if (!wantDance && this.dancingNow && !this.idleDance) {
+          this.fidget = null;
+          this.dancingNow = false;
+        }
+        if (a > 0.05 || !p.alive) (this.fidget = null), (this.idleDance = false), (this.dancingNow = false);
+        if (this.fidget && this.animT > this.fidget.until) {
+          this.fidget = null;
+          this.idleDance = false;
+          if (!p.dancing && !celebrate) this.dancingNow = false;
+        }
         if (!this.fidget && p.alive && a < 0.05 && this.stillFor > this.nextFidget) {
-          const pick = ['reload', 'lookaround'].filter((n) => A[n]);
-          const n = pick[Math.floor(Math.random() * pick.length)];
+          // dancers bust a move when left standing; everyone else reloads or looks around
+          const pick = dances.length ? dances : ['reload', 'lookaround'].filter((n) => A[n]);
+          const n = dances.length ? dances[this.danceIdx++ % dances.length] : pick[Math.floor(Math.random() * pick.length)];
           if (n) {
             A[n].time = 0;
             if (A[`${n}Lower`]) A[`${n}Lower`].time = 0;
             this.fidget = { name: n, until: this.animT + A[n].getClip().duration - 0.25 };
+            this.idleDance = dances.includes(n);
+            this.dancingNow = this.idleDance;
           }
           this.stillFor = 0;
-          this.nextFidget = 6 + Math.random() * 7;
+          this.nextFidget = dances.length ? 5 : 6 + Math.random() * 7;
         }
         const stance = this.fidget?.name ?? (A.alert ? 'alert' : 'idle');
         if (a > 0 && A.aimUpper && A[`${stance}Lower`]) {
@@ -597,6 +624,20 @@ export class Avatar {
       sh.rotation.y = 0;
       mesh(new THREE.CylinderGeometry(0.8, 0.8, 1.15, 8, 4, true, -0.55, 1.1), edgeMat, 0, 0, -0.62, holder);
       mesh(box(0.1, 0.24, 0.08), m.metal, 0, 0, 0.12, holder); // emitter on the forearm
+    } else if (cls === 'rex' || cls === 'sky' || cls === 'boots') {
+      // the kids (shown until their real model loads): bare head with hair, a t-shirt look
+      this.torso.scale.set(0.88, 0.9, 0.88);
+      const hair = mesh(new THREE.SphereGeometry(0.31, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), m.cloth, 0, 0.05, -0.01, this.head);
+      hair.scale.set(1.05, 1, 1.08);
+      if (cls === 'rex') {
+        for (const sx of [-1, 1]) mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 14), m.visor, 0.08 * sx, 0.03, 0.27, this.head); // glasses
+      } else if (cls === 'sky') {
+        mesh(box(0.42, 0.5, 0.06), m.cloth, 0, -0.25, -0.24, this.head); // long hair
+      } else {
+        const cap = mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.1, 16), m.metal, 0, 0.18, 0, this.head); // cap
+        cap.scale.z = 1.05;
+        mesh(box(0.1, 0.1, 0.3), m.cloth, 0, -0.05, -0.32, this.head); // ponytail
+      }
     } else if (cls === 'vanguard') {
       // heavy trooper: angular helmet with a wide visor slit, big pauldrons, twin-nozzle jump-jet pack
       this.torso.scale.set(1.08, 1.02, 1.06);
@@ -778,7 +819,7 @@ export class Avatar {
     });
     // Victory hop
     let hop = 0;
-    if (ctx.celebrate && p.alive) {
+    if (ctx.celebrate && p.alive && !this.dancingNow) {
       hop = Math.abs(Math.sin(time * 6 + this.walk)) * 0.45;
       this.armL.rotation.set(-2.9, 0, -0.4);
       this.armR.rotation.set(-2.9, 0, 0.4);
@@ -797,7 +838,10 @@ export class Avatar {
     const pop = this.spawnT < 1 ? 0.3 + 0.7 * (1 - Math.pow(1 - this.spawnT, 3)) + Math.sin(this.spawnT * Math.PI) * 0.15 : 1;
     this.root.scale.setScalar(AVATAR_SCALE * this.sizeK * pop);
 
-    if (this.model) this.animateModel(p, dt, running, fast);
+    if (this.model) {
+      this.animateModel(p, dt, running, fast, ctx.celebrate);
+      if (this.dancingNow) this.gun.visible = false; // both hands free to dance
+    }
 
     // Opacity
     let op = 1;

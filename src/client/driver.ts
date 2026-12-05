@@ -1,6 +1,6 @@
 import type { GameEvent, GameView, Team } from '../game/types';
 
-export type Action = 'tag' | 'ability' | 'ability2' | 'use';
+export type Action = 'tag' | 'ability' | 'ability2' | 'use' | 'emote';
 export type DriverStatus = 'connecting' | 'live' | 'reconnecting' | 'offline';
 
 export interface FrameResult {

@@ -17,10 +17,13 @@ const FILES: Partial<Record<ModelKey, string>> = {
   guardian: 'guardian.glb',
   shadow: 'shadow.glb',
   vanguard: 'vanguard.glb',
+  rex: 'rex.glb',
+  sky: 'sky.glb',
+  boots: 'boots.glb',
   zombie: 'zombie.glb',
 };
 /** Height per class (the Guardian stands a little taller, the Scout a touch leaner). */
-const HEIGHT: Partial<Record<ModelKey, number>> = { guardian: 2.02, scout: 1.88, zombie: 1.92 };
+const HEIGHT: Partial<Record<ModelKey, number>> = { guardian: 2.02, scout: 1.88, zombie: 1.92, rex: 1.5, sky: 1.6, boots: 1.48 };
 
 export interface CharacterModel {
   scene: THREE.Object3D;

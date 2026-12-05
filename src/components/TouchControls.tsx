@@ -25,6 +25,8 @@ interface Props {
   ability2?: ButtonState;
   /** Contextual: mount / leave a turret. */
   use?: ButtonState;
+  /** The kids' dance emote (only shown for characters that can dance). */
+  dance?: ButtonState;
   showStick: boolean;
   /** Drag on the right side to turn the camera (pixels). */
   onLook?: (dx: number, dy: number) => void;
@@ -41,7 +43,7 @@ export function buzz(ms = 12) {
   }
 }
 
-export default function TouchControls({ onMove, onAction, onFireHold, tag, ability, ability2, use, showStick, onLook }: Props) {
+export default function TouchControls({ onMove, onAction, onFireHold, tag, ability, ability2, use, dance, showStick, onLook }: Props) {
   const pointer = useRef<number | null>(null);
   const base = useRef({ x: 0, y: 0 });
   const zoneRect = useRef<DOMRect | null>(null);
@@ -172,6 +174,7 @@ export default function TouchControls({ onMove, onAction, onFireHold, tag, abili
         {ability2 && <ActionButton cls="btn-ab2" state={ability2} onPress={() => press('ability2')} />}
         {ability && <ActionButton cls="btn-ab" state={ability} onPress={() => press('ability')} />}
         {use && <ActionButton cls="btn-use" state={use} onPress={() => press('use')} />}
+        {!use && dance && <ActionButton cls="btn-dance" state={dance} onPress={() => press('emote')} />}
         <ActionButton cls="btn-tag" state={tag} onPress={() => press('tag')} onHold={onFireHold} big />
       </div>
     </>

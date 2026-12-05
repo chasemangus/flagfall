@@ -85,6 +85,15 @@ import {
   JET_LAND,
   JET_RISE,
   JET_SPEED_MULT,
+  DANCE_TIME,
+  DANCERS,
+  GLIDE_RISE,
+  GLIDE_SPEED_MULT,
+  LASSO_CONE_DEG,
+  LASSO_RANGE,
+  ROAR_RADIUS,
+  STAMPEDE_STUN,
+  TAILWIND_RADIUS,
   TOWERS,
   SLAM_RADIUS,
   DECOY_SPEED,
@@ -173,6 +182,9 @@ function makePlayer(s: PlayerSetup, index: number, count: number): Player {
     lastAbN: 0,
     lastAb2N: 0,
     lastUseN: 0,
+    lastEmoteN: 0,
+    danceUntil: 0,
+    stampedeUntil: 0,
     turret: null,
     flight: null,
     warpReadyAt: 0,
@@ -276,8 +288,9 @@ export function setInput(state: GameState, id: string, raw: unknown): boolean {
   const abN = num(r.abN);
   const ab2N = num(r.ab2N);
   const useN = r.useN === undefined ? p.input.useN ?? 0 : num(r.useN);
+  const emoteN = r.emoteN === undefined ? p.input.emoteN ?? 0 : num(r.emoteN);
   const seq = num(r.seq);
-  if ([mx, mz, tagN, abN, ab2N, useN, seq].some((v) => Number.isNaN(v))) return false;
+  if ([mx, mz, tagN, abN, ab2N, useN, emoteN, seq].some((v) => Number.isNaN(v))) return false;
   mx = Math.max(-1, Math.min(1, mx));
   mz = Math.max(-1, Math.min(1, mz));
   const len = Math.hypot(mx, mz);
@@ -294,6 +307,7 @@ export function setInput(state: GameState, id: string, raw: unknown): boolean {
     abN: Math.floor(abN),
     ab2N: Math.floor(ab2N),
     useN: Math.floor(useN),
+    emoteN: Math.floor(emoteN),
     seq: Math.floor(seq),
     ...(r.fire === true ? { fire: true } : {}),
     ...(typeof r.aim === 'number' && Number.isFinite(r.aim) && r.aim !== 0 ? { aim: clampAim(r.aim) } : {}),
@@ -304,6 +318,7 @@ export function setInput(state: GameState, id: string, raw: unknown): boolean {
   if (p.input.abN < p.lastAbN) p.lastAbN = p.input.abN;
   if (p.input.ab2N < p.lastAb2N) p.lastAb2N = p.input.ab2N;
   if ((p.input.useN ?? 0) < p.lastUseN) p.lastUseN = p.input.useN ?? 0;
+  if ((p.input.emoteN ?? 0) < (p.lastEmoteN ?? 0)) p.lastEmoteN = p.input.emoteN ?? 0;
   p.lastInputAt = state.time;
   if (!p.connected) p.connected = true;
   return true;
@@ -875,7 +890,7 @@ function stepJet(s: GameState, p: Player) {
   const { mx, mz } = p.input;
   const mag = p.connected ? Math.hypot(mx, mz) : 0;
   const go = mag > 0.05;
-  const sp = go ? CLASSES[p.cls].speed * JET_SPEED_MULT : 0;
+  const sp = go ? CLASSES[p.cls].speed * (j.mult ?? JET_SPEED_MULT) : 0;
   const vx = go ? (mx / Math.max(1, mag)) * sp : 0;
   const vz = go ? (mz / Math.max(1, mag)) * sp : 0;
   const nx = p.x + vx * DT;
@@ -1258,8 +1273,9 @@ function useAbility(s: GameState, p: Player, secondary: boolean) {
       commit();
       return;
     }
+    case 'glide':
     case 'leap': {
-      // Vanguard's Jet Pack: steerable flight (see stepJet)
+      // Vanguard's Jet Pack / Sky's Take Off: steerable flight (see stepJet)
       if (p.carrying) {
         emit(s, { t: 'denied', by: p.id });
         return;
@@ -1274,11 +1290,107 @@ function useAbility(s: GameState, p: Player, secondary: boolean) {
         level1: p.level,
         t0: s.time,
         dur: ab.duration,
-        jet: { start: s.time, end: s.time + ab.duration, y0, cruise: y0 + JET_RISE, land: y0 },
+        jet: ab.key === 'glide'
+          ? { start: s.time, end: s.time + ab.duration, y0, cruise: y0 + GLIDE_RISE, land: y0, mult: GLIDE_SPEED_MULT }
+          : { start: s.time, end: s.time + ab.duration, y0, cruise: y0 + JET_RISE, land: y0 },
       };
       p.cloakUntil = Math.min(p.cloakUntil, s.time);
       p.trail = [];
       emit(s, { t: 'leap', by: p.id, x1: p.x, z1: p.z, x2: p.x, z2: p.z, y: y0 });
+      commit();
+      return;
+    }
+    case 'roar': {
+      // Rex's Big Roar: everyone close on this floor freezes (and lets go of the flag)
+      const y = yOf(p);
+      let hits = 0;
+      for (const v of Object.values(s.players)) {
+        if (v.team === p.team || !v.alive || v.flight || Math.abs(yOf(v) - y) > 1.6) continue;
+        if (Math.hypot(v.x - p.x, v.z - p.z) > ROAR_RADIUS || isInvuln(s, v)) continue;
+        if (v.shieldUntil > s.time) {
+          v.shieldUntil = s.time;
+          v.invulnUntil = s.time + SHIELD_BREAK_INVULN;
+          emit(s, { t: 'shieldBlock', by: p.id, victim: v.id });
+          continue;
+        }
+        hits++;
+        v.stunUntil = Math.max(v.stunUntil, s.time + ab.duration);
+        v.cloakUntil = 0;
+        dropCore(s, v);
+        leaveTurret(s, v);
+      }
+      emit(s, { t: 'roar', by: p.id, x: p.x, z: p.z, y, hits });
+      commit();
+      return;
+    }
+    case 'buddy': {
+      // Rex's Decoy Buddy: a running hologram, without the teleport
+      s.decoys = s.decoys.filter((d) => d.owner !== p.id);
+      s.decoys.push({ id: s.nextId++, owner: p.id, team: p.team, cls: p.cls, name: p.name, skin: p.skin, x: p.x, z: p.z, level: p.level, fx: p.fx, fz: p.fz, expiresAt: s.time + ab.duration });
+      commit();
+      return;
+    }
+    case 'tailwind': {
+      // Sky's Tailwind: her and everyone on her team close by sprint
+      for (const m of Object.values(s.players)) {
+        if (m.team === p.team && m.alive && !m.zombie && dist3(m, p) <= TAILWIND_RADIUS * TAILWIND_RADIUS) m.dashUntil = Math.max(m.dashUntil, s.time + ab.duration);
+      }
+      emit(s, { t: 'tailwind', by: p.id, x: p.x, z: p.z, y: yOf(p) });
+      commit();
+      return;
+    }
+    case 'lasso': {
+      // Boots' Lasso: the nearest enemy in front, on this floor, within range
+      const cos = Math.cos((LASSO_CONE_DEG * Math.PI) / 180);
+      const y = yOf(p);
+      let best: Player | null = null;
+      let bestD = Infinity;
+      for (const v of Object.values(s.players)) {
+        if (v.team === p.team || !v.alive || v.flight || hiddenFrom(s, v, p.team) || Math.abs(yOf(v) - y) > 1.6) continue;
+        const dx = v.x - p.x;
+        const dz = v.z - p.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.3 || d > LASSO_RANGE || (dx * p.fx + dz * p.fz) / d < cos) continue;
+        if (d < bestD) (best = v), (bestD = d);
+      }
+      if (!best || isInvuln(s, best)) {
+        emit(s, { t: 'denied', by: p.id });
+        return;
+      }
+      const v = best;
+      if (v.shieldUntil > s.time) {
+        v.shieldUntil = s.time;
+        v.invulnUntil = s.time + SHIELD_BREAK_INVULN;
+        emit(s, { t: 'shieldBlock', by: p.id, victim: v.id });
+        commit();
+        return;
+      }
+      const x1 = v.x;
+      const z1 = v.z;
+      // yank them to just in front of Boots (as far along the rope as there's room)
+      for (let k = 1.6; k <= bestD; k += 0.4) {
+        const tx = p.x + ((v.x - p.x) / bestD) * k;
+        const tz = p.z + ((v.z - p.z) / bestD) * k;
+        const r = settle({ x: tx, z: tz, level: p.level }, obstaclesOf(s));
+        if (Math.hypot(r.x - tx, r.z - tz) < 0.05 && (p.level > 0 ? onUpper(tx, tz, p.level) : onGround(tx, tz, 0.3) && !inLava(tx, tz))) {
+          v.x = r.x;
+          v.z = r.z;
+          v.level = p.level;
+          break;
+        }
+      }
+      v.trail = [];
+      v.stunUntil = Math.max(v.stunUntil, s.time + ab.duration);
+      v.cloakUntil = 0;
+      dropCore(s, v);
+      leaveTurret(s, v);
+      emit(s, { t: 'lasso', by: p.id, victim: v.id, x1, z1, x2: v.x, z2: v.z, y });
+      commit();
+      return;
+    }
+    case 'stampede': {
+      p.dashUntil = Math.max(p.dashUntil, s.time + ab.duration);
+      p.stampedeUntil = s.time + ab.duration;
       commit();
       return;
     }
@@ -1509,6 +1621,41 @@ export function step(s: GameState): GameEvent[] {
         }
       }
     }
+
+    // Boots' Stampede: anyone she runs into goes flying
+    if ((p.stampedeUntil ?? 0) > s.time && p.alive && !isStunned(s, p)) {
+      for (const v of Object.values(s.players)) {
+        if (v.team === p.team || !v.alive || v.flight || v.level !== p.level || isInvuln(s, v) || isStunned(s, v)) continue;
+        const dx = v.x - p.x;
+        const dz = v.z - p.z;
+        const d = Math.hypot(dx, dz);
+        if (d > Math.max(AUTO_TAG_RANGE, TAG_RANGE) + 0.3) continue; // she gets there before anyone can tag her
+        if (v.shieldUntil > s.time) {
+          v.shieldUntil = s.time;
+          v.invulnUntil = s.time + SHIELD_BREAK_INVULN;
+          emit(s, { t: 'shieldBlock', by: p.id, victim: v.id });
+          continue;
+        }
+        v.stunUntil = s.time + STAMPEDE_STUN;
+        dropCore(s, v);
+        leaveTurret(s, v);
+        const ux = d > 0.05 ? dx / d : -p.fz;
+        const uz = d > 0.05 ? dz / d : p.fx;
+        const r = settle({ x: v.x + ux * 1.8, z: v.z + uz * 1.8, level: v.level }, obstaclesOf(s));
+        if (v.level === 0 ? onGround(r.x, r.z, 0.3) && !inLava(r.x, r.z) : onUpper(r.x, r.z, v.level)) {
+          v.x = r.x;
+          v.z = r.z;
+        }
+        emit(s, { t: 'bump', by: p.id, victim: v.id });
+      }
+    }
+
+    // Dance emote (the kids): stops as soon as you move, act or get hit
+    if ((p.input.emoteN ?? 0) > (p.lastEmoteN ?? 0)) {
+      p.lastEmoteN = p.input.emoteN ?? 0;
+      if (DANCERS.includes(p.cls) && p.alive && !p.zombie && p.turret === null && !isStunned(s, p)) p.danceUntil = (p.danceUntil ?? 0) > s.time ? 0 : s.time + DANCE_TIME;
+    }
+    if ((p.danceUntil ?? 0) > s.time && (p.moving || !p.alive || isStunned(s, p) || p.input.tagN > p.lastTagN || p.input.fire || p.input.abN > p.lastAbN || p.input.ab2N > p.lastAb2N)) p.danceUntil = 0;
 
     // Actions (edge-triggered via counters)
     if ((p.input.useN ?? 0) > p.lastUseN) {
@@ -1752,7 +1899,7 @@ export function hiddenFrom(s: GameState, p: Player, viewer: Team) {
 }
 
 export function eventVisible(s: GameState, e: GameEvent, viewer: Team) {
-  if (e.t === 'ability' && (e.kind === 'trap' || e.kind === 'phantom')) return e.team === viewer;
+  if (e.t === 'ability' && (e.kind === 'trap' || e.kind === 'phantom' || e.kind === 'buddy')) return e.team === viewer;
   if (e.t === 'blink') return s.players[e.by]?.team === viewer;
   if (e.t === 'denied' || e.t === 'whiff') return s.players[e.by]?.team === viewer;
   return true;
@@ -1801,6 +1948,7 @@ export function toView(s: GameState, viewer: Team, events: GameEvent[] = s.event
       dashing: p.dashUntil > s.time,
       field: p.fieldUntil > s.time,
       airborne: !!p.flight,
+      dancing: (p.danceUntil ?? 0) > s.time || undefined,
       flight: p.flight && !hidden ? { ...p.flight } : undefined,
       revealed: !hidden && onRadar,
       connected: p.connected,

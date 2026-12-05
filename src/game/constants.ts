@@ -72,6 +72,69 @@ export interface ClassDef {
 }
 
 export const CLASSES: Record<ClassId, ClassDef> = {
+  rex: {
+    id: 'rex',
+    name: 'Connor',
+    tagline: 'Loud and goofy. A roar that freezes everyone.',
+    speed: 9.2,
+    ability: {
+      key: 'roar',
+      name: 'Big Roar',
+      desc: 'ROAR! Enemies within 6m are stunned for 1.5s and drop the flag.',
+      cooldown: 13,
+      duration: 1.5,
+    },
+    ability2: {
+      key: 'buddy',
+      name: 'Decoy Buddy',
+      desc: 'A hologram of you runs off ahead for 4s to fool defenders.',
+      cooldown: 10,
+      duration: 4,
+    },
+    color: '#7cff5a',
+  },
+  sky: {
+    id: 'sky',
+    name: 'Abby',
+    tagline: 'Arms out, ready for take-off. Flies over everything.',
+    speed: 9.6,
+    ability: {
+      key: 'glide',
+      name: 'Take Off',
+      desc: 'Fly for 3s: soar over walls and gaps and steer anywhere, then touch down (even on a deck).',
+      cooldown: 12,
+      duration: 3,
+    },
+    ability2: {
+      key: 'tailwind',
+      name: 'Tailwind',
+      desc: 'You and teammates within 7m sprint at double speed for 3s.',
+      cooldown: 14,
+      duration: 3,
+    },
+    color: '#5ad1ff',
+  },
+  boots: {
+    id: 'boots',
+    name: 'Ashlynn',
+    tagline: 'Cowgirl with a lasso. Ropes in runaways.',
+    speed: 9.2,
+    ability: {
+      key: 'lasso',
+      name: 'Lasso',
+      desc: 'Rope the nearest enemy in front of you (10m): yanked right up to you, stunned 1.2s, flag dropped.',
+      cooldown: 11,
+      duration: 1.2,
+    },
+    ability2: {
+      key: 'stampede',
+      name: 'Stampede',
+      desc: 'Charge at double speed for 2.5s. Anyone you run into is knocked down for 1s.',
+      cooldown: 12,
+      duration: 2.5,
+    },
+    color: '#ffb347',
+  },
   scout: {
     id: 'scout',
     name: 'Scout',
@@ -179,7 +242,18 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   },
 };
 
-export const CLASS_IDS: ClassId[] = ['scout', 'engineer', 'guardian', 'shadow', 'vanguard'];
+export const CLASS_IDS: ClassId[] = ['rex', 'sky', 'boots', 'scout', 'engineer', 'guardian', 'shadow', 'vanguard'];
+/** Characters with dance moves (the emote button, idle dances, victory dances). */
+export const DANCERS: ClassId[] = ['rex', 'sky', 'boots'];
+export const DANCE_TIME = 6;
+/** Rex's Big Roar reach (m). Sky's Take Off height (m) / speed, Tailwind reach (m). Boots' Lasso range (m) and cone. */
+export const ROAR_RADIUS = 6;
+export const GLIDE_RISE = 6;
+export const GLIDE_SPEED_MULT = 1.5;
+export const TAILWIND_RADIUS = 7;
+export const LASSO_RANGE = 10;
+export const LASSO_CONE_DEG = 40;
+export const STAMPEDE_STUN = 1;
 /** Vanguard's Shockwave: reach (m). */
 export const SLAM_RADIUS = 8;
 /** Jet Pack: height above where you took off (m), climb time (s), landing time (s), speed vs running. */

@@ -26,6 +26,8 @@ import {
   UPPER_SPEED_MULT,
   WALLS,
   SLAM_RADIUS,
+  LASSO_CONE_DEG,
+  LASSO_RANGE,
   LAVA,
   ISLANDS,
 } from './constants';
@@ -1068,6 +1070,26 @@ export class BotBrain {
           const close = visibleEnemies.filter((e) => !e.id.startsWith('decoy-') && near(e) < SLAM_RADIUS - 1 && Math.abs(yOf(e) - yOf(p)) < 1.5);
           return close.length >= (s.mode === 'zombies' ? 2 : 1) || (!!thief && near(thief) < SLAM_RADIUS - 1);
         }
+        case 'roar': {
+          const close = visibleEnemies.filter((e) => !e.id.startsWith('decoy-') && near(e) < 5.2 && Math.abs(yOf(e) - yOf(p)) < 1.5);
+          return (!!thief && near(thief) < 5.2) || close.length >= 2 || (close.length === 1 && (p.carrying || mateCarrierNear || s.mode === 'zombies'));
+        }
+        case 'buddy':
+          return !p.carrying && ((closest < 6 && !onMyHalf(p)) || (distToEnemyCore < 14 && distToEnemyCore > 6));
+        case 'tailwind':
+          return (p.carrying && closest < 10) || mateCarrierNear || (!!thief && near(thief) < 14) || (m.role === 'attack' && distToEnemyCore < 24 && distToEnemyCore > 8);
+        case 'lasso': {
+          const cos = Math.cos((LASSO_CONE_DEG * Math.PI) / 180);
+          const inFront = (e: Player) => {
+            const d = near(e);
+            return d > 0.5 && d < LASSO_RANGE - 0.5 && ((e.x - p.x) * p.fx + (e.z - p.z) * p.fz) / d > cos && Math.abs(yOf(e) - yOf(p)) < 1.5;
+          };
+          return (!!thief && inFront(thief)) || visibleEnemies.some((e) => !e.id.startsWith('decoy-') && inFront(e) && (e.carrying || s.mode === 'zombies' || onMyHalf(e)));
+        }
+        case 'stampede':
+          return (!!thief && near(thief) < 9) || (p.carrying && closest < 8) || (m.role === 'attack' && distToEnemyCore < 16 && distToEnemyCore > 5) || (s.mode === 'zombies' && closest < 4);
+        case 'glide':
+          return !p.carrying && ((closest < 3 && s.mode !== 'zombies') || (m.role === 'attack' && distToEnemyCore > 16 && distToEnemyCore < 45) || (s.mode === 'zombies' && closest < 2));
         case 'leap':
           return !p.carrying && ((closest < 3 && s.mode !== 'zombies') || (m.role === 'attack' && distToEnemyCore > 22 && distToEnemyCore < 60) || (s.mode === 'zombies' && closest < 2));
         default:
@@ -1075,10 +1097,17 @@ export class BotBrain {
       }
     };
     const def = CLASSES[p.cls];
-    if (s.time >= p.abReadyAt && roll < eager && situational(def.ability.key)) inp.abN++;
+    if (s.time >= p.abReadyAt && roll < eager && situational(def.ability.key)) {
+      inp.abN++;
+      if (def.ability.key === 'glide') {
+        const route = m.path.length ? m.path[Math.min(m.path.length - 1, 10)] : m.target;
+        m.jetTo = route ? { x: route.x, z: route.z } : { x: enemyCore.x, z: enemyCore.z };
+        if (s.mode === 'zombies') m.jetTo = { x: BASE_POS[p.team].x, z: BASE_POS[p.team].z };
+      }
+    }
     else if (def.ability2 && s.time >= p.ab2ReadyAt && rand(s) < eager && situational(def.ability2.key)) {
       inp.ab2N++;
-      if (def.ability2.key === 'leap') {
+      if (def.ability2.key === 'leap' || def.ability2.key === 'glide') {
         // fly toward wherever we're going (up to ~30 m along the route), or away from trouble
         const route = m.path.length ? m.path[Math.min(m.path.length - 1, 12)] : m.target;
         m.jetTo = route ? { x: route.x, z: route.z } : { x: enemyCore.x, z: enemyCore.z };

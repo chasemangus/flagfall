@@ -77,6 +77,7 @@ export class NetClientCore {
     if (a === 'tag') this.input.tagN++;
     else if (a === 'ability') this.input.abN++;
     else if (a === 'use') this.input.useN = (this.input.useN ?? 0) + 1;
+    else if (a === 'emote') this.input.emoteN = (this.input.emoteN ?? 0) + 1;
     else this.input.ab2N++;
     this.actionPending = true;
   }

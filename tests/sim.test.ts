@@ -1470,6 +1470,109 @@ test('Jet Pack lands on a deck when flown over one', () => {
   assert.equal(s.players.v.level, 1, 'on the deck');
 });
 
+function kidGame(cls: 'rex' | 'sky' | 'boots') {
+  inputs.clear();
+  const s = createGame([
+    { id: 'k', name: 'K', team: 'red', cls },
+    { id: 'm', name: 'M', team: 'red', cls: 'scout' },
+    { id: 'e1', name: 'E1', team: 'blue', cls: 'scout' },
+    { id: 'e2', name: 'E2', team: 'blue', cls: 'scout' },
+  ]);
+  run(s, COUNTDOWN_TIME + 0.1);
+  for (const p of Object.values(s.players)) p.invulnUntil = 0;
+  return s;
+}
+
+test("Connor's Big Roar stuns enemies within 6m and they drop the flag; Decoy Buddy runs off", () => {
+  const s = kidGame('rex');
+  teleport(s, 'k', 20, -4);
+  teleport(s, 'm', 30, 10);
+  teleport(s, 'e1', 15.5, -4); // 4.5m: inside the roar, outside a tag
+  teleport(s, 'e2', 28, -4);
+  s.players.e1.carrying = 'red';
+  s.cores.red.state = 'carried';
+  s.cores.red.carrier = 'e1';
+  press(s, 'k', { abN: 1 });
+  const ev = step(s);
+  assert.ok(ev.some((e) => e.t === 'roar' && e.hits === 1), 'one enemy roared at');
+  assert.ok(s.players.e1.stunUntil > s.time, 'close enemy stunned');
+  assert.equal(s.players.e1.carrying, null, 'flag dropped');
+  assert.ok(!(s.players.e2.stunUntil > s.time), 'far enemy fine');
+  s.players.k.fx = 1;
+  s.players.k.fz = 0;
+  press(s, 'k', { ab2N: 1 });
+  step(s);
+  assert.equal(s.decoys.filter((d) => d.owner === 'k').length, 1, 'buddy out');
+  assert.ok(Math.hypot(s.players.k.x - 20, s.players.k.z + 4) < 0.5, 'Rex stays put');
+});
+
+test("Abby's Take Off flies 3s and Tailwind speeds up nearby teammates", () => {
+  const s = kidGame('sky');
+  teleport(s, 'k', -20, -4);
+  teleport(s, 'm', -16, -4);
+  press(s, 'k', { ab2N: 1 });
+  step(s);
+  assert.ok(s.players.k.dashUntil > s.time && s.players.m.dashUntil > s.time, 'both sprinting');
+  press(s, 'k', { abN: 1 });
+  step(s);
+  assert.ok(s.players.k.flight?.jet, 'flying');
+  run(s, 1.2);
+  assert.ok(toView(s, 'red').players.find((p) => p.id === 'k')!.y > 4, 'up high');
+  run(s, 2.2);
+  assert.ok(!s.players.k.flight, 'landed after 3s');
+});
+
+test("Ashlynn's Lasso yanks the nearest enemy in front to her", () => {
+  const s = kidGame('boots');
+  teleport(s, 'k', -20, -4);
+  teleport(s, 'm', -30, 10);
+  teleport(s, 'e1', -12, -4); // 8m straight ahead
+  teleport(s, 'e2', -20, 4); // off to the side
+  s.players.k.fx = 1;
+  s.players.k.fz = 0;
+  press(s, 'k', { abN: 1 });
+  const ev = step(s);
+  assert.ok(ev.some((e) => e.t === 'lasso' && e.victim === 'e1'), 'roped the one in front');
+  assert.ok(Math.hypot(s.players.e1.x - s.players.k.x, s.players.e1.z - s.players.k.z) < 2.5, 'yanked close');
+  assert.ok(s.players.e1.stunUntil > s.time, 'stunned');
+});
+
+test("Ashlynn's Stampede knocks down anyone she runs into", () => {
+  const s = kidGame('boots');
+  teleport(s, 'm', -30, 10);
+  teleport(s, 'e1', 30, 10);
+  // stampede through e2
+  teleport(s, 'e2', 16, -4); // on their own half, so she can't just tag them
+  teleport(s, 'k', 12, -4);
+  s.players.e2.stunUntil = 0;
+  press(s, 'k', { ab2N: 1, mx: 1, mz: 0 });
+  let bumped = false;
+  for (let i = 0; i < 40 && !bumped; i++) {
+    press(s, 'k', { mx: 1, mz: 0 });
+    press(s, 'e2', {});
+    bumped = step(s).some((e) => e.t === 'bump' && e.victim === 'e2');
+  }
+  assert.ok(bumped, 'ran e2 over');
+  assert.ok(s.players.k.alive, 'and was not tagged first');
+  assert.ok(s.players.e2.stunUntil > s.time, 'e2 knocked down');
+});
+
+test('the kids dance on the emote button; moving stops it; others cannot dance', () => {
+  const s = kidGame('sky');
+  press(s, 'k', { emoteN: 1, mx: 0, mz: 0 });
+  step(s);
+  assert.ok(toView(s, 'red').players.find((p) => p.id === 'k')!.dancing, 'dancing');
+  run(s, 1);
+  assert.ok(toView(s, 'red').players.find((p) => p.id === 'k')!.dancing, 'still dancing');
+  press(s, 'k', { mx: 1, mz: 0 });
+  step(s);
+  step(s);
+  assert.ok(!toView(s, 'red').players.find((p) => p.id === 'k')!.dancing, 'moving stops it');
+  press(s, 'm', { emoteN: 1 });
+  step(s);
+  assert.ok(!toView(s, 'red').players.find((p) => p.id === 'm')!.dancing, 'the Scout has no dance');
+});
+
 test('bots detour for a useful power-up nearby', () => {
   inputs.clear();
   const s = createGame([

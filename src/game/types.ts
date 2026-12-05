@@ -12,8 +12,10 @@ export interface JetFlight {
   cruise: number;
   /** height of the surface currently below (where you'd touch down) */
   land: number;
+  /** flying speed vs running (default JET_SPEED_MULT) */
+  mult?: number;
 }
-export type ClassId = 'scout' | 'engineer' | 'guardian' | 'shadow' | 'vanguard';
+export type ClassId = 'rex' | 'sky' | 'boots' | 'scout' | 'engineer' | 'guardian' | 'shadow' | 'vanguard';
 export type Phase = 'countdown' | 'playing' | 'overtime' | 'ended';
 export type PowerKind = 'speed' | 'shield' | 'charge';
 /** 0 = ground floor, 1 = second story (bridges, overlook and ramps). */
@@ -31,6 +33,8 @@ export interface PlayerInput {
   ab2N: number;
   /** Press counter for USE (mount / leave a turret). Optional for older clients. */
   useN?: number;
+  /** dance emote presses (counter, like the others) */
+  emoteN?: number;
   /** FIRE held down: keeps shooting whenever the gun (or turret) is ready. Optional for older clients. */
   fire?: boolean;
   /** Gun pitch in radians (+ = up), from the camera tilt. Optional for older clients (level). */
@@ -142,6 +146,11 @@ export interface Player {
   lastAbN: number;
   lastAb2N: number;
   lastUseN: number;
+  lastEmoteN?: number;
+  /** dancing (the kids' emote) until this time; moving or acting stops it */
+  danceUntil?: number;
+  /** Boots' Stampede: running into enemies knocks them down until this time */
+  stampedeUntil?: number;
   /** Id of the turret this player is operating, if any. */
   turret: number | null;
   /** In the air after a jump pad. */
@@ -273,6 +282,10 @@ export type GameEvent =
   | { t: 'tag'; by: string; victim: string; dropped: Team | null; turret?: boolean }
   | { t: 'blink'; by: string; x1: number; z1: number; x2: number; z2: number; y: number }
   | { t: 'slam'; by: string; x: number; z: number; y: number; hits: number }
+  | { t: 'roar'; by: string; x: number; z: number; y: number; hits: number }
+  | { t: 'tailwind'; by: string; x: number; z: number; y: number }
+  | { t: 'lasso'; by: string; victim: string; x1: number; z1: number; x2: number; z2: number; y: number }
+  | { t: 'bump'; by: string; victim: string }
   | { t: 'leap'; by: string; x1: number; z1: number; x2: number; z2: number; y: number }
   | { t: 'decoyPop'; id: number; by: string | null; x: number; z: number; y: number }
   | { t: 'launch'; by: string; pad: number }
@@ -376,6 +389,8 @@ export interface PlayerView {
   hp?: number;
   dashing: boolean;
   field: boolean;
+  /** doing the dance emote */
+  dancing?: boolean;
   airborne: boolean;
   /** The jump-pad arc while airborne, so clients can draw the flight smoothly every frame. */
   flight?: { x0: number; z0: number; y0: number; x1: number; z1: number; level1: Level; t0: number; dur: number; apex?: number; jet?: JetFlight };

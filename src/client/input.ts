@@ -45,6 +45,7 @@ export function attachKeyboard(sink: ControlSink) {
     else if (e.code === 'KeyE' || e.code === 'KeyK' || e.code === 'ShiftLeft') sink.action('ability');
     else if (e.code === 'KeyQ' || e.code === 'KeyL') sink.action('ability2');
     else if (e.code === 'KeyF' || e.code === 'Enter') sink.action('use');
+    else if (e.code === 'KeyG') sink.action('emote');
     else if (e.code === 'Tab') sink.toggleScoreboard?.();
     else if (e.code === 'KeyM') sink.toggleMute?.();
     keys.add(e.code);

@@ -10,7 +10,7 @@ import { gateState } from '../game/levels';
 import { AIM_VERT_ASSIST, aimFromCamera } from '../game/aim';
 import { attachKeyboard } from '../client/input';
 import { Renderer } from '../client/renderer';
-import {
+import { DANCERS,
   BASE_POS,
   CORE_SPOTS,
   CLASSES,
@@ -620,6 +620,11 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
     : nearTurret
       ? { label: 'MOUNT', icon: 'use', ready: 1 }
       : undefined;
+  // the kids can dance (stops when you move or act)
+  const danceBtn: ButtonState | undefined =
+    me && DANCERS.includes(me.cls) && me.alive && !myTurret && !me.airborne && v?.phase !== 'ended'
+      ? { label: me.dancing ? 'STOP' : 'DANCE', icon: 'dance', ready: 1 }
+      : undefined;
   const heatPct = myTurret ? (overheated ? 100 : Math.round((myTurret.heat / TURRET_HEAT_MAX) * 100)) : 0;
 
   const myStatus = me ? (myTurret ? (overheated ? 'Overheated — cooling down…' : 'Turret: left/right to swing, up/down to tilt the guns (shoot either floor), hold FIRE for automatic fire') : statusLine(me, v!)) : '';
@@ -850,6 +855,7 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
           ability={myTurret ? undefined : abBtn}
           ability2={myTurret ? undefined : ab2Btn}
           use={useBtn}
+          dance={danceBtn}
           showStick={touch}
           onLook={onLook}
         />
@@ -864,6 +870,12 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
               · <b>Q</b> {cls.ability2.name}
             </>
           ) : null}{' '}
+          {danceBtn ? (
+            <>
+              {' '}
+              · <b>G</b> dance
+            </>
+          ) : null}
           {useBtn ? (
             <>
               {' '}

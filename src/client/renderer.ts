@@ -3801,6 +3801,12 @@ export class Renderer {
       cloak: 0xb388ff,
       phantom: 0xb388ff,
       slam: 0xff8c42,
+      roar: 0x7cff5a,
+      buddy: 0x7cff5a,
+      glide: 0x5ad1ff,
+      tailwind: 0xbff3ff,
+      lasso: 0xffb347,
+      stampede: 0xffb347,
       leap: 0xff8c42,
     };
     for (const e of events) {
@@ -3875,6 +3881,35 @@ export class Renderer {
           this.burst(e.x, e.y + 0.4, e.z, 0xffa040, 30, 10, 5);
           const me = view.players.find((x) => x.id === this.myId);
           if (me && Math.hypot(me.x - e.x, me.z - e.z) < 14) this.shake = Math.max(this.shake, e.by === this.myId ? 0.25 : 0.18);
+          break;
+        }
+        case 'roar': {
+          // Rex's Big Roar: green sound rings rolling out
+          for (const [r, d] of [[6.2, 0.5], [4.2, 0.4], [2.4, 0.3]] as const) this.ring(e.x, e.z, 0x7cff5a, r, d, e.y + 1.2);
+          this.burst(e.x, e.y + 1.5, e.z, 0xb6ff9a, 22, 6, 0);
+          break;
+        }
+        case 'tailwind': {
+          this.ring(e.x, e.z, 0xbff3ff, 7.2, 0.6, e.y + 0.1);
+          this.burst(e.x, e.y + 1, e.z, 0xffffff, 30, 7, -1);
+          break;
+        }
+        case 'lasso': {
+          // a golden rope from Boots to where she caught them
+          const by = P(e.by);
+          const n = 16;
+          for (let i = 0; i <= n; i++) {
+            const k = i / n;
+            const sx = by ? by.x : e.x2;
+            const sz = by ? by.z : e.z2;
+            this.burst(sx + (e.x1 - sx) * k, e.y + 1.2 + Math.sin(k * Math.PI) * 0.6, sz + (e.z1 - sz) * k, 0xffcf5a, 1, 0.4, 0);
+          }
+          this.burst(e.x2, e.y + 1, e.z2, 0xffb347, 16, 4, 4);
+          break;
+        }
+        case 'bump': {
+          const v = P(e.victim);
+          if (v) this.burst(v.x, v.y + 0.8, v.z, 0xc8a47a, 18, 5, 6);
           break;
         }
         case 'leap': {
@@ -4209,6 +4244,15 @@ export class Renderer {
         isMe ? '#ffffff' : p.team === view.viewer ? tc.glow : '#ffd0d8',
       );
       // Vanguard in the air: jet flames off the back pack
+      if (p.cls === 'sky' && p.airborne && p.flight?.jet && !p.hidden && Math.random() < 0.7) {
+        // Sky gliding: wind streaks off her outstretched arms
+        const r = entry.av.root;
+        for (const k of [-1, 1]) this.burst(r.position.x - p.fz * 0.7 * k, r.position.y + 1.25, r.position.z + p.fx * 0.7 * k, 0xffffff, 1, 0.3, 0);
+      }
+      if ((p.cls === 'boots' || p.dashing) && p.moving && p.dashing && !p.airborne && !p.hidden && !p.cloaked && Math.random() < 0.5) {
+        const r = entry.av.root;
+        this.burst(r.position.x - p.fx * 0.5, r.position.y + 0.15, r.position.z - p.fz * 0.5, 0xb59a78, 2, 1.5, 2); // dust kicked up
+      }
       if (p.cls === 'vanguard' && p.airborne && !p.hidden && !p.cloaked) {
         // twin jets off the pack (either side of the spine), blasting down
         const r = entry.av.root;

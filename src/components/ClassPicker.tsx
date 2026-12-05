@@ -5,6 +5,9 @@
 // Every card is a real radio button (tap, click or keyboard).
 
 import type { ReactNode } from 'react';
+import rexArt from '../assets/classes/rex.webp';
+import skyArt from '../assets/classes/sky.webp';
+import bootsArt from '../assets/classes/boots.webp';
 import scoutArt from '../assets/classes/scout.webp';
 import engineerArt from '../assets/classes/engineer.webp';
 import guardianArt from '../assets/classes/guardian.webp';
@@ -18,6 +21,9 @@ const src = (a: unknown): string => (typeof a === 'string' ? a : (a as { src: st
 
 /** Card colours, matched to the painted art. */
 const THEME: Record<ClassId, { edge: string; glow: string; name: string; art: string }> = {
+  rex: { edge: '#4fe36a', glow: 'rgba(79, 227, 106, 0.6)', name: '#9dff7a', art: src(rexArt) },
+  sky: { edge: '#3fb6ff', glow: 'rgba(63, 182, 255, 0.6)', name: '#9fe2ff', art: src(skyArt) },
+  boots: { edge: '#ffa83a', glow: 'rgba(255, 168, 58, 0.6)', name: '#ffd28a', art: src(bootsArt) },
   scout: { edge: '#ff5a1f', glow: 'rgba(255, 90, 31, 0.6)', name: '#ffd23f', art: src(scoutArt) },
   engineer: { edge: '#2f8cff', glow: 'rgba(47, 140, 255, 0.6)', name: '#4cc9f0', art: src(engineerArt) },
   guardian: { edge: '#33e06a', glow: 'rgba(51, 224, 106, 0.6)', name: '#5cff8a', art: src(guardianArt) },
@@ -33,6 +39,24 @@ const Svg = ({ children, vb = '0 0 32 32' }: { children: ReactNode; vb?: string 
 
 /** Class emblem shown next to the name. */
 const EMBLEM: Record<ClassId, ReactNode> = {
+  rex: (
+    <Svg>
+      <path d="M6 22c0-7 4-13 11-13 3 0 5 1 7 3l4-1-2 5c1 4-1 9-6 10H12l-3 3v-4c-2-1-3-2-3-3z" fill="#2f8a3c" stroke="#9dff7a" strokeWidth="1.4" strokeLinejoin="round" />
+      <circle cx="20" cy="14" r="1.6" fill="#e9ffe0" />
+      <path d="M12 21l1.4 2 1.4-2 1.4 2 1.4-2" fill="none" stroke="#e9ffe0" strokeWidth="1.2" />
+    </Svg>
+  ),
+  sky: (
+    <Svg>
+      <path d="M3 17l11-3 10-8c1.5-.6 3 .6 2.2 2L19 18l-1 8-2.5-1-1.5-7-6 1.5-2.5 2.5-1.5-1z" fill="#cfefff" stroke="#3fb6ff" strokeWidth="1.3" strokeLinejoin="round" />
+    </Svg>
+  ),
+  boots: (
+    <Svg>
+      <path d="M11 3h8v13l6 4c2 1 2 4 0 5H7v-6l4-3z" fill="#9a5a2a" stroke="#ffd28a" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M11 9h8M13 13l4 0" stroke="#ffd28a" strokeWidth="1.2" />
+    </Svg>
+  ),
   scout: (
     <Svg>
       <path d="M19 2 6 18h8l-3 12 15-18h-9l4-10z" fill="#ffd23f" stroke="#a35a00" strokeWidth="1.2" strokeLinejoin="round" />
@@ -66,6 +90,36 @@ const EMBLEM: Record<ClassId, ReactNode> = {
 
 /** Ability icons, in the order of CLASSES[cls].ability / ability2. */
 const ABILITY_ICONS: Record<ClassId, [ReactNode, ReactNode]> = {
+  rex: [
+    <Svg key="roar">
+      <path d="M4 16c0-5 3-9 8-9 2 0 4 1 5 2l3-1-1 4c1 3-1 7-5 7H9l-2 2v-3c-2-1-3-1-3-2z" fill="#9dff7a" stroke="#1d6b2a" strokeWidth="1.2" />
+      <path d="M21 10a8 8 0 0 1 0 12M25 7a12 12 0 0 1 0 18" fill="none" stroke="#9dff7a" strokeWidth="1.6" strokeLinecap="round" />
+    </Svg>,
+    <Svg key="buddy">
+      <circle cx="11" cy="9" r="4" fill="#9dff7a" />
+      <path d="M4 28c0-6 3-10 7-10s7 4 7 10z" fill="#9dff7a" />
+      <circle cx="22" cy="9" r="4" fill="none" stroke="#9dff7a" strokeWidth="1.4" strokeDasharray="2 2" />
+      <path d="M17 19c1-1 3-1 5-1 4 0 7 4 7 10h-9" fill="none" stroke="#9dff7a" strokeWidth="1.4" strokeDasharray="2 2" />
+    </Svg>,
+  ],
+  sky: [
+    <Svg key="glide">
+      <path d="M3 17l11-3 10-8c1.5-.6 3 .6 2.2 2L19 18l-1 8-2.5-1-1.5-7-6 1.5-2.5 2.5-1.5-1z" fill="#cfefff" stroke="#1d6fa8" strokeWidth="1.2" strokeLinejoin="round" />
+    </Svg>,
+    <Svg key="tailwind">
+      <path d="M3 10h15a4 4 0 1 0-4-4M3 16h21a4 4 0 1 1-4 4M3 22h10" fill="none" stroke="#9fe2ff" strokeWidth="2" strokeLinecap="round" />
+    </Svg>,
+  ],
+  boots: [
+    <Svg key="lasso">
+      <ellipse cx="18" cy="10" rx="10" ry="5" fill="none" stroke="#ffcf5a" strokeWidth="2" />
+      <path d="M11 14c-3 3-4 8-2 13" fill="none" stroke="#ffcf5a" strokeWidth="2" strokeLinecap="round" />
+    </Svg>,
+    <Svg key="stampede">
+      <path d="M9 4h7v12l6 4c2 1 2 4 0 5H5v-6l4-3z" fill="#c07a3a" stroke="#ffd28a" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M24 8h5M25 13h4M2 29h28" stroke="#ffd28a" strokeWidth="1.5" strokeLinecap="round" />
+    </Svg>,
+  ],
   scout: [
     <Svg key="radar">
       <circle cx="16" cy="16" r="13" fill="none" stroke="#4cc9f0" strokeWidth="1.6" />
