@@ -4302,3 +4302,11 @@ h3 {
     box-shadow: 0 0 0 9px rgba(var(--c), 0), 0 0 26px rgba(var(--c), 0.65), inset 0 0 18px rgba(var(--c), 0.45);
   }
 }
+
+/* Lobby: the game mode cards fold away like Match rules */
+.mode-fold > summary + * {
+  margin-top: 12px;
+}
+.mode-fold {
+  margin-bottom: 6px;
+}

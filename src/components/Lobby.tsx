@@ -100,6 +100,8 @@ export default function Lobby({
     ...(me ? (["runner", "gun"] as const) : []),
   ];
   const [open, setOpen] = useState<PickId | null>(null);
+  /** The mode cards fold away (like Match rules) once a mode is selected. */
+  const [modeOpen, setModeOpen] = useState(true);
   // The first step opens by itself when you enter the room (host: game mode, then the map; everyone
   // else: runner). Waits until your player is in the room list, so it never misses.
   const autoOpened = useRef(false);
@@ -513,6 +515,23 @@ export default function Lobby({
       {open === "mode" && isHost && room.mode && (
         <section className="panel pick-big">
           <h3>Game mode</h3>
+          <details
+            className="rules-panel lobby-rules mode-fold"
+            open={modeOpen}
+            onToggle={(e) => setModeOpen((e.currentTarget as HTMLDetailsElement).open)}
+          >
+            <summary>
+              <span>Mode</span>
+              <small>{MODES[mode].name}</small>
+            </summary>
+            <ModePicker
+              value={mode}
+              onChange={(m) => {
+                if (m !== mode) onMode(m);
+              }}
+              disabled={busy}
+            />
+          </details>
           {withBots && (
             <div className="mode-options">
               <StepSlider
@@ -554,17 +573,17 @@ export default function Lobby({
           {onRules && mode !== "zombies" && (
             <RulesPanel mode={mode} rules={rules} withBots={withBots} onChange={changeRules} />
           )}
-          <ModePicker
-            value={mode}
-            onChange={(m) => {
-              if (m !== mode) onMode(m);
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy}
+            onClick={() => {
+              setModeOpen(false);
               advance("mode");
             }}
-            disabled={busy}
-          />
-          <div className="muted small center">
-            Tap a mode to pick it and go on to the map.
-          </div>
+          >
+            ✓ Select {MODES[mode].name}
+          </button>
         </section>
       )}
 
