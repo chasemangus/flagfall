@@ -1050,6 +1050,13 @@ export class BotBrain {
           return !p.carrying && distToEnemyCore < 16;
         case 'phantom':
           return !p.carrying && ((closest < 4.5 && !onMyHalf(p)) || (distToEnemyCore < 13 && distToEnemyCore > 7));
+        case 'slam': {
+          // worth it with a flag thief or a couple of enemies (zombies!) close by
+          const close = visibleEnemies.filter((e) => near(e) < (s.mode === 'zombies' ? 5 : 4.2) && Math.abs(yOf(e) - yOf(p)) < 1.5);
+          return (!!thief && near(thief) < 4.2) || close.length >= 2 || (close.length === 1 && (p.carrying || mateCarrierNear || s.mode === 'zombies'));
+        }
+        case 'leap':
+          return !p.carrying && ((closest < 3.2 && s.mode !== 'zombies') || (m.role === 'attack' && distToEnemyCore > 14 && distToEnemyCore < 40) || (s.mode === 'zombies' && closest < 2.5));
         default:
           return false;
       }

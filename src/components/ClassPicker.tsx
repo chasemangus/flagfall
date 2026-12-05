@@ -1,6 +1,6 @@
 'use client';
 
-// Class select as four character cards, painted in the FLAGFALL art style: each card shows the
+// Class select as character cards, painted in the FLAGFALL art style: each card shows the
 // character portrait with its name, a one-line description and both abilities over the art.
 // Every card is a real radio button (tap, click or keyboard).
 
@@ -9,6 +9,7 @@ import scoutArt from '../assets/classes/scout.webp';
 import engineerArt from '../assets/classes/engineer.webp';
 import guardianArt from '../assets/classes/guardian.webp';
 import shadowArt from '../assets/classes/shadow.webp';
+import vanguardArt from '../assets/classes/vanguard.webp';
 import { CLASSES, CLASS_IDS } from '../game/constants';
 import CardRail from './CardRail';
 import type { ClassId, Team } from '../game/types';
@@ -21,6 +22,7 @@ const THEME: Record<ClassId, { edge: string; glow: string; name: string; art: st
   engineer: { edge: '#2f8cff', glow: 'rgba(47, 140, 255, 0.6)', name: '#4cc9f0', art: src(engineerArt) },
   guardian: { edge: '#33e06a', glow: 'rgba(51, 224, 106, 0.6)', name: '#5cff8a', art: src(guardianArt) },
   shadow: { edge: '#a64dff', glow: 'rgba(166, 77, 255, 0.6)', name: '#d38cff', art: src(shadowArt) },
+  vanguard: { edge: '#ff8c42', glow: 'rgba(255, 140, 66, 0.6)', name: '#ffb070', art: src(vanguardArt) },
 };
 
 const Svg = ({ children, vb = '0 0 32 32' }: { children: ReactNode; vb?: string }) => (
@@ -52,6 +54,12 @@ const EMBLEM: Record<ClassId, ReactNode> = {
       <path d="M2 16s5.4-8.5 14-8.5S30 16 30 16s-5.4 8.5-14 8.5S2 16 2 16z" fill="#2a1240" stroke="#d38cff" strokeWidth="1.6" />
       <circle cx="16" cy="16" r="5" fill="#d38cff" />
       <circle cx="16" cy="16" r="2" fill="#12061f" />
+    </Svg>
+  ),
+  vanguard: (
+    <Svg>
+      <path d="M16 3 27 9v6c0 7-4.6 11.6-11 14-6.4-2.4-11-7-11-14V9z" fill="#3a2414" stroke="#ff8c42" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M10 12h12l-6 10z" fill="#ffb070" />
     </Svg>
   ),
 };
@@ -100,6 +108,18 @@ const ABILITY_ICONS: Record<ClassId, [ReactNode, ReactNode]> = {
       <circle cx="16" cy="7" r="4" fill="#e3c4ff" />
       <path d="M10 13h12l-2 7 3 9h-4l-3-6-3 6H9l3-9z" fill="#e3c4ff" />
       <path d="M7 13h4l-2 7 2 9H7l-1.5-9z" fill="#c78cff" opacity="0.5" />
+    </Svg>,
+  ],
+  vanguard: [
+    <Svg key="slam">
+      <ellipse cx="16" cy="25" rx="14" ry="4" fill="none" stroke="#ff8c42" strokeWidth="1.5" />
+      <ellipse cx="16" cy="25" rx="8" ry="2.2" fill="none" stroke="#ffb070" strokeWidth="1.3" />
+      <path d="M12 4h8v8l3 3v5h-14v-5l3-3z" fill="#ffcf9a" stroke="#a34a10" strokeWidth="1.2" strokeLinejoin="round" />
+    </Svg>,
+    <Svg key="leap">
+      <path d="M4 26C8 12 18 6 28 6" fill="none" stroke="#ffb070" strokeWidth="1.8" strokeDasharray="3 2.5" strokeLinecap="round" />
+      <path d="m23 3 6 3-4 5" fill="none" stroke="#ff8c42" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M4 22l2 6 2-6" fill="#ff8c42" />
     </Svg>,
   ],
 };

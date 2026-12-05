@@ -80,6 +80,10 @@ import {
   BOLT_RANGE,
   BOLT_SPEED,
   BLINK_DIST,
+  FLOOR_Y,
+  LEAP_DIST,
+  SLAM_PUSH,
+  SLAM_RADIUS,
   DECOY_SPEED,
   UPPER_SPEED_MULT,
   WIN_SCORE,
@@ -824,6 +828,35 @@ function updateDecoys(s: GameState) {
 }
 
 /** Find a free spot up to `dist` ahead on the player's floor (for teleporting). */
+/** Where a Power Leap lands: the furthest clear spot up to LEAP_DIST ahead, preferring a deck one
+ *  floor up (or the floor you're on), else anywhere lower you can safely come down. */
+function leapTarget(s: GameState, p: Player): { x: number; z: number; level: Level } | null {
+  const obs = obstaclesOf(s);
+  const tryAt = (tx: number, tz: number, lvl: Level) => {
+    if (lvl > 0) {
+      if (!onUpper(tx, tz, lvl) || rampAt(tx, tz, lvl) !== undefined) return null;
+      const r = settle({ x: tx, z: tz, level: lvl }, obs);
+      return Math.hypot(r.x - tx, r.z - tz) < 0.05 ? r : null;
+    }
+    if (!onGround(tx, tz, 0.8) || inLava(tx, tz, -0.8)) return null;
+    const r = resolveGround(tx, tz, obs);
+    if (Math.hypot(r.x - tx, r.z - tz) > 0.02) return null;
+    if (RAMPS.some((q) => (q.level ?? 0) === 0 && Math.abs(tx - q.x) <= q.hw && Math.abs(tz - q.z) <= q.hd)) return null;
+    return { x: r.x, z: r.z, level: 0 as Level };
+  };
+  const levels = ([2, 1, 0] as Level[]).filter((l) => l <= p.level + 1);
+  for (let d = LEAP_DIST; d >= 3; d -= 0.5) {
+    const tx = p.x + p.fx * d;
+    const tz = p.z + p.fz * d;
+    if (Math.abs(tx) > HALF_W - 1 || Math.abs(tz) > HALF_D - 1) continue;
+    for (const l of levels) {
+      const r = tryAt(tx, tz, l);
+      if (r) return r;
+    }
+  }
+  return null;
+}
+
 function blinkTarget(s: GameState, p: Player, dist: number) {
   for (let d = dist; d >= 1.5; d -= 0.5) {
     const tx = p.x + p.fx * d;
@@ -1132,6 +1165,70 @@ function useAbility(s: GameState, p: Player, secondary: boolean) {
       p.z = dest.z;
       p.level = dest.level;
       p.cloakUntil = Math.max(p.cloakUntil, s.time + 1.2);
+      commit();
+      return;
+    }
+    case 'slam': {
+      // Vanguard's Shockwave: everyone close on the same floor is stunned, shoved back and loses the flag
+      const y = yOf(p);
+      let hits = 0;
+      for (const v of Object.values(s.players)) {
+        if (v.team === p.team || !v.alive || v.flight || Math.abs(yOf(v) - y) > 1.6) continue;
+        const dx = v.x - p.x;
+        const dz = v.z - p.z;
+        const d = Math.hypot(dx, dz);
+        if (d > SLAM_RADIUS || isInvuln(s, v)) continue;
+        if (v.shieldUntil > s.time) {
+          v.shieldUntil = s.time;
+          v.invulnUntil = s.time + SHIELD_BREAK_INVULN;
+          emit(s, { t: 'shieldBlock', by: p.id, victim: v.id });
+          continue;
+        }
+        hits++;
+        v.stunUntil = Math.max(v.stunUntil, s.time + ab.duration);
+        v.cloakUntil = 0;
+        dropCore(s, v);
+        leaveTurret(s, v);
+        const ux = d > 0.05 ? dx / d : p.fx;
+        const uz = d > 0.05 ? dz / d : p.fz;
+        const push = SLAM_PUSH * (1 - (d / SLAM_RADIUS) * 0.5);
+        const r = settle({ x: v.x + ux * push, z: v.z + uz * push, level: v.level }, obstaclesOf(s));
+        if (v.level === 0 ? onGround(r.x, r.z, 0.3) && !inLava(r.x, r.z) : onUpper(r.x, r.z, v.level)) {
+          v.x = r.x;
+          v.z = r.z;
+        }
+      }
+      emit(s, { t: 'slam', by: p.id, x: p.x, z: p.z, y, hits });
+      commit();
+      return;
+    }
+    case 'leap': {
+      if (p.carrying) {
+        emit(s, { t: 'denied', by: p.id });
+        return;
+      }
+      const dest = leapTarget(s, p);
+      if (!dest) {
+        emit(s, { t: 'denied', by: p.id });
+        return;
+      }
+      const y0 = yOf(p);
+      const up = FLOOR_Y[dest.level] - y0;
+      const len = Math.hypot(dest.x - p.x, dest.z - p.z);
+      p.flight = {
+        x0: p.x,
+        z0: p.z,
+        y0,
+        x1: dest.x,
+        z1: dest.z,
+        level1: dest.level,
+        t0: s.time,
+        dur: ab.duration + Math.max(0, up) * 0.04 + len * 0.02,
+        apex: Math.max(2.4, up + 2.2),
+      };
+      p.cloakUntil = Math.min(p.cloakUntil, s.time);
+      p.trail = [];
+      emit(s, { t: 'leap', by: p.id, x1: p.x, z1: p.z, x2: dest.x, z2: dest.z, y: y0 });
       commit();
       return;
     }

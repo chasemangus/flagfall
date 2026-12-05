@@ -62,6 +62,18 @@ const ICONS: Record<string, React.ReactNode> = {
       <path {...P} d="M10 12h4" />
     </>
   ),
+  slam: (
+    <>
+      <path {...P} d="M9 3h6v6l2 2v4H7v-4l2-2z" />
+      <path {...P} d="M2 20c3-2 6.5-3 10-3s7 1 10 3" />
+    </>
+  ),
+  leap: (
+    <>
+      <path {...P} d="M3 20C6 10 12 5 20 5" strokeDasharray="2.5 2" />
+      <path {...P} d="M16 2l4 3-3 4" />
+    </>
+  ),
   use: (
     <>
       <rect {...P} x="5" y="11" width="14" height="6" rx="2" />

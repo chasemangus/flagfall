@@ -3,7 +3,7 @@ import type { WeaponId } from './weapons';
 // prediction, rendering) and by the authoritative game server.
 
 export type Team = 'red' | 'blue';
-export type ClassId = 'scout' | 'engineer' | 'guardian' | 'shadow';
+export type ClassId = 'scout' | 'engineer' | 'guardian' | 'shadow' | 'vanguard';
 export type Phase = 'countdown' | 'playing' | 'overtime' | 'ended';
 export type PowerKind = 'speed' | 'shield' | 'charge';
 /** 0 = ground floor, 1 = second story (bridges, overlook and ramps). */
@@ -262,6 +262,8 @@ export interface PowerUp {
 export type GameEvent =
   | { t: 'tag'; by: string; victim: string; dropped: Team | null; turret?: boolean }
   | { t: 'blink'; by: string; x1: number; z1: number; x2: number; z2: number; y: number }
+  | { t: 'slam'; by: string; x: number; z: number; y: number; hits: number }
+  | { t: 'leap'; by: string; x1: number; z1: number; x2: number; z2: number; y: number }
   | { t: 'decoyPop'; id: number; by: string | null; x: number; z: number; y: number }
   | { t: 'launch'; by: string; pad: number }
   | { t: 'warp'; by: string; x1: number; z1: number; x2: number; z2: number }

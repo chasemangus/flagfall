@@ -8,7 +8,7 @@ import type { ClassId, GameMode, PlayerSetup, Team } from '../src/game/types';
 export const BOT_SKILLS = { Rookie: 0.1, Easy: 0.25, Normal: 0.55, Hard: 0.9, Expert: 1 } as const;
 export type BotSkillName = keyof typeof BOT_SKILLS;
 
-const CLASSES: ClassId[] = ['scout', 'engineer', 'guardian', 'shadow'];
+const CLASSES: ClassId[] = ['scout', 'engineer', 'guardian', 'shadow', 'vanguard'];
 
 /**
  * Tops each team up to `teamSize` with bots. A team that already has more people than that keeps

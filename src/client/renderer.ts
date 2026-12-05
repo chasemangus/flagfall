@@ -3800,6 +3800,8 @@ export class Renderer {
       field: 0xfff1a8,
       cloak: 0xb388ff,
       phantom: 0xb388ff,
+      slam: 0xff8c42,
+      leap: 0xff8c42,
     };
     for (const e of events) {
       if ((e.t === 'tag' || e.t === 'whiff' || e.t === 'shieldBlock') && !(e.t === 'tag' && e.turret)) {
@@ -3862,6 +3864,23 @@ export class Renderer {
             this.burst(e.x1 + (e.x2 - e.x1) * k, e.y + 1, e.z1 + (e.z2 - e.z1) * k, 0xb388ff, 2, 1.5, 0);
           }
           this.ring(e.x2, e.z2, 0xb388ff, 3, 0.4, e.y);
+          break;
+        }
+        case 'slam': {
+          // Vanguard's Shockwave: a fast double ring along the floor, dust and sparks
+          this.ring(e.x, e.z, 0xff8c42, 5.2, 0.45, e.y);
+          this.ring(e.x, e.z, 0xffd2a0, 3.2, 0.3, e.y);
+          this.burst(e.x, e.y + 0.3, e.z, 0x8a7a66, 26, 6, 3);
+          this.burst(e.x, e.y + 0.4, e.z, 0xffa040, 18, 7, 5);
+          const me = view.players.find((x) => x.id === this.myId);
+          if (me && Math.hypot(me.x - e.x, me.z - e.z) < 9) this.shake = Math.max(this.shake, e.by === this.myId ? 0.25 : 0.18);
+          break;
+        }
+        case 'leap': {
+          // jets fire on take-off
+          this.burst(e.x1, e.y + 0.3, e.z1, 0xffa040, 28, 5, 7);
+          this.burst(e.x1, e.y + 0.2, e.z1, 0x6a5e52, 16, 3, 2);
+          this.ring(e.x1, e.z1, 0xff8c42, 2.6, 0.35, e.y);
           break;
         }
         case 'launch': {
@@ -4188,6 +4207,11 @@ export class Renderer {
         isMe ? `▼ ${p.name}` : friendlyDecoy ? `${p.name} · holo` : p.name + (!p.connected ? ' ⚡' : ''),
         isMe ? '#ffffff' : p.team === view.viewer ? tc.glow : '#ffd0d8',
       );
+      // Vanguard in the air: jet flames off the back pack
+      if (p.cls === 'vanguard' && p.airborne && !p.hidden && !p.cloaked && Math.random() < 0.8) {
+        const r = entry.av.root;
+        this.burst(r.position.x - p.fx * 0.35, r.position.y + 1.1, r.position.z - p.fz * 0.35, Math.random() < 0.5 ? 0xffa040 : 0xffd27a, 2, 1.2, -4);
+      }
       // Cosmetic trail
       const fx = effectById(p.effect);
       if (fx.rate > 0 && p.alive && p.moving && !p.hidden && !p.cloaked) {

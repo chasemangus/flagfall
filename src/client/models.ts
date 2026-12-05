@@ -16,6 +16,7 @@ const FILES: Partial<Record<ModelKey, string>> = {
   engineer: 'engineer.glb',
   guardian: 'guardian.glb',
   shadow: 'shadow.glb',
+  vanguard: 'vanguard.glb',
   zombie: 'zombie.glb',
 };
 /** Height per class (the Guardian stands a little taller, the Scout a touch leaner). */

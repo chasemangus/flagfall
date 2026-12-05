@@ -5,6 +5,7 @@ export const CLASS_ICON: Record<ClassId, string> = {
   engineer: '🔧',
   guardian: '🛡️',
   shadow: '👁️',
+  vanguard: '🚀',
 };
 
 export const TEAM_NAME: Record<Team, string> = { red: 'RED', blue: 'BLUE' };

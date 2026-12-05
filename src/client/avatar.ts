@@ -30,7 +30,7 @@ export const AVATAR_SCALE = 1.3;
 export const GUN_LENGTH: Record<string, number> = { pulse: 0.7, twin: 0.72, lance: 0.92, cryo: 0.72, scatter: 0.68, nova: 0.8 };
 
 /** Eye / visor glow per class (standard skin), matched to the class art. */
-const CLASS_EYES: Record<ClassId, number> = { scout: 0xff3a1f, engineer: 0x4cb8ff, guardian: 0x6ef3ff, shadow: 0xc77dff };
+const CLASS_EYES: Record<ClassId, number> = { scout: 0xff3a1f, engineer: 0x4cb8ff, guardian: 0x6ef3ff, shadow: 0xc77dff, vanguard: 0xff8c42 };
 
 function makeLabelTexture(text: string, color: string) {
   const c = document.createElement('canvas');
@@ -214,7 +214,7 @@ export class Avatar {
     this.yawG.add(this.body);
     this.body.add(this.torso);
 
-    const heavy = opts.cls === 'guardian' ? 1.25 : opts.cls === 'engineer' ? 1.1 : 0.9; // bulk
+    const heavy = opts.cls === 'guardian' ? 1.25 : opts.cls === 'vanguard' ? 1.15 : opts.cls === 'engineer' ? 1.1 : 0.9; // bulk
     const slim = opts.cls === 'scout' || opts.cls === 'shadow';
 
     // Legs (pivot at the hip): suit, knee plate, team shin guard, armoured boot
@@ -591,6 +591,19 @@ export class Avatar {
       sh.rotation.y = 0;
       mesh(new THREE.CylinderGeometry(0.8, 0.8, 1.15, 8, 4, true, -0.55, 1.1), edgeMat, 0, 0, -0.62, holder);
       mesh(box(0.1, 0.24, 0.08), m.metal, 0, 0, 0.12, holder); // emitter on the forearm
+    } else if (cls === 'vanguard') {
+      // heavy trooper: angular helmet with a wide visor slit, big pauldrons, twin-nozzle jump-jet pack
+      this.torso.scale.set(1.08, 1.02, 1.06);
+      const shell = mesh(new THREE.SphereGeometry(0.3, 16, 12), m.plate, 0, 0.04, 0, this.head);
+      shell.scale.set(1.05, 1.02, 1.08);
+      mesh(box(0.4, 0.06, 0.06), m.visor, 0, 0.05, 0.27, this.head); // wide visor slit
+      mesh(box(0.36, 0.18, 0.14), m.metal, 0, -0.13, 0.2, this.head); // jaw
+      for (const sx of [-1, 1]) mesh(box(0.26, 0.14, 0.32), m.metal, 0.36 * sx, 1.26, 0, this.torso); // pauldrons
+      mesh(box(0.46, 0.44, 0.2), m.metal, 0, 1.06, -0.38, this.torso); // jet pack
+      for (const sx of [-1, 1]) {
+        mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.3, 12), m.plate, 0.14 * sx, 0.82, -0.46, this.torso);
+        mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 12), m.glow, 0.14 * sx, 0.66, -0.46, this.torso);
+      }
     } else {
       // shadow: deep hood, purple eye slits, long cloak
       this.torso.scale.set(0.9, 1, 0.9);

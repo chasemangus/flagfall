@@ -1385,6 +1385,83 @@ test('bots are fooled by holograms (they tag the decoy)', () => {
   assert.ok(popped, 'the bot chased and tagged the hologram');
 });
 
+test("Vanguard's Shockwave stuns, shoves and disarms nearby enemies (not teammates or far ones)", () => {
+  inputs.clear();
+  const s = createGame([
+    { id: 'v', name: 'V', team: 'red', cls: 'vanguard' },
+    { id: 'm', name: 'M', team: 'red', cls: 'scout' },
+    { id: 'e1', name: 'E1', team: 'blue', cls: 'scout' },
+    { id: 'e2', name: 'E2', team: 'blue', cls: 'scout' },
+  ]);
+  run(s, COUNTDOWN_TIME + 0.1);
+  teleport(s, 'v', -20, -4);
+  teleport(s, 'm', -24, -4);
+  teleport(s, 'e1', -17, -4);
+  teleport(s, 'e2', -8, -4); // out of reach
+  for (const p of Object.values(s.players)) p.invulnUntil = 0; // no spawn protection
+  const x0 = s.players.e1.x;
+  press(s, 'v', { abN: 1 });
+  const ev = step(s);
+  assert.ok(ev.some((e) => e.t === 'slam' && e.hits === 1), 'one enemy hit: ' + JSON.stringify(ev));
+  assert.ok(s.players.e1.stunUntil > s.time, 'close enemy stunned');
+  assert.ok(s.players.e1.x > x0 + 0.5, 'and shoved away');
+  assert.ok(!(s.players.m.stunUntil > s.time), 'teammate untouched');
+  assert.ok(!(s.players.e2.stunUntil > s.time), 'far enemy untouched');
+  assert.ok(s.players.v.abReadyAt > s.time, 'on cooldown');
+});
+
+test("Vanguard's Power Leap flies up to 10m ahead and lands; never while carrying a flag", () => {
+  inputs.clear();
+  const s = createGame([
+    { id: 'v', name: 'V', team: 'red', cls: 'vanguard' },
+    { id: 'b', name: 'B', team: 'blue', cls: 'scout' },
+  ]);
+  run(s, COUNTDOWN_TIME + 0.1);
+  teleport(s, 'v', -20, -4);
+  s.players.v.fx = 1;
+  s.players.v.fz = 0;
+  press(s, 'v', { ab2N: 1 });
+  const ev = step(s);
+  assert.ok(ev.some((e) => e.t === 'leap'), 'took off');
+  assert.ok(s.players.v.flight, 'in the air');
+  const to = s.players.v.flight!;
+  assert.ok(Math.hypot(to.x1 + 20, to.z1 + 4) > 3 && Math.hypot(to.x1 + 20, to.z1 + 4) <= 10.01, 'lands within 10m');
+  run(s, 2);
+  assert.ok(!s.players.v.flight, 'landed');
+  assert.ok(Math.abs(s.players.v.x - to.x1) < 1.5, 'where it aimed');
+  // with the flag: denied
+  run(s, 10);
+  s.players.v.carrying = 'blue';
+  const ev2 = (press(s, 'v', { ab2N: (inputs.get('v')?.ab2N ?? 0) + 1 }), step(s));
+  assert.ok(ev2.some((e) => e.t === 'denied'), 'no leaping with the flag');
+  s.players.v.carrying = null;
+});
+
+test('Power Leap can reach a deck one floor up', () => {
+  inputs.clear();
+  const s = createGame([
+    { id: 'v', name: 'V', team: 'red', cls: 'vanguard' },
+    { id: 'b', name: 'B', team: 'blue', cls: 'scout' },
+  ]);
+  run(s, COUNTDOWN_TIME + 0.1);
+  let up = false;
+  // try a few approaches toward the middle bridges until one lands upstairs
+  for (const [x, z, fx, fz] of [[-6, -14, 0, 1], [-6, 14, 0, -1], [6, -14, 0, 1], [-14, 0, 1, 0], [-10, -10, 0.7, 0.7]] as const) {
+    teleport(s, 'v', x, z);
+    s.players.v.fx = fx;
+    s.players.v.fz = fz;
+    s.players.v.ab2ReadyAt = 0;
+    press(s, 'v', { ab2N: (inputs.get('v')?.ab2N ?? 0) + 1 });
+    step(s);
+    if (s.players.v.flight?.level1 === 1) {
+      up = true;
+      break;
+    }
+    run(s, 2);
+  }
+  assert.ok(up, 'found a leap that lands on a deck');
+});
+
 test('bots detour for a useful power-up nearby', () => {
   inputs.clear();
   const s = createGame([
