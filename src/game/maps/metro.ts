@@ -124,9 +124,9 @@ export const METRO: MapDef = {
   blurb: 'Downtown streets, City Hall helipad, a fountain plaza and live traffic.',
   size: 'Huge',
   theme: 'metro',
-  // the barrier runs just behind the outer ring of buildings
-  halfW: 84.5,
-  halfD: 58,
+  // the edge is the wall of buildings behind the outer ring (no barrier wall; alleys run between)
+  halfW: 87,
+  halfD: 60.5,
   base: METRO_BASES,
   lanes: [],
   // parked cars + the pond (its stone rim keeps you out; you can shoot across)

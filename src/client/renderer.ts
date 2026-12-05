@@ -298,8 +298,8 @@ export class Renderer {
     if (T.skyline === 'city') this.buildCity();
     else this.buildHorizon();
 
-    // Energy fence around the arena (island maps have open sky instead)
-    if (ISLANDS.length) return;
+    // Energy fence around the arena (island maps have open sky instead; Metro City's edge is its buildings)
+    if (ISLANDS.length || T.id === 'metro') return;
     const fc = document.createElement('canvas');
     fc.width = 4;
     fc.height = 128;
@@ -874,10 +874,13 @@ export class Renderer {
     };
     // (Metro City draws its own cover: parked cars and pond rims)
     if (T.id !== 'metro') for (const w of WALLS) addBox(w.x, w.z, w.hw * 2, w.hd * 2, 1.5, true);
-    addBox(0, -HALF_D - 0.4, HALF_W * 2 + 1.6, 0.8, 1);
-    addBox(0, HALF_D + 0.4, HALF_W * 2 + 1.6, 0.8, 1);
-    addBox(-HALF_W - 0.4, 0, 0.8, HALF_D * 2, 1);
-    addBox(HALF_W + 0.4, 0, 0.8, HALF_D * 2, 1);
+    if (T.id !== 'metro') {
+      // (Metro City has no barrier wall: the arena ends at the wall of buildings round it)
+      addBox(0, -HALF_D - 0.4, HALF_W * 2 + 1.6, 0.8, 1);
+      addBox(0, HALF_D + 0.4, HALF_W * 2 + 1.6, 0.8, 1);
+      addBox(-HALF_W - 0.4, 0, 0.8, HALF_D * 2, 1);
+      addBox(HALF_W + 0.4, 0, 0.8, HALF_D * 2, 1);
+    }
 
     // Bases
     for (const team of ['red', 'blue'] as Team[]) {
@@ -4320,6 +4323,11 @@ export class Renderer {
         const k = Math.max(0.12, t - 0.04);
         goal.x = this.camTarget.x + (goal.x - this.camTarget.x) * k;
         goal.z = this.camTarget.z + (goal.z - this.camTarget.z) * k;
+      }
+      if (this.T.id === 'metro') {
+        // the city's edge is a wall of buildings: keep the camera on this side of it
+        goal.x = Math.max(-HALF_W + 0.4, Math.min(HALF_W - 0.4, goal.x));
+        goal.z = Math.max(-HALF_D + 0.4, Math.min(HALF_D - 0.4, goal.z));
       }
       this.camera.position.lerp(goal, 1 - Math.exp(-dt * 20));
       if (this.shake > 0) {

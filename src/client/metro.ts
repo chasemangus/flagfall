@@ -331,19 +331,33 @@ export class Metro {
     };
     // footprints are in world axes; place() turns the model and fits it to them
     for (const b of METRO_OUTER) put({ x: b.x, z: b.z, w: b.hw * 2, d: b.hd * 2, h: b.h, yaw: b.yaw, kind: b.kind }, true);
+    // the back wall of the city: a solid row of buildings whose fronts stand right on the arena's edge
     const r = rnd(7);
     const kinds = ['office', 'apartment', 'shop'];
-    const heights = [30, 22, 10];
-    for (let x = -HALF_W - 8; x <= HALF_W + 8; x += 18)
+    const heights = [30, 22, 12];
+    const D = 13; // depth of the back-row buildings
+    const pick = () => {
+      const k = Math.floor(r() * 3);
+      return { kind: kinds[k], h: heights[k] * (0.85 + r() * 0.45) };
+    };
+    const runX = HALF_W * 2 + D * 2;
+    const nX = Math.ceil(runX / 16);
+    for (let i = 0; i < nX; i++) {
+      const x = -runX / 2 + (runX / nX) * (i + 0.5);
       for (const sz of [-1, 1]) {
-        const k = Math.floor(r() * 3);
-        put({ x, z: sz * (HALF_D + 9), w: 15, d: 13, h: heights[k] * (0.8 + r() * 0.5), yaw: sz < 0 ? 0 : Math.PI, kind: kinds[k] }, false);
+        const b = pick();
+        put({ x, z: sz * (HALF_D + D / 2), w: runX / nX + 0.2, d: D, h: b.h, yaw: sz < 0 ? 0 : Math.PI, kind: b.kind }, false);
       }
-    for (let z = -HALF_D + 6; z <= HALF_D - 6; z += 18)
+    }
+    const runZ = HALF_D * 2;
+    const nZ = Math.ceil(runZ / 16);
+    for (let i = 0; i < nZ; i++) {
+      const z = -runZ / 2 + (runZ / nZ) * (i + 0.5);
       for (const sx of [-1, 1]) {
-        const k = Math.floor(r() * 3);
-        put({ x: sx * (HALF_W + 9), z, w: 13, d: 15, h: heights[k] * (0.8 + r() * 0.5), yaw: sx < 0 ? Math.PI / 2 : -Math.PI / 2, kind: kinds[k] }, false);
+        const b = pick();
+        put({ x: sx * (HALF_W + D / 2), z, w: D, d: runZ / nZ + 0.2, h: b.h, yaw: sx < 0 ? Math.PI / 2 : -Math.PI / 2, kind: b.kind }, false);
       }
+    }
   }
 
   private buildTrees() {
