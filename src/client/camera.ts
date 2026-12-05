@@ -47,7 +47,8 @@ export class CameraRig {
       this.overPitch = Math.max(0.75, Math.min(1.45, this.overPitch + dy * sensitivity * 0.7));
     } else {
       this.yaw = wrapAngle(this.yaw - dx * sensitivity);
-      this.pitch = Math.max(0.12, Math.min(1.1, this.pitch + dy * sensitivity * 0.7));
+      // low (below ~0.25) aims the gun up, high (above ~0.7) aims it down
+      this.pitch = Math.max(-0.25, Math.min(1.1, this.pitch + dy * sensitivity * 0.7));
     }
     this.lastLookMs = nowMs;
   }

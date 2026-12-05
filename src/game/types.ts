@@ -23,6 +23,8 @@ export interface PlayerInput {
   useN?: number;
   /** FIRE held down: keeps shooting whenever the gun (or turret) is ready. Optional for older clients. */
   fire?: boolean;
+  /** Gun pitch in radians (+ = up), from the camera tilt. Optional for older clients (level). */
+  aim?: number;
   /** Client sequence number, echoed back for prediction reconciliation. */
   seq: number;
 }
@@ -334,6 +336,8 @@ export interface PlayerView {
   y: number;
   fx: number;
   fz: number;
+  /** Gun pitch (radians, + = up); absent = level. */
+  aim?: number;
   moving: boolean;
   alive: boolean;
   respawnAt: number;

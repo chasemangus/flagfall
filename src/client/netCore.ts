@@ -69,6 +69,10 @@ export class NetClientCore {
     this.actionPending = true; // tell the server right away
   }
 
+  setAim(pitch: number) {
+    this.input.aim = Math.abs(pitch) < 0.01 ? undefined : Math.round(pitch * 100) / 100;
+  }
+
   press(a: Action) {
     if (a === 'tag') this.input.tagN++;
     else if (a === 'ability') this.input.abN++;
@@ -188,7 +192,8 @@ export class NetClientCore {
     const startedOrStopped = !!this.lastSent && sentMoving !== stickMoving;
     const changed =
       !this.lastSent ||
-      Math.abs(this.lastSent.mx - this.input.mx) + Math.abs(this.lastSent.mz - this.input.mz) > 0.12;
+      Math.abs(this.lastSent.mx - this.input.mx) + Math.abs(this.lastSent.mz - this.input.mz) > 0.12 ||
+      Math.abs((this.lastSent.aim ?? 0) - (this.input.aim ?? 0)) > 0.03;
     const due =
       this.actionPending ||
       (startedOrStopped && since >= 16) ||

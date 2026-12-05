@@ -474,7 +474,8 @@ export class Avatar {
       const v = md.rightHand.getWorldPosition(Avatar.tmpV);
       this.body.worldToLocal(v);
       this.gun.position.set(v.x, v.y - 0.06, v.z + 0.04);
-      this.gun.rotation.set(0, 0, 0);
+      // tilt the gun up / down with the aim
+      this.gun.rotation.set(p.turret === null && !p.carrying ? -(p.aim ?? 0) : 0, 0, 0);
     }
   }
 

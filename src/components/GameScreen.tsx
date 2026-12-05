@@ -7,6 +7,7 @@ import { MusicToggle } from './MusicControls';
 import type { Action, DriverStatus, GameDriver } from '../client/driver';
 import { CameraRig, headingOf } from '../client/camera';
 import { gateState } from '../game/levels';
+import { AIM_VERT_ASSIST, aimFromCamera } from '../game/aim';
 import { attachKeyboard } from '../client/input';
 import { Renderer } from '../client/renderer';
 import {
@@ -92,6 +93,8 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
   onMatchEndRef.current = onMatchEnd;
   const [camMode, setCamMode] = useState(rig.mode);
   const raw = useRef({ x: 0, z: 0 });
+  /** Gun pitch from the camera tilt (radians, + = up). */
+  const aimRef = useRef(0);
   const turnAxis = useRef(0);
 
   const pushToast = useCallback((text: string, color = '#fff') => {
@@ -142,6 +145,7 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
   useEffect(() => {
     const canvas = canvasRef.current!;
     const renderer = new Renderer(canvas, driver.myId, driver.myTeam, rig);
+    (window as unknown as { __ffRenderer?: unknown }).__ffRenderer = renderer; // test hook
     const detachKeys = attachKeyboard({
       move: (x, z) => {
         raw.current = { x, z };
@@ -459,6 +463,11 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
       else if (isTouch && meNow?.moving) rig.autoFollow(raw.current.x, raw.current.z, dt, now);
       const w = rig.toWorld(raw.current.x, raw.current.z);
       driver.setMove(w.mx, w.mz);
+      // the camera's tilt aims the gun up / down (overhead view: level)
+      const aim = rig.mode === 'chase' ? aimFromCamera(rig.pitch) : 0;
+      aimRef.current = aim;
+      driver.setAim?.(aim);
+      renderer.setAim(aim);
       const res = driver.frame(now);
       if (!res) return;
       const { view, events } = res;
@@ -541,15 +550,17 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
     !me.carrying &&
     !me.airborne &&
     !!v?.players.some((o) => {
-      if (o.team === me.team || !o.alive || o.hidden || o.invuln || o.field || o.airborne || o.level !== me.level) return false;
+      if (o.team === me.team || !o.alive || o.hidden || o.invuln || o.field || o.airborne) return false;
       const legal = o.carrying !== null || o.turret !== null || (me.team === 'red' ? o.x < 0 : o.x > 0);
       const dx = o.x - me.x;
       const dz = o.z - me.z;
       const d = Math.hypot(dx, dz);
-      if (d <= TAG_RANGE) return legal;
+      if (d <= TAG_RANGE && o.level === me.level) return legal;
       // the Cryo Ray is worth firing at anyone not already frozen; other guns want a taggable target
       const worth = myGun.freeze > 0 ? !o.frozen : legal;
-      return worth && d <= myGun.range * 0.85 && (dx * me.fx + dz * me.fz) / d >= Math.cos((myGun.assistDeg * Math.PI) / 180);
+      // in the sights: in front, in range, and near where the gun is tilted
+      const tilt = Math.abs(Math.atan2(o.y - me.y, d) - aimRef.current) <= AIM_VERT_ASSIST + (d < 4 ? 0.35 : 0);
+      return worth && tilt && d <= myGun.range * 0.85 && (dx * me.fx + dz * me.fz) / d >= Math.cos((myGun.assistDeg * Math.PI) / 180);
     });
   const tagBtn: ButtonState = {
     hot: inReach,

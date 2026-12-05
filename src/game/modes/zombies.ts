@@ -7,7 +7,7 @@
 // the ground floor (rebuilt twice a second) points every zombie down the shortest path to the
 // nearest survivor; when a deck is involved they take a real route up the ramps (bots' A*).
 import { HALF_D, HALF_W, MAP_ID, RAMPS, TOWERS } from '../constants';
-import { groundColliders, inLava, onGround, rampHigh, rampLow } from '../levels';
+import { groundColliders, inLava, onGround, rampLow } from '../levels';
 import type { GameEvent, GameState, Level, Player, Ramp, ZombieKind, ZombieWaves } from '../types';
 import { findPath, type Waypoint } from '../bots';
 

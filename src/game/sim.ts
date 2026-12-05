@@ -4,6 +4,7 @@
 
 import { HILL_TARGET_DEFAULT, hillTick, makeHill } from './modes/koth';
 import { ZOMBIE_DOWN_TIME, ZOMBIE_NAME, ZOMBIE_SPEED, makeWaves, zombiesPost, zombiesPre, type ZombieApi } from './modes/zombies';
+import { AIM_VERT_ASSIST, clampAim, throughDeck } from './aim';
 import { DEFAULT_WEAPON, FREEZE_IMMUNE, isWeaponId, weaponOf, type WeaponDef } from './weapons';
 import {
   AEGIS_RADIUS,
@@ -284,6 +285,7 @@ export function setInput(state: GameState, id: string, raw: unknown): boolean {
     useN: Math.floor(useN),
     seq: Math.floor(seq),
     ...(r.fire === true ? { fire: true } : {}),
+    ...(typeof r.aim === 'number' && Number.isFinite(r.aim) && r.aim !== 0 ? { aim: clampAim(r.aim) } : {}),
   };
   // A newer packet with a smaller press counter means the client restarted
   // (page reload / reconnect): re-baseline so their next press registers.
@@ -644,10 +646,12 @@ function updateBolts(s: GameState) {
     const steps = 3;
     let gone = false;
     for (let k = 0; k < steps && !gone; k++) {
+      const py = b.y;
       b.x += (b.vx * DT) / steps;
       b.y += (b.vy * DT) / steps;
       b.z += (b.vz * DT) / steps;
-      if (b.y < 0.05 || Math.abs(b.x) > HALF_W + 2 || Math.abs(b.z) > HALF_D + 2) gone = true;
+      if (hand && throughDeck(py, b.y, b.x, b.z)) gone = true; // a deck floor is in the way
+      else if (b.y < 0.05 || Math.abs(b.x) > HALF_W + 2 || Math.abs(b.z) > HALF_D + 2) gone = true;
       else if (b.y < CLIFF_H && !inBounds(b.x, b.z)) gone = true; // into the cliffs round a shaped arena
       else if (boltBlockers().some((w) => b.y < w.top && Math.abs(b.x - w.x) <= w.hw && Math.abs(b.z - w.z) <= w.hd)) gone = true;
       else if (hand && blockedByBarrier(s, b)) gone = true;
@@ -842,13 +846,16 @@ export function blasterTarget(s: GameState, p: Player, w: WeaponDef = weaponOf(p
   let best: Player | null = null;
   let bestScore = Infinity;
   for (const e of Object.values(s.players)) {
-    if (e.team === p.team || !e.alive || e.flight || hiddenFrom(s, e, p.team) || !sameLayer(p, e)) continue;
+    if (e.team === p.team || !e.alive || e.flight || hiddenFrom(s, e, p.team)) continue;
     const dx = e.x - p.x;
     const dz = e.z - p.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.3 || d > w.range) continue;
     const c = (dx * p.fx + dz * p.fz) / d;
     if (c < cos) continue;
+    // only near where the gun is tilted (close up, a little more forgiving)
+    const tp = Math.atan2(yOf(e) - yOf(p), d);
+    if (Math.abs(tp - (p.input.aim ?? 0)) > AIM_VERT_ASSIST + (d < 4 ? 0.35 : 0)) continue;
     // the Cryo Ray is just as useful on anyone; the others prefer someone they can tag
     const legal = w.freeze > 0 || onHalfOf(e.x, p.team) || e.carrying !== null || e.turret !== null;
     const frozenAlready = w.freeze > 0 && ((e.frozenUntil ?? 0) > s.time || (e.freezeImmuneUntil ?? 0) > s.time);
@@ -922,7 +929,7 @@ function fireBlaster(s: GameState, p: Player) {
   // aim: straight ahead, or at the locked-on target
   let ax = p.fx;
   let az = p.fz;
-  let slope = 0; // rise per metre
+  let slope = Math.tan(p.input.aim ?? 0); // rise per metre: along the gun's tilt
   const target = blasterTarget(s, p, w);
   if (target) {
     const dx = target.x - p.x;
@@ -976,7 +983,7 @@ function fireBeam(s: GameState, p: Player, w: WeaponDef, ax: number, az: number,
   // walls and barriers
   for (let d = 0; d <= w.range; d += STEP) {
     const pt = { x: x0 + ax * d, y: y0 + slope * d, z: z0 + az * d };
-    if (pt.y < 0.05 || (pt.y < CLIFF_H && !inBounds(pt.x, pt.z)) || boltBlockers().some((b) => pt.y < b.top && Math.abs(pt.x - b.x) <= b.hw && Math.abs(pt.z - b.z) <= b.hd) || blockedByBarrier(s, pt)) {
+    if (pt.y < 0.05 || (d > 0 && throughDeck(y0 + slope * (d - STEP), pt.y, pt.x, pt.z)) || (pt.y < CLIFF_H && !inBounds(pt.x, pt.z)) || boltBlockers().some((b) => pt.y < b.top && Math.abs(pt.x - b.x) <= b.hw && Math.abs(pt.z - b.z) <= b.hd) || blockedByBarrier(s, pt)) {
       end = d;
       break;
     }
@@ -1615,6 +1622,7 @@ export function toView(s: GameState, viewer: Team, events: GameEvent[] = s.event
       y: hidden ? 0 : round2(p.flight ? flightPos(p.flight, s.time).y : p.fellAt ? (p.fellInLava ? -Math.min(2.4, 2.2 * (s.time - p.fellAt)) : fallY(s.time - p.fellAt)) : yOf(p)),
       fx: round2(p.fx),
       fz: round2(p.fz),
+      ...(p.input.aim ? { aim: round2(p.input.aim) } : {}),
       moving: p.moving,
       alive: p.alive,
       respawnAt: p.respawnAt,

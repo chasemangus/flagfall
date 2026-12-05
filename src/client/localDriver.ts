@@ -48,6 +48,9 @@ export class LocalDriver implements GameDriver {
   setFire(held: boolean) {
     this.input.fire = held || undefined;
   }
+  setAim(pitch: number) {
+    this.input.aim = Math.abs(pitch) < 0.01 ? undefined : Math.round(pitch * 100) / 100;
+  }
   press(a: Action) {
     if (a === 'tag') this.input.tagN++;
     else if (a === 'ability') this.input.abN++;

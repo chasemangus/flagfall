@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { COUNTDOWN_TIME, DT } from '../src/game/constants';
 import { HILL_MOVE_EVERY, hillSpots } from '../src/game/modes/koth';
 import { ZOMBIE_DOWN_TIME, waveSize } from '../src/game/modes/zombies';
-import { createGame, setInput, step } from '../src/game/sim';
+import { blasterTarget, createGame, setInput, step, yOf } from '../src/game/sim';
+import { PLATFORMS } from '../src/game/constants';
+import { platLevel } from '../src/game/levels';
+import { weaponOf } from '../src/game/weapons';
+import { AIM_UP_MAX, clampAim, throughDeck } from '../src/game/aim';
 import { BotBrain } from '../src/game/bots';
 import { MAP_IDS } from '../src/game/maps';
 import { fillWithBots } from '../server/roster';
@@ -263,6 +267,39 @@ test('friends on the same team: bots even the match out to the bigger side', () 
   const blue = setups.filter((p) => p.team === 'blue').length;
   assert.equal(red, 3);
   assert.equal(blue, 3, 'blue gets three bots');
+});
+
+test('aiming: the gun tilt picks who the assist locks onto, and level shots fly flat', () => {
+  const s = createGame(
+    [
+      { id: 'a', name: 'A', team: 'red', cls: 'scout' },
+      { id: 'b', name: 'B', team: 'blue', cls: 'scout' },
+    ],
+    1,
+  );
+  const a = s.players.a;
+  const b = s.players.b;
+  s.phase = 'playing';
+  // b stands on a real upper deck; a stands on the ground 12 m away, facing them
+  const deck = PLATFORMS.find((p) => platLevel(p) === 1)!;
+  b.x = deck.x; b.z = deck.z; b.level = 1; b.flight = undefined;
+  a.level = 0; a.x = deck.x - 12; a.z = deck.z; a.fx = 1; a.fz = 0;
+  const yOfB = yOf(b) - yOf(a);
+  const w = weaponOf(a.weapon);
+  const up = Math.atan2(yOfB, 12);
+  setInput(s, 'a', { mx: 0, mz: 0, tagN: 0, abN: 0, ab2N: 0, seq: 1 });
+  const levelPick = blasterTarget(s, a, w);
+  setInput(s, 'a', { mx: 0, mz: 0, tagN: 0, abN: 0, ab2N: 0, seq: 2, aim: up });
+  const upPick = blasterTarget(s, a, w);
+  assert.equal(levelPick, null, 'level aim does not reach up to the deck');
+  assert.equal(upPick?.id, 'b', 'tilting up locks on');
+  assert.ok(Math.abs((a.input.aim ?? 0) - clampAim(up)) < 1e-9);
+  setInput(s, 'a', { mx: 0, mz: 0, tagN: 0, abN: 0, ab2N: 0, seq: 3, aim: 9 });
+  assert.equal(a.input.aim, AIM_UP_MAX, 'aim is clamped');
+});
+
+test('aiming: shots stop at a deck floor they run into', () => {
+  assert.equal(throughDeck(5.9, 6.1, 9999, 9999), false, 'no deck out there');
 });
 
 console.log(`\n${passed} tests passed`);

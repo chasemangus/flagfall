@@ -19,6 +19,8 @@ export interface GameDriver {
   press(action: Action): void;
   /** FIRE held down (automatic fire). */
   setFire?(held: boolean): void;
+  /** Gun pitch (radians, + = up), from the camera tilt. */
+  setAim?(pitch: number): void;
   frame(nowMs: number): FrameResult | null;
   status(): DriverStatus;
 }

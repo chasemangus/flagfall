@@ -35,6 +35,7 @@ import { muzzleOf } from '../game/sim';
 import { effectById } from '../game/cosmetics';
 import { columnHeight, gateState, heightAt, inBounds, lowEdge, onGround, onUpper, platLevel, rampHigh } from '../game/levels';
 import { Avatar } from './avatar';
+import { aimEnd, aimPick, MUZZLE_H } from '../game/aim';
 import type { CameraRig } from './camera';
 import { rampPose } from './rampPose';
 import { loadProp } from './models';
@@ -144,6 +145,10 @@ export class Renderer {
   private beamGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
   private disposed = false;
   private T: Theme;
+  /** My gun's pitch (radians, + = up), straight from the camera tilt (no network lag). */
+  private myAim = 0;
+  /** Where you're aiming: a faint laser sight, a dot where it lands, and brackets on a locked target. */
+  private aimFx?: { beam: THREE.Mesh; dot: THREE.Mesh; lock: THREE.Group; beamMat: THREE.MeshBasicMaterial; dotMat: THREE.MeshBasicMaterial; lockMat: THREE.MeshBasicMaterial };
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -3768,6 +3773,83 @@ export class Renderer {
 
   // ------------------------------------------------------------- per frame
 
+  setAim(pitch: number) {
+    this.myAim = pitch;
+  }
+
+  private buildAimFx() {
+    const add = { transparent: true, depthWrite: false, fog: false } as const;
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 0.5, ...add });
+    const beamGeo = new THREE.CylinderGeometry(0.028, 0.028, 1, 8, 1, true);
+    beamGeo.rotateX(Math.PI / 2);
+    beamGeo.translate(0, 0, 0.5); // runs from the muzzle (z = 0) to z = 1, stretched to length
+    const beam = new THREE.Mesh(beamGeo, beamMat);
+    const dotMat = new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 0.9, side: THREE.DoubleSide, ...add });
+    const dot = new THREE.Mesh(new THREE.RingGeometry(0.07, 0.13, 24), dotMat);
+    dot.add(new THREE.Mesh(new THREE.CircleGeometry(0.03, 12), dotMat));
+    const lockMat = new THREE.MeshBasicMaterial({ color: 0xff4d5e, opacity: 0.95, side: THREE.DoubleSide, ...add });
+    const lock = new THREE.Group();
+    for (let i = 0; i < 4; i++) {
+      // four corner brackets round the target
+      const arc = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, 12, 1, i * (Math.PI / 2) + 0.25, Math.PI / 2 - 0.5), lockMat);
+      lock.add(arc);
+    }
+    for (const o of [beam, dot, lock]) {
+      o.renderOrder = 10;
+      o.visible = false;
+      this.scene.add(o);
+    }
+    this.aimFx = { beam, dot, lock, beamMat, dotMat, lockMat };
+  }
+
+  private updateAim(view: GameView, me: PlayerView | undefined) {
+    if (!this.aimFx) this.buildAimFx();
+    const fx = this.aimFx!;
+    const show = !!me && me.alive && !me.hidden && !me.carrying && me.turret === null && !me.airborne && !me.zombie && view.phase !== 'ended';
+    fx.beam.visible = fx.dot.visible = fx.lock.visible = false;
+    if (!show || !me) return;
+    const w = weaponOf(me.weapon);
+    const pitch = this.myAim;
+    const tint = new THREE.Color(w.color ?? TEAM_COLORS[me.team].glowHex);
+    // muzzle (or chest height if the gun isn't showing)
+    const from = new THREE.Vector3();
+    const av = this.avatars.get(me.id)?.av;
+    if (!av?.muzzleWorld(from)) from.set(me.x + me.fx * 0.5, me.y + MUZZLE_H, me.z + me.fz * 0.5);
+    const legal = (o: PlayerView) =>
+      w.freeze > 0 || view.mode === 'koth' || view.mode === 'zombies' || o.carrying !== null || o.turret !== null || (me.team === 'red' ? o.x < 0 : o.x > 0);
+    const target = aimPick(me, pitch, view.players, w.range, w.assistDeg, legal);
+    const to = new THREE.Vector3();
+    if (target) {
+      to.set(target.x, target.y + MUZZLE_H, target.z);
+      fx.lock.visible = true;
+      fx.lock.position.copy(to);
+      fx.lock.quaternion.copy(this.camera.quaternion);
+      fx.lock.rotateZ(this.time * 1.5);
+      const pulse = 1 + Math.sin(this.time * 10) * 0.06;
+      fx.lock.scale.setScalar(pulse);
+      fx.lockMat.color.set(legal(target) ? 0xff4d5e : 0xffb347);
+    } else {
+      const e = aimEnd(me.x, me.y + MUZZLE_H, me.z, me.fx, me.fz, pitch, w.range);
+      to.set(e.x, e.y, e.z);
+      fx.dot.visible = true;
+      fx.dot.position.copy(to);
+      fx.dot.quaternion.copy(this.camera.quaternion);
+      // stays about the same size on screen however far away it lands
+      fx.dot.scale.setScalar(Math.max(1, this.camera.position.distanceTo(to) * 0.13));
+      fx.dotMat.color.copy(tint).lerp(new THREE.Color(0xffffff), 0.5);
+      fx.dotMat.opacity = e.hit ? 1 : 0.7;
+    }
+    const len = from.distanceTo(to);
+    if (len > 0.3) {
+      fx.beam.visible = true;
+      fx.beam.position.copy(from);
+      fx.beam.lookAt(to);
+      fx.beam.scale.set(1, 1, len);
+      fx.beamMat.color.copy(target ? fx.lockMat.color : tint).lerp(new THREE.Color(0xffffff), 0.25);
+      fx.beamMat.opacity = target ? 0.8 : 0.6;
+    }
+  }
+
   update(view: GameView, dt: number) {
     if (this.disposed) return;
     this.time += dt;
@@ -3789,7 +3871,7 @@ export class Renderer {
       entry.seen = true;
       const isMe = p.id === this.myId;
       const friendlyDecoy = !!p.decoy;
-      entry.av.update(p, dt, t, {
+      entry.av.update(isMe && !p.zombie ? { ...p, aim: this.myAim } : p, dt, t, {
         viewer: view.viewer,
         celebrate: celebrateTeam === p.team,
         showLabel: !(isMe && this.rig.mode === 'chase') && !p.zombie,
@@ -3821,6 +3903,7 @@ export class Renderer {
 
     // King of the Hill zone
     this.updateHill(view, dt);
+    this.updateAim(view, me);
 
     // Cores (Capture the Flag only)
     const ctf = !view.mode || view.mode === 'ctf';
@@ -4140,14 +4223,17 @@ export class Renderer {
       const dist = portrait ? 9.5 : 7.5;
       const back = Math.cos(this.rig.pitch) * dist;
       const up = Math.sin(this.rig.pitch) * dist;
-      const goal = new THREE.Vector3(this.camTarget.x - f.x * back, Math.max(0.6, this.camTarget.y + up), this.camTarget.z - f.z * back);
+      // never below the floor you're standing on (a low camera is how you aim up)
+      const goal = new THREE.Vector3(this.camTarget.x - f.x * back, Math.max(0.6, this.camTarget.y - 0.8, this.camTarget.y + up), this.camTarget.z - f.z * back);
       this.camera.position.lerp(goal, 1 - Math.exp(-dt * 20));
       if (this.shake > 0) {
         this.shake = Math.max(0, this.shake - dt * 1.5);
         this.camera.position.x += (Math.random() - 0.5) * this.shake * 0.5;
         this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.5;
       }
-      this.camera.lookAt(this.camTarget.x + f.x * 3, this.camTarget.y + 0.2, this.camTarget.z + f.z * 3);
+      // aiming up: look up with the gun so you can see what you're shooting at
+      const lift = Math.max(0, this.myAim) * 7;
+      this.camera.lookAt(this.camTarget.x + f.x * 3, this.camTarget.y + 0.2 + lift, this.camTarget.z + f.z * 3);
       return;
     }
     if (me) this.camTarget.lerp(new THREE.Vector3(me.x, Math.max(me.y, -3), me.z), 1 - Math.exp(-dt * (me.alive ? 10 : 2)));
