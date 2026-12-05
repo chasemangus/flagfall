@@ -27,5 +27,8 @@
   "props/sky-island.glb": "/_blob/4ca2cecd05fae975a30d7e0266b7150e",
   "props/sky-pine.glb": "/_blob/9381bc032dd6a346bbec0b9c9d2ade43",
   "props/neon-crystal.glb": "/_blob/e8a654826e3f11e2d61182541ce7a745",
-  "props/neon-coolant.glb": "/_blob/869957ca3624101e8c21f009b7c1f9c2"
+  "props/neon-coolant.glb": "/_blob/869957ca3624101e8c21f009b7c1f9c2",
+  "props/power-speed.glb": "/_blob/313e69665ec72a13eca4bdc28b0327ad",
+  "props/power-shield.glb": "/_blob/ed3110997e26a42549886ba91971a275",
+  "props/power-charge.glb": "/_blob/89e4a726c7a49f591f0de911ff3f089f"
 }

@@ -3444,10 +3444,40 @@ export class Renderer {
       );
       disc.rotation.x = -Math.PI / 2;
       disc.position.y = -0.98;
-      g.add(m, disc);
+      // a glowing pad ring and a soft column of light, so pickups read from across the map
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.7, 0.86, 40),
+        new THREE.MeshBasicMaterial({ color: cols[p.kind], transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = -0.97;
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.62, 0.78, 2.2, 24, 1, true),
+        new THREE.MeshBasicMaterial({ color: cols[p.kind], transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+      );
+      shaft.position.y = 0.1;
+      g.add(m, disc, ring, shaft);
       g.position.set(p.x, baseY + 1, p.z);
       this.scene.add(g);
       this.powerups.set(i + 1, g);
+      // the realistic pickup (energy cell / shield emitter / plasma core) replaces the gem once loaded
+      void loadProp(`power-${p.kind}`).then((pm) => {
+        if (!pm || this.disposed) return;
+        const mat = (pm.material as THREE.MeshStandardMaterial).clone();
+        if (mat.map) {
+          // its glowing parts light up (the texture doubles as the glow map)
+          mat.emissive = new THREE.Color(0xffffff);
+          mat.emissiveMap = mat.map;
+          mat.emissiveIntensity = 0.45;
+        }
+        const real = new THREE.Mesh(pm.geometry, mat);
+        const h = 1.25;
+        real.scale.setScalar(h);
+        real.position.y = -h / 2;
+        real.castShadow = true;
+        m.geometry = new THREE.BufferGeometry(); // hide the placeholder gem, keep its spin / bob
+        m.add(real);
+      });
     });
   }
 
@@ -4016,7 +4046,7 @@ export class Renderer {
       g.visible = pu.active;
       const gem = g.getObjectByName('gem');
       if (gem) {
-        gem.rotation.y += dt * 2;
+        gem.rotation.y += dt * 1.2;
         gem.position.y = Math.sin(t * 2.5 + pu.id) * 0.15;
       }
     }
