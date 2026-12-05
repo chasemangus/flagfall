@@ -6,7 +6,7 @@
 // Zombies are driven here, inside the deterministic simulation: a breadth-first "flow field" over
 // the ground floor (rebuilt twice a second) points every zombie down the shortest path to the
 // nearest survivor; when a deck is involved they take a real route up the ramps (bots' A*).
-import { HALF_D, HALF_W, MAP_ID, RAMPS, TOWERS } from '../constants';
+import { HALF_D, HALF_W, MAP_KEY, RAMPS, TOWERS } from '../constants';
 import { groundColliders, inLava, onGround, rampLow } from '../levels';
 import type { GameEvent, GameState, Level, Player, Ramp, ZombieKind, ZombieWaves } from '../types';
 import { findPath, type Waypoint } from '../bots';
@@ -63,7 +63,7 @@ function buildGrid(): Grid {
   const gd = Math.round((HALF_D * 2) / CELL);
   const blocked = new Uint8Array(gw * gd);
   const solids = groundColliders([]);
-  const g: Grid = { map: MAP_ID, gw, gd, blocked, spawns: [], mouths: [] };
+  const g: Grid = { map: MAP_KEY, gw, gd, blocked, spawns: [], mouths: [] };
   for (let i = 0; i < gw * gd; i++) {
     const { x, z } = centerOf(g, i);
     const hit =
@@ -97,7 +97,7 @@ function buildGrid(): Grid {
 }
 
 function ensureGrid(): Grid {
-  if (!grid || grid.map !== MAP_ID) grid = buildGrid();
+  if (!grid || grid.map !== MAP_KEY) grid = buildGrid();
   return grid;
 }
 
@@ -143,7 +143,7 @@ function buildFlow(s: GameState, g: Grid) {
       }
     }
   }
-  flow = { map: MAP_ID, at: s.time, dist };
+  flow = { map: MAP_KEY, at: s.time, dist };
 }
 
 // ---------------------------------------------------------------- routes across floors
@@ -287,7 +287,7 @@ export function zombiesPre(s: GameState, api: ZombieApi) {
     }
   }
   // steering (the flow field is rebuilt twice a second)
-  if (!flow || flow.map !== MAP_ID || s.time - flow.at >= 0.5 || s.time < flow.at) buildFlow(s, g);
+  if (!flow || flow.map !== MAP_KEY || s.time - flow.at >= 0.5 || s.time < flow.at) buildFlow(s, g);
   for (const z of zombies) {
     if (!z.alive) continue;
     // stuck somewhere (cornered on a deck, wedged in scenery)? sink and rise again at a spawn spot

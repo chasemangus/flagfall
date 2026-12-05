@@ -34,6 +34,20 @@ export const METRO_BUILDINGS: (Rect & { kind: 'office' | 'apartment' | 'shop'; t
   ...lr({ x: -49, z: 13.5, hw: 7, hd: 6, kind: 'apartment' as const, top: 2 as Level }),
 ];
 /** The team bases sit in two opposite corners of the city (red south-west, blue north-east). */
+/** Zombie Survival fort round the squad base (0, -17.5): sandbag walls on all four sides with
+ *  a wide gap in the middle of the north and south walls and open corners, plus the command post
+ *  in the middle. Drawn by the client's Metro scenery. */
+const ZB = { x: 0, z: -17.5 };
+export const METRO_FORT: Rect[] = [
+  { x: ZB.x - 6.2, z: ZB.z, hw: 0.5, hd: 2.4 },
+  { x: ZB.x + 6.2, z: ZB.z, hw: 0.5, hd: 2.4 },
+  { x: ZB.x - 3.9, z: ZB.z - 6.2, hw: 1.5, hd: 0.5 },
+  { x: ZB.x + 3.9, z: ZB.z - 6.2, hw: 1.5, hd: 0.5 },
+  { x: ZB.x - 3.9, z: ZB.z + 6.2, hw: 1.5, hd: 0.5 },
+  { x: ZB.x + 3.9, z: ZB.z + 6.2, hw: 1.5, hd: 0.5 },
+  { x: ZB.x, z: ZB.z, hw: 0.9, hd: 0.9 }, // command post
+];
+
 export const METRO_BASES = { red: { x: -75, z: 49 }, blue: { x: 75, z: -49 } };
 
 // ---- City Hall: the grand stone hall at the head of the park, built true to its proportions (its
@@ -130,6 +144,7 @@ export const METRO: MapDef = {
   base: METRO_BASES,
   // Zombie Survival: the squad holds the plaza between the fountain and City Hall
   zombieBase: { x: 0, z: -17.5 },
+  zombieCover: METRO_FORT,
   lanes: [],
   // parked cars + the pond (its stone rim keeps you out; you can shoot across)
   walls: [...METRO_PARKED.map(({ x, z, hw, hd }) => ({ x, z, hw, hd })), ...lr(METRO_POND)],

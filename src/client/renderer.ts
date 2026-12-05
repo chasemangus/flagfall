@@ -600,8 +600,8 @@ export class Renderer {
     g.lineTo(TW / 2, TH);
     g.stroke();
     g.setLineDash([]);
-    // hazard rings around each base
-    for (const team of ['red', 'blue'] as Team[]) {
+    // hazard rings around each base (Zombie Survival's outpost paints its own)
+    for (const team of (MAP_MODE === 'zombies' ? [] : ['red', 'blue']) as Team[]) {
       const bx = W2P(BASE_POS[team].x);
       const bz = Z2P(BASE_POS[team].z);
       g.save();
@@ -928,102 +928,209 @@ export class Renderer {
     }
   }
 
-  /** Zombie Survival's squad base: a fortified plaza you can't miss, with a tall beacon, a ring
-   *  of glowing barricade posts, a pulsing ring on the ground and a floating DEFEND sign. */
-  private defend: { ring: THREE.Mesh; sign: THREE.Sprite; holo: THREE.Mesh; beam: THREE.Mesh; x: number; z: number; centre: THREE.Material[] } | null = null;
+  /** Zombie Survival's squad base: a sandbagged survivor outpost round a radio command post,
+   *  lit by tripod floodlights, with a hazard-striped ring on the ground. A tall light beam and a
+   *  DEFEND sign show the way from across the map and fade out once you're there. */
+  private defend: {
+    ring: THREE.Mesh;
+    sign: THREE.Sprite;
+    beam: THREE.Mesh;
+    x: number;
+    z: number;
+    beacon: THREE.Mesh | null;
+    beaconLight: THREE.PointLight | null;
+    post: THREE.Material | null;
+  } | null = null;
   private buildDefendPoint(x: number, z: number) {
-    const R = 6.5;
-    const gold = 0xffc83d;
-    const red = TEAM_COLORS.red.hex;
+    const R = 6.9;
+    const amber = 0xffb02e;
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     this.scene.add(g);
-    // floor: warm glowing disc, double rim and hazard ticks
-    const disc = new THREE.Mesh(
-      new THREE.CircleGeometry(R, 64),
-      new THREE.MeshBasicMaterial({ color: red, transparent: true, opacity: 0.16, depthWrite: false }),
-    );
-    disc.rotation.x = -Math.PI / 2;
-    disc.position.y = 0.02;
-    g.add(disc);
-    for (const [r0, r1, col] of [[R - 0.45, R, gold], [R - 1.1, R - 0.85, red]] as const) {
-      const rim = new THREE.Mesh(
-        new THREE.RingGeometry(r0, r1, 72),
-        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.95, depthWrite: false }),
-      );
-      rim.rotation.x = -Math.PI / 2;
-      rim.position.y = 0.03;
-      g.add(rim);
-    }
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(R - 0.2, R + 0.25, 72),
-      new THREE.MeshBasicMaterial({ color: gold, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }),
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.04;
-    g.add(ring);
-    // barricade posts round the edge (scenery only: they don't block anyone)
-    const postGeo = new THREE.CylinderGeometry(0.16, 0.2, 1.1, 10);
-    const capGeo = new THREE.SphereGeometry(0.2, 12, 8);
-    const postMat = std(0x2a2f3a, { metalness: 0.6, roughness: 0.4 });
-    const capMat = new THREE.MeshBasicMaterial({ color: gold });
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const post = new THREE.Mesh(postGeo, postMat);
-      post.position.set(Math.cos(a) * (R + 0.1), 0.55, Math.sin(a) * (R + 0.1));
-      g.add(post);
-      const cap = new THREE.Mesh(capGeo, capMat);
-      cap.position.set(post.position.x, 1.2, post.position.z);
-      g.add(cap);
-    }
-    // centre: a squad beacon on a plinth
-    const plinthMat = std(0x262c3c, { emissive: red, emissiveIntensity: 0.3, transparent: true });
-    const mastMat = std(0x3a4152, { metalness: 0.7, roughness: 0.3, transparent: true });
-    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.6, 0.6, 32), plinthMat);
-    plinth.position.y = 0.3;
-    g.add(plinth);
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 3.4, 12), mastMat);
-    mast.position.y = 2.3;
-    g.add(mast);
-    const holo = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.75, 0),
-      new THREE.MeshBasicMaterial({ color: gold, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
-    );
-    holo.position.y = 4.4;
-    g.add(holo);
-    const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.1, 1.1, 40, 24, 1, true),
-      new THREE.MeshBasicMaterial({ color: gold, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
-    );
-    beam.position.y = 20;
-    g.add(beam);
-    // floating DEFEND sign (always faces the camera)
+    const d: NonNullable<Renderer['defend']> = { ring: null!, sign: null!, beam: null!, x, z, beacon: null, beaconLight: null, post: null };
+    // ground: a worn painted hazard ring (yellow and black chevrons) round a darker pad
     const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 160;
+    c.width = c.height = 1024;
     const k = c.getContext('2d')!;
-    k.fillStyle = 'rgba(20,12,16,0.78)';
+    const C = 512;
+    k.fillStyle = 'rgba(30,26,22,0.32)';
     k.beginPath();
-    k.roundRect(8, 8, 496, 144, 36);
+    k.arc(C, C, 500, 0, Math.PI * 2);
     k.fill();
+    const segs = 48;
+    for (let i = 0; i < segs; i++) {
+      k.fillStyle = i % 2 ? 'rgba(20,20,20,0.9)' : 'rgba(240,190,40,0.92)';
+      k.beginPath();
+      k.arc(C, C, 500, (i / segs) * Math.PI * 2, ((i + 1) / segs) * Math.PI * 2);
+      k.arc(C, C, 452, ((i + 1) / segs) * Math.PI * 2 - 0.05, (i / segs) * Math.PI * 2 - 0.05, true);
+      k.closePath();
+      k.fill();
+    }
+    k.strokeStyle = 'rgba(240,190,40,0.55)';
     k.lineWidth = 8;
-    k.strokeStyle = '#ffc83d';
+    k.beginPath();
+    k.arc(C, C, 120, 0, Math.PI * 2);
     k.stroke();
-    k.font = '900 84px system-ui, sans-serif';
-    k.textAlign = 'center';
-    k.textBaseline = 'middle';
-    k.fillStyle = '#ffd86a';
-    k.fillText('DEFEND', 256, 84);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-    sign.scale.set(4.2, 1.3, 1);
-    sign.position.y = 6.3;
-    g.add(sign);
-    const light = new THREE.PointLight(gold, 60, 18, 2);
-    light.position.y = 3.5;
-    g.add(light);
-    this.defend = { ring, sign, holo, beam, x, z, centre: [plinthMat, mastMat] };
+    // scuffs so the paint reads as old
+    for (let i = 0; i < 900; i++) {
+      k.fillStyle = `rgba(150,140,120,${Math.random() * 0.25})`;
+      const a = Math.random() * Math.PI * 2;
+      const r = 440 + Math.random() * 70;
+      k.fillRect(C + Math.cos(a) * r, C + Math.sin(a) * r, 3 + Math.random() * 10, 2 + Math.random() * 4);
+    }
+    const gtex = new THREE.CanvasTexture(c);
+    gtex.colorSpace = THREE.SRGBColorSpace;
+    gtex.anisotropy = 4;
+    const decal = new THREE.Mesh(
+      new THREE.PlaneGeometry(R * 2, R * 2),
+      new THREE.MeshStandardMaterial({ map: gtex, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 }),
+    );
+    decal.rotation.x = -Math.PI / 2;
+    decal.position.y = 0.025;
+    decal.receiveShadow = this.shadows;
+    g.add(decal);
+    // a soft amber pulse running out from the ring (just enough to catch the eye)
+    d.ring = new THREE.Mesh(
+      new THREE.RingGeometry(R - 0.25, R, 96),
+      new THREE.MeshBasicMaterial({ color: amber, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    d.ring.rotation.x = -Math.PI / 2;
+    d.ring.position.y = 0.035;
+    g.add(d.ring);
+    // far-off guide: a slim light beam and the DEFEND sign
+    d.beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.5, 0.9, 46, 20, 1, true),
+      new THREE.MeshBasicMaterial({ color: amber, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    d.beam.position.y = 23;
+    g.add(d.beam);
+    const sc = document.createElement('canvas');
+    sc.width = 512;
+    sc.height = 150;
+    const sk = sc.getContext('2d')!;
+    sk.fillStyle = 'rgba(16,14,12,0.82)';
+    sk.beginPath();
+    sk.roundRect(6, 6, 500, 138, 22);
+    sk.fill();
+    for (let i = -2; i < 14; i++) {
+      sk.fillStyle = i % 2 ? '#1b1b1b' : '#f0be28';
+      sk.beginPath();
+      sk.moveTo(20 + i * 40, 6);
+      sk.lineTo(40 + i * 40, 6);
+      sk.lineTo(20 + i * 40, 26);
+      sk.lineTo(0 + i * 40, 26);
+      sk.fill();
+      sk.beginPath();
+      sk.moveTo(20 + i * 40, 124);
+      sk.lineTo(40 + i * 40, 124);
+      sk.lineTo(20 + i * 40, 144);
+      sk.lineTo(0 + i * 40, 144);
+      sk.fill();
+    }
+    sk.font = '900 74px system-ui, sans-serif';
+    sk.textAlign = 'center';
+    sk.textBaseline = 'middle';
+    sk.fillStyle = '#ffd25a';
+    sk.fillText('DEFEND', 256, 78);
+    const stex = new THREE.CanvasTexture(sc);
+    stex.colorSpace = THREE.SRGBColorSpace;
+    d.sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: stex, transparent: true, depthWrite: false }));
+    d.sign.scale.set(4, 1.17, 1);
+    d.sign.position.y = 7;
+    g.add(d.sign);
+    this.defend = d;
+
+    // sandbag walls along the fort's cover (the middle square is the command post)
+    const cover = (MAP_DEF.zombieCover ?? []).map((w) => ({ ...w, x: w.x - x, z: w.z - z }));
+    const walls = cover.filter((w) => !(Math.abs(w.x) < 0.01 && Math.abs(w.z) < 0.01));
+    const postRect = cover.find((w) => Math.abs(w.x) < 0.01 && Math.abs(w.z) < 0.01);
+    void loadProp('zbase-sandbags').then((pm) => {
+      if (!pm || this.disposed) return;
+      for (const w of walls) {
+        const along = w.hw >= w.hd ? 'x' : 'z';
+        const L = 2 * Math.max(w.hw, w.hd);
+        const n = Math.max(1, Math.round(L / 2.3));
+        const seg = L / n;
+        for (let i = 0; i < n; i++) {
+          const off = -L / 2 + seg * (i + 0.5);
+          const m = new THREE.Mesh(pm.geometry, pm.material);
+          const b = pm.geometry.boundingBox!;
+          const sx = b.max.x - b.min.x;
+          const sz = b.max.z - b.min.z;
+          // the model runs along x; a little overlap hides the seams
+          m.scale.set((seg + 0.25) / sx, 1.15, (2 * Math.min(w.hw, w.hd) + 0.1) / sz);
+          m.rotation.y = along === 'x' ? 0 : Math.PI / 2;
+          m.position.set(along === 'x' ? w.x + off : w.x, 0, along === 'x' ? w.z : w.z + off);
+          m.castShadow = m.receiveShadow = this.shadows;
+          g.add(m);
+        }
+      }
+    });
+    if (postRect) {
+      void loadProp('zbase-command').then((pm) => {
+        if (!pm || this.disposed) return;
+        const mat = (pm.material as THREE.Material).clone();
+        mat.transparent = true;
+        const m = new THREE.Mesh(pm.geometry, mat);
+        const size = 2 * Math.max(postRect.hw, postRect.hd) + 0.15;
+        const h = size / pm.width;
+        m.scale.setScalar(h);
+        m.rotation.y = Math.PI; // the radio faces south, toward the fountain
+        m.castShadow = m.receiveShadow = this.shadows;
+        g.add(m);
+        d.post = mat;
+        // the red emergency beacon sits on the antenna: find the model's highest point
+        const pos = pm.geometry.attributes.position;
+        let tx = 0;
+        let tz = 0;
+        let cnt = 0;
+        for (let i = 0; i < pos.count; i++)
+          if (pos.getY(i) > 0.96) {
+            tx += pos.getX(i);
+            tz += pos.getZ(i);
+            cnt++;
+          }
+        if (cnt) {
+          tx /= cnt;
+          tz /= cnt;
+        }
+        const top = new THREE.Vector3(tx * h, h * 0.95, tz * h).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+        d.beacon = new THREE.Mesh(
+          new THREE.SphereGeometry(0.14, 14, 10),
+          new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+        );
+        d.beacon.position.copy(top);
+        d.beacon.scale.setScalar(1.6);
+        g.add(d.beacon);
+        d.beaconLight = new THREE.PointLight(0xff3020, 0, 9, 2);
+        d.beaconLight.position.copy(top);
+        g.add(d.beaconLight);
+      });
+    }
+    // tripod floodlights in the open corners, lighting the inside of the fort
+    const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => ({ x: sx * (R - 0.6), z: sz * (R - 0.6) }));
+    void loadProp('zbase-floodlight').then((pm) => {
+      if (!pm || this.disposed) return;
+      for (const p of corners) {
+        const m = new THREE.Mesh(pm.geometry, pm.material);
+        m.scale.setScalar(2.7);
+        // lamps face the middle (the model's lamps face +z)
+        m.rotation.y = Math.atan2(-p.x, -p.z);
+        m.position.set(p.x, 0, p.z);
+        m.castShadow = this.shadows;
+        g.add(m);
+      }
+    });
+    for (const [i, p] of corners.entries()) {
+      if (i % 2) continue; // two real lights are plenty; the lamps all glow
+      const spot = new THREE.SpotLight(0xfff1d6, 70, 22, 0.75, 0.6, 1.6);
+      spot.position.set(p.x, 2.7, p.z);
+      spot.target.position.set(-p.x * 0.3, 0, -p.z * 0.3);
+      g.add(spot, spot.target);
+    }
+    const fill = new THREE.PointLight(amber, 25, 14, 2);
+    fill.position.y = 3;
+    g.add(fill);
   }
 
   // ------------------------------------------------------------- themed terrain
@@ -3032,7 +3139,7 @@ export class Renderer {
     }
 
     // Base halos
-    for (const team of ['red', 'blue'] as Team[]) {
+    for (const team of (MAP_MODE === 'zombies' ? [] : ['red', 'blue']) as Team[]) {
       const b = BASE_POS[team];
       const col = TEAM_COLORS[team].hex;
       const ringA = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.1, 8, 64), std(col, { emissive: col, emissiveIntensity: 1.6 }));
@@ -3399,7 +3506,7 @@ export class Renderer {
     }
 
     // Pulsing base pads
-    for (const team of ['red', 'blue'] as Team[]) {
+    for (const team of (MAP_MODE === 'zombies' ? [] : ['red', 'blue']) as Team[]) {
       const b = BASE_POS[team];
       const pulse = new THREE.Mesh(
         new THREE.RingGeometry(0.5, 0.75, 48),
@@ -4005,20 +4112,37 @@ export class Renderer {
     const t = this.time;
     if (this.defend) {
       const d = this.defend;
-      const pulse = (t * 0.8) % 1;
-      d.ring.scale.setScalar(1 + pulse * 0.35);
-      (d.ring.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - pulse);
-      d.holo.rotation.y = t * 1.6;
-      d.holo.position.y = 4.4 + Math.sin(t * 2) * 0.2;
-      d.sign.position.y = 6.3 + Math.sin(t * 2) * 0.15;
-      // the beacon fades out when the camera is close, so it never blocks your view of the fight
-      const near = Math.min(1, Math.max(0, (Math.hypot(this.camera.position.x - d.x, this.camera.position.z - d.z) - 6) / 8));
-      (d.beam.material as THREE.MeshBasicMaterial).opacity = (0.13 + Math.sin(t * 3) * 0.04) * near;
-      (d.holo.material as THREE.MeshBasicMaterial).opacity = 0.85 * near;
+      const pulse = (t * 0.5) % 1;
+      d.ring.scale.setScalar(1 + pulse * 0.25);
+      (d.ring.material as THREE.MeshBasicMaterial).opacity = 0.45 * (1 - pulse);
+      d.sign.position.y = 7 + Math.sin(t * 1.5) * 0.12;
+      // the guide fades out when the camera is close, so it never blocks your view of the fight
+      const cd = Math.hypot(this.camera.position.x - d.x, this.camera.position.z - d.z);
+      const near = Math.min(1, Math.max(0, (cd - 7) / 9));
+      (d.beam.material as THREE.MeshBasicMaterial).opacity = (0.1 + Math.sin(t * 2.4) * 0.03) * near;
       (d.sign.material as THREE.SpriteMaterial).opacity = near;
-      for (const m of d.centre) {
-        m.opacity = 0.15 + 0.85 * near;
-        m.depthWrite = near > 0.9;
+      if (d.post) {
+        // see-through when it stands between the camera and you (or the camera is right on it)
+        const me0 = view.players.find((p) => p.id === this.myId);
+        let block = cd;
+        if (me0) {
+          const ax = this.camera.position.x;
+          const az = this.camera.position.z;
+          const bx = me0.x - ax;
+          const bz = me0.z - az;
+          const len2 = bx * bx + bz * bz || 1;
+          const u = Math.max(0, Math.min(1, ((d.x - ax) * bx + (d.z - az) * bz) / len2));
+          block = Math.hypot(ax + bx * u - d.x, az + bz * u - d.z);
+        }
+        const k = Math.min(1, Math.max(0.2, (block - 1.2) / 1.3));
+        d.post.opacity = k;
+        d.post.depthWrite = k > 0.95;
+      }
+      if (d.beacon && d.beaconLight) {
+        // a rotating emergency light: two quick flashes a second
+        const f = Math.max(0, Math.sin(t * 9));
+        (d.beacon.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.65 * f;
+        d.beaconLight.intensity = 6 * f;
       }
     }
     const me = view.players.find((p) => p.id === this.myId);

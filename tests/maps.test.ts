@@ -180,8 +180,17 @@ for (const id of MAP_IDS) {
       const zb = def.zombieBase!;
       assert.ok(groundClear(zb.x, zb.z, 3), `zombie base at ${zb.x},${zb.z} is blocked`);
       for (const p of JUMP_PADS) assert.ok(Math.hypot(zb.x - p.x, zb.z - p.z) > 5, `zombie base too close to jump pad ${p.id}`);
+      for (const w of def.zombieCover ?? []) {
+        for (const p of JUMP_PADS) assert.ok(!inRect(p.x, p.z, grow(w, 2)), `fort wall at ${w.x},${w.z} on jump pad ${p.id}`);
+        for (const o of [...WALLS, ...PILLARS]) assert.ok(!overlaps(grow(w, 1), o), `fort wall at ${w.x},${w.z} hits scenery at ${o.x},${o.z}`);
+      }
       useMap(id, 'zombies');
       assert.deepEqual(BASE_POS.red, zb);
+      for (const n of [1, 2, 4, 6, 8])
+        for (let i = 0; i < n; i++) {
+          const sp = spawnPoint('red', i, n);
+          assert.ok(groundClear(sp.x, sp.z, 0.6), `squad spawn ${i + 1}/${n} at ${sp.x.toFixed(1)},${sp.z.toFixed(1)} is blocked`);
+        }
       useMap(id, 'ctf');
       assert.notDeepEqual(BASE_POS.red, zb);
     });

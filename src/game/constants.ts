@@ -179,6 +179,8 @@ export type { CoreSpot, TurretDef, Circle, JumpPad, LaserGate, WarpPair, MapDef,
 export let MAP_ID: MapId = DEFAULT_MAP;
 /** Mode the active map data was set up for (Zombie Survival can move the squad's base). */
 export let MAP_MODE: string = 'ctf';
+/** Cache key for anything built from the active map data (the map plus the mode's extras). */
+export let MAP_KEY: string = DEFAULT_MAP;
 export let MAP_DEF: MapDef = MAPS[DEFAULT_MAP];
 export let HALF_W = MAP_DEF.halfW;
 export let HALF_D = MAP_DEF.halfD;
@@ -214,7 +216,9 @@ export function useMap(id: string | undefined, mode?: string): MapDef {
   HALF_D = def.halfD;
   // Zombie Survival: the whole squad is red, so its base can sit somewhere central
   BASE_POS = m === 'zombies' && def.zombieBase ? { red: def.zombieBase, blue: def.base.blue } : def.base;
-  WALLS = def.walls;
+  // Zombie Survival: the squad base's own cover (sandbag walls, the command post)
+  WALLS = m === 'zombies' && def.zombieCover ? def.walls.concat(def.zombieCover) : def.walls;
+  MAP_KEY = m === 'zombies' ? `${def.id}:zombies` : def.id;
   PLATFORMS = def.platforms;
   RAMPS = def.ramps;
   PILLARS = def.pillars;

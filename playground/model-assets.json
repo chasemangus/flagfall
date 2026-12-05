@@ -42,5 +42,8 @@
   "props/city-fountain.glb": "/_blob/a57a5c16df4c01eea1a62b55ec87f962",
   "props/city-gazebo.glb": "/_blob/6ea074af3d5b8ce1b7e261d5d4f22ddc",
   "props/city-playground.glb": "/_blob/1448f75b2059a5a7e845685601fb644d",
-  "props/city-streetlamp.glb": "/_blob/7de1f79d2368d9285d331cbe561d7e80"
+  "props/city-streetlamp.glb": "/_blob/7de1f79d2368d9285d331cbe561d7e80",
+  "props/zbase-sandbags.glb": "/_blob/dbfa8b777952ed36ccb2b854a986cca1",
+  "props/zbase-command.glb": "/_blob/ecca69e4f9d9198c896d5724564ab6ac",
+  "props/zbase-floodlight.glb": "/_blob/14d7418661a110cb61e76bd7903de5e9"
 }

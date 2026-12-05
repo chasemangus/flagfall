@@ -78,6 +78,8 @@ export interface MapDef {
   halfD: number;
   /** Zombie Survival only: where the squad's (red) base sits instead of base.red. */
   zombieBase?: { x: number; z: number };
+  /** Zombie Survival only: low cover walls round the squad base (added to walls in that mode). */
+  zombieCover?: Rect[];
   base: Record<Team, { x: number; z: number }>;
   /** Ground-floor cover (solid on the ground floor). */
   walls: Rect[];

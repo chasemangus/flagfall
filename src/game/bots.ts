@@ -12,7 +12,7 @@ import {
   WARP_RADIUS,
   HALF_D,
   HALF_W,
-  MAP_ID,
+  MAP_KEY,
   PILLARS,
   PLAYER_RADIUS,
   RAMPS,
@@ -79,7 +79,7 @@ const toCell = (x: number, z: number) => {
 const cellCenter = (i: number) => ({ x: -HALF_W + ((i % GW) + 0.5) * CELL, z: -HALF_D + (Math.floor(i / GW) + 0.5) * CELL });
 
 function buildNav(): Nav {
-  const cached = navByMap.get(MAP_ID);
+  const cached = navByMap.get(MAP_KEY);
   if (cached) {
     nav = cached.nav;
     GW = cached.gw;
@@ -172,7 +172,7 @@ function buildNav(): Nav {
   }
   nav = { blocked, links, anchor, deck, portals };
   if (ISLANDS.length) nav.landmarks = buildLandmarks(nav);
-  navByMap.set(MAP_ID, { nav, gw: GW, gd: GD });
+  navByMap.set(MAP_KEY, { nav, gw: GW, gd: GD });
   return nav;
 }
 
