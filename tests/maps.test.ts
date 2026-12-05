@@ -71,7 +71,8 @@ function groundClear(x: number, z: number, m: number) {
 /** Has a 180°-rotated twin in the list (for fairness). */
 let MIRROR = false; // the current map pairs its halves across x = 0 instead of by 180° rotation
 function hasTwin<T extends { x: number; z: number }>(list: T[], item: T, same: (a: T, b: T) => boolean = () => true) {
-  return list.some((o) => Math.abs(o.x + item.x) < 1e-6 && Math.abs(MIRROR ? o.z - item.z : o.z + item.z) < 1e-6 && same(item, o));
+  // (a mirrored map's pieces may also pair by rotation, e.g. Metro City's corner bases)
+  return list.some((o) => Math.abs(o.x + item.x) < 1e-6 && (Math.abs(o.z + item.z) < 1e-6 || (MIRROR && Math.abs(o.z - item.z) < 1e-6)) && same(item, o));
 }
 
 console.log(`FLAGFALL map tests (${MAP_IDS.length} maps)`);
@@ -81,7 +82,7 @@ for (const id of MAP_IDS) {
   console.log(`\n${def.name} (${def.size}, ${def.halfW * 2} × ${def.halfD * 2} m)`);
 
   test('fair: every piece has a twin rotated 180° about the centre', () => {
-    assert.ok(Math.abs(BASE_POS.red.x + BASE_POS.blue.x) < 1e-6 && Math.abs(MIRROR ? BASE_POS.red.z - BASE_POS.blue.z : BASE_POS.red.z + BASE_POS.blue.z) < 1e-6, 'bases');
+    assert.ok(Math.abs(BASE_POS.red.x + BASE_POS.blue.x) < 1e-6 && (Math.abs(BASE_POS.red.z + BASE_POS.blue.z) < 1e-6 || (MIRROR && Math.abs(BASE_POS.red.z - BASE_POS.blue.z) < 1e-6)), 'bases');
     const sz = (a: Rect, b: Rect) => Math.abs(a.hw - b.hw) < 1e-6 && Math.abs(a.hd - b.hd) < 1e-6;
     for (const w of WALLS) assert.ok(hasTwin(WALLS, w, sz), `wall at ${w.x},${w.z}`);
     for (const w of LAVA) assert.ok(hasTwin(LAVA, w, sz), `lava at ${w.x},${w.z}`);

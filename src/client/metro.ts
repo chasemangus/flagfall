@@ -7,7 +7,7 @@ import { loadProp, type PropModel } from './models';
 import { tex } from './themes';
 import { HALF_D, HALF_W, MAP_DEF } from '../game/constants';
 import { carPose, routesOf } from '../game/traffic';
-import { METRO_BUILDINGS, METRO_FOUNTAIN, METRO_GAZEBOS, METRO_LAWNS, METRO_LOTS, METRO_OUTER, METRO_PARKED, METRO_POND, METRO_ROADS, METRO_TREES } from '../game/maps/metro';
+import { METRO_BUILDINGS, METRO_HALL, METRO_HALL_COLUMNS, METRO_HALL_WALLS, METRO_FOUNTAIN, METRO_GAZEBOS, METRO_LAWNS, METRO_LOTS, METRO_OUTER, METRO_PARKED, METRO_POND, METRO_ROADS, METRO_TREES } from '../game/maps/metro';
 import type { GameView, Rect } from '../game/types';
 
 type PhotoFn = (url: string, rx: number, ry: number) => THREE.Texture;
@@ -286,21 +286,179 @@ export class Metro {
     // fallback boxes stand in until the models arrive
     const concrete = new THREE.MeshStandardMaterial({ map: this.photo(tex('metro-concrete'), 4, 6), color: 0xc8c4bc, roughness: 0.9 });
     for (const b of METRO_BUILDINGS) {
-      const h = b.kind === 'office' ? 22 : b.kind === 'apartment' ? 19 : b.kind === 'shop' ? 7.6 : 6;
+      const h = b.kind === 'office' ? 22 : b.kind === 'apartment' ? 19 : 7.6;
       const box = new THREE.Mesh(new THREE.BoxGeometry(b.hw * 2, h, b.hd * 2), concrete);
       box.position.set(b.x, h / 2, b.z);
       box.castShadow = box.receiveShadow = this.shadows;
       this.group.add(box);
-      const name = b.kind === 'cityhall' ? 'city-cityhall' : `city-${b.kind}`;
       // fronts face the street: west-side blocks look east… the models' fronts are +z, so turn them
-      const yaw = b.kind === 'cityhall' ? 0 : b.x < 0 ? Math.PI / 2 : -Math.PI / 2;
-      this.load(name, (pm) => {
+      const yaw = b.x < 0 ? Math.PI / 2 : -Math.PI / 2;
+      this.load(`city-${b.kind}`, (pm) => {
         box.visible = false;
-        if (b.kind === 'cityhall') {
-          // the hall itself, roof just under the helipad deck (the domes poke above)
-          this.place(pm, b.x, b.z, b.hw * 2 + 0.4, b.hd * 2 + 0.4, 9.2, 0, -0.05);
-        } else this.place(pm, b.x, b.z, b.hw * 2, b.hd * 2, h, yaw);
+        this.place(pm, b.x, b.z, b.hw * 2, b.hd * 2, h, yaw);
       });
+    }
+    this.buildHall();
+  }
+
+  /** City Hall, built to walk into: stone walls with tall windows and doorways, a marble lobby
+   *  lit from the ceiling, two columns, and a columned portico with a pediment and front steps. */
+  private buildHall() {
+    const H = METRO_HALL;
+    const WALL_H = 6;
+    // one window bay of stone facade (repeats along each wall)
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 256;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#d6cfbf';
+    g.fillRect(0, 0, 128, 256);
+    g.strokeStyle = 'rgba(90,80,64,0.25)';
+    g.lineWidth = 1;
+    for (let y = 0; y < 256; y += 16) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(128, y);
+      g.stroke();
+      for (let x = (y / 16) % 2 ? 0 : 32; x < 128; x += 64) {
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x, y + 16);
+        g.stroke();
+      }
+    }
+    g.fillStyle = '#bfb6a2'; // cornice and string course
+    g.fillRect(0, 0, 128, 14);
+    g.fillRect(0, 124, 128, 8);
+    g.fillRect(0, 236, 128, 20);
+    const win = (x: number, y: number, w: number, h: number, arch: boolean) => {
+      g.fillStyle = '#9c927e';
+      g.fillRect(x - 4, y - 4, w + 8, h + 8);
+      const gr = g.createLinearGradient(0, y, 0, y + h);
+      gr.addColorStop(0, '#3a4c66');
+      gr.addColorStop(1, '#ffd9a0'); // warm light inside
+      g.fillStyle = gr;
+      g.beginPath();
+      if (arch) {
+        g.moveTo(x, y + h);
+        g.lineTo(x, y + w / 2);
+        g.arc(x + w / 2, y + w / 2, w / 2, Math.PI, 0);
+        g.lineTo(x + w, y + h);
+      } else g.rect(x, y, w, h);
+      g.fill();
+      g.strokeStyle = '#e8e2d4';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(x + w / 2, y + 4);
+      g.lineTo(x + w / 2, y + h);
+      g.moveTo(x, y + h * 0.55);
+      g.lineTo(x + w, y + h * 0.55);
+      g.stroke();
+    };
+    win(40, 26, 48, 88, true);
+    win(40, 146, 48, 78, false);
+    const bay = new THREE.CanvasTexture(c);
+    bay.colorSpace = THREE.SRGBColorSpace;
+    bay.wrapS = THREE.RepeatWrapping;
+    const plaster = new THREE.MeshStandardMaterial({ color: 0xe8e0d0, roughness: 0.9 });
+    const stoneTop = new THREE.MeshStandardMaterial({ color: 0xbfb6a2, roughness: 0.9 });
+    const facade = (len: number) => {
+      const t = bay.clone();
+      t.repeat.set(Math.max(1, Math.round(len / 3.2)), 1);
+      t.needsUpdate = true;
+      return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 });
+    };
+    for (const w of METRO_HALL_WALLS) {
+      const alongX = w.hw > w.hd;
+      const len = (alongX ? w.hw : w.hd) * 2;
+      // face order: +x, -x, +y, -y, +z, -z — the outside face gets the facade, the inside plaster
+      const out = alongX ? (w.z > H.z ? 4 : 5) : w.x > H.x ? 0 : 1;
+      const mats: THREE.Material[] = [plaster, plaster, stoneTop, stoneTop, plaster, plaster];
+      mats[out] = facade(len);
+      // the wall ends at doorways show the stone too
+      if (alongX) mats[0] = mats[1] = stoneTop;
+      else mats[4] = mats[5] = stoneTop;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w.hw * 2, WALL_H, w.hd * 2), mats);
+      m.position.set(w.x, WALL_H / 2, w.z);
+      m.castShadow = m.receiveShadow = this.shadows;
+      this.group.add(m);
+    }
+    // lintels over the doorways (above head height) and a cornice round the top
+    const lintel = new THREE.MeshStandardMaterial({ color: 0xc9c0ac, roughness: 0.8 });
+    const frontZ = H.z + H.hd - 0.35;
+    const backZ = H.z - H.hd + 0.35;
+    for (const [x0, x1, z] of [[-10.25, -7.75, frontZ], [-2, 2, frontZ], [7.75, 10.25, frontZ], [-1.5, 1.5, backZ]]) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 1.6, 0.8), lintel);
+      m.position.set((x0 + x1) / 2, WALL_H - 0.8, z);
+      this.group.add(m);
+    }
+    for (const sx of [-1, 1]) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.6, 3), lintel);
+      m.position.set(H.x + sx * (H.hw - 0.35), WALL_H - 0.8, -34.5);
+      this.group.add(m);
+    }
+    const cornice = new THREE.MeshStandardMaterial({ color: 0xcfc6b2, roughness: 0.8 });
+    for (const [x, z, w, d] of [
+      [H.x, H.z + H.hd + 0.1, H.hw * 2 + 0.8, 0.6],
+      [H.x, H.z - H.hd - 0.1, H.hw * 2 + 0.8, 0.6],
+      [H.x - H.hw - 0.1, H.z, 0.6, H.hd * 2 + 0.8],
+      [H.x + H.hw + 0.1, H.z, 0.6, H.hd * 2 + 0.8],
+    ]) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.45, d), cornice);
+      m.position.set(x, WALL_H - 0.35, z);
+      this.group.add(m);
+    }
+    // marble lobby floor, ceiling lights, and two lamps' worth of warm light inside
+    const marble = new THREE.MeshStandardMaterial({ map: this.photo(tex('metro-plaza'), 6, 3), color: 0xf4f0ea, roughness: 0.35, metalness: 0.05 });
+    this.flat({ x: H.x, z: H.z, hw: H.hw - 0.7, hd: H.hd - 0.7 }, marble, 0.05);
+    const panel = new THREE.MeshBasicMaterial({ color: 0xfff0d0 });
+    for (const x of [-10, -3.5, 3.5, 10]) {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), panel);
+      p.rotation.x = Math.PI / 2;
+      p.position.set(x, WALL_H - 0.24, H.z);
+      this.group.add(p);
+    }
+    for (const x of [-7, 7]) {
+      const l = new THREE.PointLight(0xffd9a8, 30, 16, 1.6);
+      l.position.set(x, 4.6, H.z);
+      this.group.add(l);
+    }
+    // columns: two inside holding the roof, four on the portico
+    const colMat = new THREE.MeshStandardMaterial({ color: 0xece6da, roughness: 0.6 });
+    for (const col of METRO_HALL_COLUMNS) {
+      const inside = Math.abs(col.z - H.z) < H.hd;
+      const h = inside ? WALL_H - 0.1 : WALL_H - 0.4;
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(col.r * 0.85, col.r, h, 18), colMat);
+      shaft.position.set(col.x, h / 2, col.z);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(col.r * 2.6, 0.35, col.r * 2.6), colMat);
+      base.position.set(col.x, 0.18, col.z);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(col.r * 2.6, 0.35, col.r * 2.6), colMat);
+      cap.position.set(col.x, h - 0.18, col.z);
+      shaft.castShadow = this.shadows;
+      this.group.add(shaft, base, cap);
+    }
+    // portico roof and pediment over the grand doors
+    const pz = H.z + H.hd + 1.3;
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(16.5, 0.5, 2.6), cornice);
+    roof.position.set(0, WALL_H - 0.35, pz - 0.4);
+    this.group.add(roof);
+    const tri = new THREE.Shape();
+    tri.moveTo(-8.4, 0);
+    tri.lineTo(8.4, 0);
+    tri.lineTo(0, 2.3);
+    tri.closePath();
+    const ped = new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: 0.6, bevelEnabled: false }), cornice);
+    ped.position.set(0, WALL_H - 0.1, pz + 0.55);
+    ped.rotation.y = Math.PI;
+    ped.castShadow = this.shadows;
+    this.group.add(ped);
+    // front steps
+    const stepMat = new THREE.MeshStandardMaterial({ color: 0xd8d0c0, roughness: 0.8 });
+    for (let k = 0; k < 3; k++) {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(18 - k * 0.8, 0.07, 2.4 - k * 0.6), stepMat);
+      st.position.set(0, 0.035 + k * 0.07, pz + 1.8 - k * 0.3);
+      st.receiveShadow = this.shadows;
+      this.group.add(st);
     }
   }
 
@@ -403,7 +561,7 @@ export class Metro {
       });
     }
     // helipad marking on the City Hall roof
-    const hall = METRO_BUILDINGS.find((b) => b.kind === 'cityhall')!;
+    const hall = METRO_HALL;
     const c = document.createElement('canvas');
     c.width = c.height = 256;
     const g = c.getContext('2d')!;

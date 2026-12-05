@@ -34,7 +34,7 @@ import {
 import { THEMES, type Theme } from './themes';
 import { muzzleOf } from '../game/sim';
 import { effectById } from '../game/cosmetics';
-import { columnHeight, gateState, heightAt, inBounds, lowEdge, onGround, onUpper, platLevel, rampHigh } from '../game/levels';
+import { columnHeight, gateState, heightAt, inBounds, lowEdge, onGround, onPlatform, onUpper, platLevel, rampHigh } from '../game/levels';
 import { Avatar } from './avatar';
 import { Metro } from './metro';
 import { aimEnd, aimPick, MUZZLE_H } from '../game/aim';
@@ -152,6 +152,8 @@ export class Renderer {
   private T: Theme;
   /** My gun's pitch (radians, + = up), straight from the camera tilt (no network lag). */
   private myAim = 0;
+  /** 0..1: how far the camera has eased into its indoor (under-a-roof) position. */
+  private indoorK = 0;
   /** Metro City's streets, buildings and traffic (that map only). */
   private metro?: Metro;
   /** Where you're aiming: a faint laser sight, a dot where it lands, and brackets on a locked target. */
@@ -4234,6 +4236,44 @@ export class Renderer {
     (geo.attributes.color as THREE.BufferAttribute).needsUpdate = true;
   }
 
+  /** Fraction (0..1) of the way from (x0,z0) to (x1,z1) before the line enters a column / building
+   *  taller than the camera (1 = nothing in the way). */
+  private camBlock(x0: number, z0: number, x1: number, z1: number, camY: number) {
+    let best = 1;
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    for (const p of PILLARS) {
+      if (columnHeight(p) < camY - 0.5) continue;
+      const m = 0.3;
+      const minX = p.x - p.hw - m;
+      const maxX = p.x + p.hw + m;
+      const minZ = p.z - p.hd - m;
+      const maxZ = p.z + p.hd + m;
+      if (x0 > minX && x0 < maxX && z0 > minZ && z0 < maxZ) continue; // starting inside: ignore
+      let t0 = 0;
+      let t1 = 1;
+      for (const [o, d, lo, hi] of [
+        [x0, dx, minX, maxX],
+        [z0, dz, minZ, maxZ],
+      ]) {
+        if (Math.abs(d) < 1e-9) {
+          if (o < lo || o > hi) {
+            t0 = 2;
+            break;
+          }
+          continue;
+        }
+        let a = (lo - o) / d;
+        let b = (hi - o) / d;
+        if (a > b) [a, b] = [b, a];
+        t0 = Math.max(t0, a);
+        t1 = Math.min(t1, b);
+      }
+      if (t0 <= t1 && t0 < best) best = t0;
+    }
+    return best;
+  }
+
   private updateCamera(me: PlayerView | undefined, dt: number) {
     const aspect = this.camera.aspect;
     const portrait = aspect < 1;
@@ -4264,11 +4304,23 @@ export class Renderer {
         this.camTarget.lerp(new THREE.Vector3(me.x, Math.max(me.y, -3) + 1.4, me.z), 1 - Math.exp(-dt * (me.alive ? 16 : 2))); // after a fall the camera stays at the edge
       }
       const f = this.rig.forward();
-      const dist = portrait ? 9.5 : 7.5;
+      // indoors (under a deck, e.g. City Hall's lobby): pull in close and stay under the ceiling
+      const indoors = !!me && me.alive && me.level === 0 && onPlatform(me.x, me.z, 1);
+      this.indoorK += ((indoors ? 1 : 0) - this.indoorK) * Math.min(1, dt * 4);
+      const dist = (portrait ? 9.5 : 7.5) * (1 - this.indoorK * 0.5);
       const back = Math.cos(this.rig.pitch) * dist;
       const up = Math.sin(this.rig.pitch) * dist;
       // never below the floor you're standing on (a low camera is how you aim up)
-      const goal = new THREE.Vector3(this.camTarget.x - f.x * back, Math.max(0.6, this.camTarget.y - 0.8, this.camTarget.y + up), this.camTarget.z - f.z * back);
+      let gy = Math.max(0.6, this.camTarget.y - 0.8, this.camTarget.y + up);
+      if (this.indoorK > 0.01) gy = gy + (Math.min(gy, UPPER_Y - 0.6) - gy) * this.indoorK;
+      const goal = new THREE.Vector3(this.camTarget.x - f.x * back, gy, this.camTarget.z - f.z * back);
+      // don't let a building or wall come between you and the camera: pull it in in front of them
+      const t = this.camBlock(this.camTarget.x, this.camTarget.z, goal.x, goal.z, goal.y);
+      if (t < 1) {
+        const k = Math.max(0.12, t - 0.04);
+        goal.x = this.camTarget.x + (goal.x - this.camTarget.x) * k;
+        goal.z = this.camTarget.z + (goal.z - this.camTarget.z) * k;
+      }
       this.camera.position.lerp(goal, 1 - Math.exp(-dt * 20));
       if (this.shake > 0) {
         this.shake = Math.max(0, this.shake - dt * 1.5);
