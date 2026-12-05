@@ -5,6 +5,8 @@ export const CLASS_ICON: Record<ClassId, string> = {
   sky: '✈️',
   boots: '🤠',
   anna: '📸',
+  mom: '👩',
+  dad: '👨',
   scout: '⚡',
   engineer: '🔧',
   guardian: '🛡️',

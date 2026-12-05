@@ -30,7 +30,7 @@ export const AVATAR_SCALE = 1.3;
 export const GUN_LENGTH: Record<string, number> = { pulse: 0.7, twin: 0.72, lance: 0.92, cryo: 0.72, scatter: 0.68, nova: 0.8 };
 
 /** Eye / visor glow per class (standard skin), matched to the class art. */
-const CLASS_EYES: Record<ClassId, number> = { rex: 0x7cff5a, sky: 0x5ad1ff, boots: 0xffb347, anna: 0xff5fa2, scout: 0xff3a1f, engineer: 0x4cb8ff, guardian: 0x6ef3ff, shadow: 0xc77dff, vanguard: 0xff8c42 };
+const CLASS_EYES: Record<ClassId, number> = { rex: 0x7cff5a, sky: 0x5ad1ff, boots: 0xffb347, anna: 0xff5fa2, mom: 0x2dd4bf, dad: 0x818cf8, scout: 0xff3a1f, engineer: 0x4cb8ff, guardian: 0x6ef3ff, shadow: 0xc77dff, vanguard: 0xff8c42 };
 
 function makeLabelTexture(text: string, color: string) {
   const c = document.createElement('canvas');
@@ -624,14 +624,14 @@ export class Avatar {
       sh.rotation.y = 0;
       mesh(new THREE.CylinderGeometry(0.8, 0.8, 1.15, 8, 4, true, -0.55, 1.1), edgeMat, 0, 0, -0.62, holder);
       mesh(box(0.1, 0.24, 0.08), m.metal, 0, 0, 0.12, holder); // emitter on the forearm
-    } else if (cls === 'rex' || cls === 'sky' || cls === 'boots' || cls === 'anna') {
+    } else if (cls === 'rex' || cls === 'sky' || cls === 'boots' || cls === 'anna' || cls === 'mom' || cls === 'dad') {
       // the kids (shown until their real model loads): bare head with hair, a t-shirt look
       this.torso.scale.set(0.88, 0.9, 0.88);
       const hair = mesh(new THREE.SphereGeometry(0.31, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), m.cloth, 0, 0.05, -0.01, this.head);
       hair.scale.set(1.05, 1, 1.08);
-      if (cls === 'rex') {
+      if (cls === 'rex' || cls === 'dad') {
         for (const sx of [-1, 1]) mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 14), m.visor, 0.08 * sx, 0.03, 0.27, this.head); // glasses
-      } else if (cls === 'sky' || cls === 'anna') {
+      } else if (cls === 'sky' || cls === 'anna' || cls === 'mom') {
         mesh(box(0.42, 0.5, 0.06), m.cloth, 0, -0.25, -0.24, this.head); // long hair
       } else {
         const cap = mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.1, 16), m.metal, 0, 0.18, 0, this.head); // cap

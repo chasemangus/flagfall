@@ -117,6 +117,28 @@ const ICONS: Record<string, React.ReactNode> = {
       <path {...P} d="M17 6h4M18 10h3M2 21h20" />
     </>
   ),
+  grounded: (
+    <>
+      <path {...P} d="M12 2v20M3 7l18 10M21 7 3 17" />
+    </>
+  ),
+  callhome: (
+    <>
+      <path {...P} d="M3 11 12 4l9 7v9h-6v-6H9v6H3z" />
+    </>
+  ),
+  dadjoke: (
+    <>
+      <path {...P} d="M3 4h18v12H11l-5 4v-4H3z" />
+      <path {...P} d="M8 10h.01M12 10h.01M16 10h.01" />
+    </>
+  ),
+  bearhug: (
+    <>
+      <circle {...P} cx="12" cy="6" r="3" />
+      <path {...P} d="M3 13c3-2 6-2 9 0 3-2 6-2 9 0-1.5 5-4.5 8-9 9-4.5-1-7.5-4-9-9z" />
+    </>
+  ),
   flash: (
     <>
       <rect {...P} x="3" y="7" width="18" height="13" rx="2" />

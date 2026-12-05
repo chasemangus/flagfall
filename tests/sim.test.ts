@@ -1590,6 +1590,50 @@ test("Anna's Flash Selfie stuns enemies in front of her; Shimmer hides her and s
   assert.ok(Math.hypot(s.players.a.x - x0, s.players.a.z + 4) > 9.4 * 1.3, 'faster than her normal 9.4 m/s');
 });
 
+function familyGame(cls: 'mom' | 'dad') {
+  inputs.clear();
+  const s = createGame([
+    { id: 'p', name: 'P', team: 'red', cls },
+    { id: 'm', name: 'M', team: 'red', cls: 'scout' },
+    { id: 'e1', name: 'E1', team: 'blue', cls: 'scout' },
+    { id: 'e2', name: 'E2', team: 'blue', cls: 'scout' },
+  ]);
+  run(s, COUNTDOWN_TIME + 0.1);
+  for (const q of Object.values(s.players)) q.invulnUntil = 0;
+  teleport(s, 'm', -30, 10);
+  return s;
+}
+
+test("Mom's You're Grounded! freezes the nearest enemy; Call Home takes her back to base", () => {
+  const s = familyGame('mom');
+  teleport(s, 'p', 12, -4);
+  teleport(s, 'e1', 20, -4); // 8m
+  teleport(s, 'e2', 30, -4); // further
+  press(s, 'p', { abN: 1 });
+  const ev = step(s);
+  assert.ok(ev.some((e) => e.t === 'grounded' && e.victim === 'e1'), 'grounded the closest');
+  assert.ok((s.players.e1.frozenUntil ?? 0) > s.time + 2, 'frozen for 2.5s');
+  assert.ok(!((s.players.e2.frozenUntil ?? 0) > s.time), 'only one');
+  press(s, 'p', { ab2N: 1 });
+  step(s);
+  assert.ok(Math.hypot(s.players.p.x - BASE_POS.red.x, s.players.p.z - BASE_POS.red.z) < 6, 'back at base');
+});
+
+test("Dad Joke slows enemies to half speed; Bear Hug holds the one next to him", () => {
+  const s = familyGame('dad');
+  teleport(s, 'p', 12, -4);
+  teleport(s, 'e1', 15.2, -4); // 3.2m: out of tag reach, inside a hug
+  teleport(s, 'e2', 18, -4); // 6m
+  press(s, 'p', { abN: 1 });
+  const ev = step(s);
+  assert.ok(ev.some((e) => e.t === 'dadJoke' && e.hits === 2), 'both groan');
+  assert.ok((s.players.e2.slowUntil ?? 0) > s.time, 'slowed');
+  press(s, 'p', { ab2N: 1 });
+  const ev2 = step(s);
+  assert.ok(ev2.some((e) => e.t === 'bearHug' && e.victim === 'e1'), 'hugged the close one');
+  assert.ok(s.players.e1.stunUntil > s.time + 1.5, 'held for 2s');
+});
+
 test('the kids dance on the emote button; moving stops it; others cannot dance', () => {
   const s = kidGame('sky');
   press(s, 'k', { emoteN: 1, mx: 0, mz: 0 });

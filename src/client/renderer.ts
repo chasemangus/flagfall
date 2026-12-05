@@ -3822,6 +3822,10 @@ export class Renderer {
       lasso: 0xffb347,
       stampede: 0xffb347,
       flash: 0xffffff,
+      grounded: 0x9fe8ff,
+      callhome: 0x2dd4bf,
+      dadjoke: 0x818cf8,
+      bearhug: 0x818cf8,
       shimmer: 0xff9fd0,
       leap: 0xff8c42,
     };
@@ -3921,6 +3925,37 @@ export class Renderer {
             this.burst(sx + (e.x1 - sx) * k, e.y + 1.2 + Math.sin(k * Math.PI) * 0.6, sz + (e.z1 - sz) * k, 0xffcf5a, 1, 0.4, 0);
           }
           this.burst(e.x2, e.y + 1, e.z2, 0xffb347, 16, 4, 4);
+          break;
+        }
+        case 'grounded': {
+          // Mom's finger-point: an icy streak to whoever she grounded, who freezes
+          const n = 14;
+          for (let i = 0; i <= n; i++) {
+            const k = i / n;
+            this.burst(e.x1 + (e.x2 - e.x1) * k, e.y + 1.3, e.z1 + (e.z2 - e.z1) * k, 0x9fe8ff, 1, 0.5, 0);
+          }
+          this.burst(e.x2, e.y + 1, e.z2, 0xd8f6ff, 22, 4, 2);
+          this.ring(e.x2, e.z2, 0x9fe8ff, 1.8, 0.4, e.y);
+          break;
+        }
+        case 'callHome': {
+          this.burst(e.x1, e.y + 1, e.z1, 0x2dd4bf, 26, 5, -2);
+          this.ring(e.x2, e.z2, 0x2dd4bf, 2.5, 0.45, 0);
+          this.burst(e.x2, 1, e.z2, 0xb8fff2, 26, 5, -2);
+          break;
+        }
+        case 'dadJoke': {
+          // groan waves rolling out
+          for (const [r, d] of [[8.2, 0.7], [5.4, 0.55], [2.8, 0.4]] as const) this.ring(e.x, e.z, 0x818cf8, r, d, e.y + 0.4);
+          this.burst(e.x, e.y + 2, e.z, 0xc7cbff, 16, 3, -1);
+          break;
+        }
+        case 'bearHug': {
+          const v = P(e.victim);
+          if (v) {
+            this.burst(v.x, v.y + 1.1, v.z, 0xffc0cb, 18, 3, -1);
+            this.ring(v.x, v.z, 0x818cf8, 1.2, 0.4, v.y);
+          }
           break;
         }
         case 'flash': {

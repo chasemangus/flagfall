@@ -9,6 +9,8 @@ import rexArt from '../assets/classes/rex.webp';
 import skyArt from '../assets/classes/sky.webp';
 import bootsArt from '../assets/classes/boots.webp';
 import annaArt from '../assets/classes/anna.webp';
+import momArt from '../assets/classes/mom.webp';
+import dadArt from '../assets/classes/dad.webp';
 import scoutArt from '../assets/classes/scout.webp';
 import engineerArt from '../assets/classes/engineer.webp';
 import guardianArt from '../assets/classes/guardian.webp';
@@ -25,6 +27,8 @@ const THEME: Record<ClassId, { edge: string; glow: string; name: string; art: st
   rex: { edge: '#4fe36a', glow: 'rgba(79, 227, 106, 0.6)', name: '#9dff7a', art: src(rexArt) },
   sky: { edge: '#3fb6ff', glow: 'rgba(63, 182, 255, 0.6)', name: '#9fe2ff', art: src(skyArt) },
   boots: { edge: '#ffa83a', glow: 'rgba(255, 168, 58, 0.6)', name: '#ffd28a', art: src(bootsArt) },
+  mom: { edge: '#2dd4bf', glow: 'rgba(45, 212, 191, 0.6)', name: '#99f6e4', art: src(momArt) },
+  dad: { edge: '#818cf8', glow: 'rgba(129, 140, 248, 0.6)', name: '#c7d2fe', art: src(dadArt) },
   anna: { edge: '#ff5fa2', glow: 'rgba(255, 95, 162, 0.6)', name: '#ffb3d6', art: src(annaArt) },
   scout: { edge: '#ff5a1f', glow: 'rgba(255, 90, 31, 0.6)', name: '#ffd23f', art: src(scoutArt) },
   engineer: { edge: '#2f8cff', glow: 'rgba(47, 140, 255, 0.6)', name: '#4cc9f0', art: src(engineerArt) },
@@ -41,6 +45,19 @@ const Svg = ({ children, vb = '0 0 32 32' }: { children: ReactNode; vb?: string 
 
 /** Class emblem shown next to the name. */
 const EMBLEM: Record<ClassId, ReactNode> = {
+  mom: (
+    <Svg>
+      <path d="M16 28S4 20.5 4 12a6 6 0 0 1 12-2 6 6 0 0 1 12 2c0 8.5-12 16-12 16z" fill="#0f5c54" stroke="#99f6e4" strokeWidth="1.5" />
+      <path d="M11 13h10" stroke="#99f6e4" strokeWidth="1.4" strokeLinecap="round" />
+    </Svg>
+  ),
+  dad: (
+    <Svg>
+      <path d="M5 12a11 8 0 0 1 22 0v2H5z" fill="#2e3270" stroke="#c7d2fe" strokeWidth="1.4" />
+      <path d="M3 15h26" stroke="#c7d2fe" strokeWidth="2" strokeLinecap="round" />
+      <path d="M10 21c2 3 10 3 12 0" fill="none" stroke="#c7d2fe" strokeWidth="1.6" strokeLinecap="round" />
+    </Svg>
+  ),
   anna: (
     <Svg>
       <rect x="9" y="3" width="14" height="26" rx="3" fill="#2a1424" stroke="#ffb3d6" strokeWidth="1.5" />
@@ -101,6 +118,27 @@ const EMBLEM: Record<ClassId, ReactNode> = {
 
 /** Ability icons, in the order of CLASSES[cls].ability / ability2. */
 const ABILITY_ICONS: Record<ClassId, [ReactNode, ReactNode]> = {
+  mom: [
+    <Svg key="grounded">
+      <path d="M4 18h9l3-6 2 6h10" fill="none" stroke="#9fe8ff" strokeWidth="1.6" />
+      <path d="M16 4v24M6 9l20 14M26 9 6 23" stroke="#d8f6ff" strokeWidth="1.4" strokeLinecap="round" />
+    </Svg>,
+    <Svg key="callhome">
+      <path d="M4 15 16 5l12 10v13H19v-8h-6v8H4z" fill="#0f5c54" stroke="#99f6e4" strokeWidth="1.5" strokeLinejoin="round" />
+    </Svg>,
+  ],
+  dad: [
+    <Svg key="dadjoke">
+      <path d="M4 6h24v15H14l-6 5v-5H4z" fill="#2e3270" stroke="#c7d2fe" strokeWidth="1.4" strokeLinejoin="round" />
+      <circle cx="11" cy="13.5" r="1.6" fill="#c7d2fe" />
+      <circle cx="16" cy="13.5" r="1.6" fill="#c7d2fe" />
+      <circle cx="21" cy="13.5" r="1.6" fill="#c7d2fe" />
+    </Svg>,
+    <Svg key="bearhug">
+      <circle cx="16" cy="8" r="4" fill="#c7d2fe" />
+      <path d="M4 16c4-3 8-3 12 0 4-3 8-3 12 0-2 7-6 11-12 12-6-1-10-5-12-12z" fill="#818cf8" stroke="#c7d2fe" strokeWidth="1.2" />
+    </Svg>,
+  ],
   anna: [
     <Svg key="flash">
       <rect x="4" y="9" width="24" height="17" rx="3" fill="#ffb3d6" stroke="#7a1f4c" strokeWidth="1.2" />

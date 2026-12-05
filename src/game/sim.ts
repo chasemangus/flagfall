@@ -96,6 +96,10 @@ import {
   FLASH_CONE_DEG,
   FLASH_RANGE,
   SHIMMER_SPEED_MULT,
+  GROUNDED_RANGE,
+  DAD_JOKE_RADIUS,
+  DAD_JOKE_SLOW,
+  BEAR_HUG_RANGE,
   TAILWIND_RADIUS,
   TOWERS,
   SLAM_RADIUS,
@@ -187,6 +191,7 @@ function makePlayer(s: PlayerSetup, index: number, count: number): Player {
     lastUseN: 0,
     lastEmoteN: 0,
     shimmerUntil: 0,
+    slowUntil: 0,
     danceUntil: 0,
     stampedeUntil: 0,
     turret: null,
@@ -353,7 +358,7 @@ export function speedOf(
 }
 
 function playerSpeed(state: GameState, p: Player) {
-  if (p.zombie) return speedOf({ cls: 'scout', carrying: null, speedy: false, dashing: false, deck: false }) * ZOMBIE_SPEED[p.zombie.kind];
+  if (p.zombie) return speedOf({ cls: 'scout', carrying: null, speedy: false, dashing: false, deck: false }) * ZOMBIE_SPEED[p.zombie.kind] * ((p.slowUntil ?? 0) > state.time ? DAD_JOKE_SLOW : 1);
   const base = speedOf({
     cls: p.cls,
     carrying: p.carrying,
@@ -362,7 +367,9 @@ function playerSpeed(state: GameState, p: Player) {
     deck: onDeck(p.x, p.z, p.level),
   });
   // Anna's Shimmer: quicker while it lasts (not on top of a sprint)
-  return (p.shimmerUntil ?? 0) > state.time && !(p.dashUntil > state.time) ? base * SHIMMER_SPEED_MULT : base;
+  const shimmer = (p.shimmerUntil ?? 0) > state.time && !(p.dashUntil > state.time) ? SHIMMER_SPEED_MULT : 1;
+  const slow = (p.slowUntil ?? 0) > state.time ? DAD_JOKE_SLOW : 1;
+  return base * shimmer * slow;
 }
 
 export { moveBody } from './levels';
@@ -1391,6 +1398,99 @@ function useAbility(s: GameState, p: Player, secondary: boolean) {
       dropCore(s, v);
       leaveTurret(s, v);
       emit(s, { t: 'lasso', by: p.id, victim: v.id, x1, z1, x2: v.x, z2: v.z, y });
+      commit();
+      return;
+    }
+    case 'grounded': {
+      // Mom's You're Grounded!: the closest enemy on this floor is frozen to the spot
+      const y = yOf(p);
+      let best: Player | null = null;
+      let bestD = Infinity;
+      for (const v of Object.values(s.players)) {
+        if (v.team === p.team || !v.alive || v.flight || hiddenFrom(s, v, p.team) || Math.abs(yOf(v) - y) > 1.6) continue;
+        const d = Math.hypot(v.x - p.x, v.z - p.z);
+        if (d <= GROUNDED_RANGE && d < bestD) (best = v), (bestD = d);
+      }
+      if (!best || isInvuln(s, best)) {
+        emit(s, { t: 'denied', by: p.id });
+        return;
+      }
+      const v = best;
+      if (v.shieldUntil > s.time) {
+        v.shieldUntil = s.time;
+        v.invulnUntil = s.time + SHIELD_BREAK_INVULN;
+        emit(s, { t: 'shieldBlock', by: p.id, victim: v.id });
+        commit();
+        return;
+      }
+      v.frozenUntil = s.time + ab.duration;
+      v.stunUntil = Math.max(v.stunUntil, v.frozenUntil);
+      v.freezeImmuneUntil = v.frozenUntil + FREEZE_IMMUNE;
+      v.cloakUntil = 0;
+      dropCore(s, v);
+      leaveTurret(s, v);
+      emit(s, { t: 'grounded', by: p.id, victim: v.id, x1: p.x, z1: p.z, x2: v.x, z2: v.z, y });
+      commit();
+      return;
+    }
+    case 'callhome': {
+      // Mom's Call Home: straight back to the base
+      if (p.carrying || p.turret !== null) {
+        emit(s, { t: 'denied', by: p.id });
+        return;
+      }
+      const team = Object.values(s.players).filter((o) => o.team === p.team && !o.zombie);
+      const sp = spawnPoint(p.team, Math.max(0, team.indexOf(p)), team.length);
+      const r = settle({ x: sp.x, z: sp.z, level: 0 }, obstaclesOf(s));
+      emit(s, { t: 'callHome', by: p.id, x1: p.x, z1: p.z, x2: r.x, z2: r.z, y: yOf(p) });
+      p.x = r.x;
+      p.z = r.z;
+      p.level = 0;
+      p.trail = [];
+      commit();
+      return;
+    }
+    case 'dadjoke': {
+      // Dad's joke: everyone close groans and slows right down
+      const y = yOf(p);
+      let hits = 0;
+      for (const v of Object.values(s.players)) {
+        if (v.team === p.team || !v.alive || v.flight || Math.abs(yOf(v) - y) > 1.6 || isInvuln(s, v)) continue;
+        if (Math.hypot(v.x - p.x, v.z - p.z) > DAD_JOKE_RADIUS) continue;
+        hits++;
+        v.slowUntil = s.time + ab.duration;
+      }
+      emit(s, { t: 'dadJoke', by: p.id, x: p.x, z: p.z, y, hits });
+      commit();
+      return;
+    }
+    case 'bearhug': {
+      // Dad's Bear Hug: the closest enemy right next to him is held tight
+      const y = yOf(p);
+      let best: Player | null = null;
+      let bestD = Infinity;
+      for (const v of Object.values(s.players)) {
+        if (v.team === p.team || !v.alive || v.flight || Math.abs(yOf(v) - y) > 1.6) continue;
+        const d = Math.hypot(v.x - p.x, v.z - p.z);
+        if (d <= BEAR_HUG_RANGE && d < bestD) (best = v), (bestD = d);
+      }
+      if (!best || isInvuln(s, best)) {
+        emit(s, { t: 'denied', by: p.id });
+        return;
+      }
+      const v = best;
+      if (v.shieldUntil > s.time) {
+        v.shieldUntil = s.time;
+        v.invulnUntil = s.time + SHIELD_BREAK_INVULN;
+        emit(s, { t: 'shieldBlock', by: p.id, victim: v.id });
+        commit();
+        return;
+      }
+      v.stunUntil = Math.max(v.stunUntil, s.time + ab.duration);
+      v.cloakUntil = 0;
+      dropCore(s, v);
+      leaveTurret(s, v);
+      emit(s, { t: 'bearHug', by: p.id, victim: v.id });
       commit();
       return;
     }

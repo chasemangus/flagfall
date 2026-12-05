@@ -156,6 +156,48 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     },
     color: '#ff5fa2',
   },
+  mom: {
+    id: 'mom',
+    name: 'Mom',
+    tagline: 'Rules the house. Nobody moves until she says so.',
+    speed: 9.2,
+    ability: {
+      key: 'grounded',
+      name: "You're Grounded!",
+      desc: 'The nearest enemy within 12m is frozen solid for 2.5s and drops the flag.',
+      cooldown: 14,
+      duration: 2.5,
+    },
+    ability2: {
+      key: 'callhome',
+      name: 'Call Home',
+      desc: "Zip straight back to your team's base. Not while carrying a flag.",
+      cooldown: 18,
+      duration: 0,
+    },
+    color: '#2dd4bf',
+  },
+  dad: {
+    id: 'dad',
+    name: 'Dad',
+    tagline: 'Big hugs and worse jokes. Both stop you cold.',
+    speed: 9.0,
+    ability: {
+      key: 'dadjoke',
+      name: 'Dad Joke',
+      desc: 'Enemies within 8m groan so hard they move at half speed for 3s.',
+      cooldown: 12,
+      duration: 3,
+    },
+    ability2: {
+      key: 'bearhug',
+      name: 'Bear Hug',
+      desc: 'Wrap up the nearest enemy within 3.5m: held for 2s and they drop the flag.',
+      cooldown: 10,
+      duration: 2,
+    },
+    color: '#818cf8',
+  },
   scout: {
     id: 'scout',
     name: 'Scout',
@@ -263,11 +305,11 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   },
 };
 
-export const CLASS_IDS: ClassId[] = ['rex', 'sky', 'boots', 'anna', 'scout', 'engineer', 'guardian', 'shadow', 'vanguard'];
+export const CLASS_IDS: ClassId[] = ['rex', 'sky', 'boots', 'anna', 'mom', 'dad', 'scout', 'engineer', 'guardian', 'shadow', 'vanguard'];
 /** Characters with dance moves (the emote button, idle dances, victory dances). */
-export const DANCERS: ClassId[] = ['rex', 'sky', 'boots', 'anna'];
+export const DANCERS: ClassId[] = ['rex', 'sky', 'boots', 'anna', 'mom', 'dad'];
 export const DANCE_TIME = 6;
-/** Characters bots may play: everyone except the people-only ones (Connor, Abby, Ashlynn and Anna). */
+/** Characters bots may play: everyone except the family (Connor, Abby, Ashlynn, Anna, Mom and Dad are for people only). */
 export const BOT_CLASSES: ClassId[] = CLASS_IDS.filter((c) => !DANCERS.includes(c));
 /** Connor's Lion Roar reach (m). Abby's Take Off height (m) / speed, Tailwind reach (m). Ashlynn's Lasso range (m) and cone. */
 export const ROAR_RADIUS = 6;
@@ -281,6 +323,11 @@ export const STAMPEDE_STUN = 1;
 export const FLASH_RANGE = 9;
 export const FLASH_CONE_DEG = 50;
 export const SHIMMER_SPEED_MULT = 1.5;
+/** Mom's You're Grounded! reach (m). Dad's Dad Joke reach (m) and slow; Bear Hug reach (m). */
+export const GROUNDED_RANGE = 12;
+export const DAD_JOKE_RADIUS = 8;
+export const DAD_JOKE_SLOW = 0.5;
+export const BEAR_HUG_RANGE = 3.5;
 /** Vanguard's Shockwave: reach (m). */
 export const SLAM_RADIUS = 8;
 /** Jet Pack: height above where you took off (m), climb time (s), landing time (s), speed vs running. */
