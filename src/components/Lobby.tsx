@@ -236,7 +236,7 @@ export default function Lobby({
       </section>
 
       {/* both teams side by side, right under the room code */}
-      <section className="teams">
+      <section className={`teams ${coop ? "coop" : ""}`}>
         {(coop ? (["red"] as Team[]) : (["red", "blue"] as Team[])).map(
           (team) => (
             <div key={team} className={`team-col team-${team}`}>

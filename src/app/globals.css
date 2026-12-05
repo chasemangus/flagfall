@@ -4191,3 +4191,16 @@ h3 {
   font-size: 0.85rem;
   box-shadow: 0 0 12px color-mix(in srgb, var(--c) 70%, transparent);
 }
+
+/* Zombie Survival: one squad card across the full width, players in two columns */
+.teams.coop {
+  grid-template-columns: minmax(0, 1fr);
+}
+.teams.coop .team-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-content: start;
+}
+.teams.coop .team-head {
+  grid-column: 1 / -1;
+}
