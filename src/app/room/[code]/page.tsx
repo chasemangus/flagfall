@@ -226,9 +226,9 @@ export default function RoomPage() {
   const driver = useMemo(() => {
     if (activeSeq === null || !myTeam || !myId) return null;
     // Switch the shared map data before the game screen (and its renderer) mounts.
-    selectMap(matchMap);
+    selectMap(matchMap, room?.mode ?? 'ctf');
     return new NetDriver(code, myId, myTeam);
-  }, [activeSeq, myTeam, myId, code, matchMap]);
+  }, [activeSeq, myTeam, myId, code, matchMap, room?.mode]);
 
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);

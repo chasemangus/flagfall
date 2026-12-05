@@ -3,7 +3,7 @@
 // send policy. The server stays authoritative: prediction only affects what
 // you see, and is continually corrected toward the server's position.
 
-import { MAP_ID, useMap as selectMap } from '../game/constants';
+import { MAP_ID, MAP_MODE, useMap as selectMap } from '../game/constants';
 import { activeGates, heightAt, onDeck } from '../game/levels';
 import { flightPos, moveBody, speedOf, steerAim } from '../game/sim';
 import type { Level } from '../game/types';
@@ -90,7 +90,8 @@ export class NetClientCore {
   receive(v: GameView, nowMs: number) {
     if (this.latest && v.tick <= this.latest.tick) return; // duplicate / out of order
     // Prediction uses the shared map data; keep it on the server's map.
-    if (v.mapId && v.mapId !== MAP_ID) selectMap(v.mapId);
+    const vm = v.mode === 'zombies' ? 'zombies' : 'ctf';
+    if (v.mapId && (v.mapId !== MAP_ID || vm !== MAP_MODE)) selectMap(v.mapId, vm);
     if (!this.latest) this.resumeFrom(v);
     if (this.latest) {
       const d = v.time - this.latest.time;

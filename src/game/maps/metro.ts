@@ -128,6 +128,8 @@ export const METRO: MapDef = {
   halfW: 87,
   halfD: 60.5,
   base: METRO_BASES,
+  // Zombie Survival: the squad holds the plaza between the fountain and City Hall
+  zombieBase: { x: 0, z: -17.5 },
   lanes: [],
   // parked cars + the pond (its stone rim keeps you out; you can shoot across)
   walls: [...METRO_PARKED.map(({ x, z, hw, hd }) => ({ x, z, hw, hd })), ...lr(METRO_POND)],

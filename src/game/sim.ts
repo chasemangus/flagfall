@@ -13,6 +13,7 @@ import {
   CORE_SPOTS,
   MAP_ID,
   useMap,
+  MAP_MODE,
   BASE_RADIUS,
   CARRY_SPEED_MULT,
   CLASSES,
@@ -194,13 +195,13 @@ function pickSpot(s: GameState, team: Team, current: number): number {
 }
 
 /** Make sure the active map is this match's map (cheap when it already is). */
-export function ensureMap(s: { mapId: string }) {
-  if (MAP_ID !== s.mapId) useMap(s.mapId);
+export function ensureMap(s: { mapId: string; mode?: string }) {
+  if (MAP_ID !== s.mapId || MAP_MODE !== (s.mode === 'zombies' ? 'zombies' : 'ctf')) useMap(s.mapId, s.mode ?? 'ctf');
 }
 
 export function createGame(setups: PlayerSetup[], seed = 1, opts: GameOptions = {}): GameState {
-  const mapId = useMap(opts.map).id;
   const mode = opts.mode === 'koth' || opts.mode === 'zombies' ? opts.mode : 'ctf';
+  const mapId = useMap(opts.map, mode).id;
   // Zombie Survival is co-op: everyone is on red, the undead are blue
   if (mode === 'zombies') setups = setups.map((s) => ({ ...s, team: 'red' as Team }));
   const players: Record<string, Player> = {};

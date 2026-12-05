@@ -76,6 +76,8 @@ export interface MapDef {
   /** Arena: x in [-halfW, halfW], z in [-halfD, halfD]. */
   halfW: number;
   halfD: number;
+  /** Zombie Survival only: where the squad's (red) base sits instead of base.red. */
+  zombieBase?: { x: number; z: number };
   base: Record<Team, { x: number; z: number }>;
   /** Ground-floor cover (solid on the ground floor). */
   walls: Rect[];

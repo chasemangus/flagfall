@@ -177,6 +177,8 @@ export const TEAM_COLORS: Record<Team, { main: string; glow: string; hex: number
 export type { CoreSpot, TurretDef, Circle, JumpPad, LaserGate, WarpPair, MapDef, MapId, ThemeId } from './maps/types';
 
 export let MAP_ID: MapId = DEFAULT_MAP;
+/** Mode the active map data was set up for (Zombie Survival can move the squad's base). */
+export let MAP_MODE: string = 'ctf';
 export let MAP_DEF: MapDef = MAPS[DEFAULT_MAP];
 export let HALF_W = MAP_DEF.halfW;
 export let HALF_D = MAP_DEF.halfD;
@@ -201,14 +203,17 @@ export let BOUNDS: (Rect | Circle)[] = MAP_DEF.bounds ?? [];
 export const CLIFF_H = 3.6;
 
 /** Make `id` the active map (cheap if it already is). Unknown ids fall back to the default map. */
-export function useMap(id: string | undefined): MapDef {
+export function useMap(id: string | undefined, mode?: string): MapDef {
   const def = MAPS[(id as MapId) in MAPS ? (id as MapId) : DEFAULT_MAP];
-  if (def.id === MAP_ID && def === MAP_DEF) return def;
+  const m = mode === 'zombies' ? 'zombies' : mode ? 'ctf' : MAP_MODE;
+  if (def.id === MAP_ID && def === MAP_DEF && m === MAP_MODE) return def;
   MAP_ID = def.id;
   MAP_DEF = def;
+  MAP_MODE = m;
   HALF_W = def.halfW;
   HALF_D = def.halfD;
-  BASE_POS = def.base;
+  // Zombie Survival: the whole squad is red, so its base can sit somewhere central
+  BASE_POS = m === 'zombies' && def.zombieBase ? { red: def.zombieBase, blue: def.base.blue } : def.base;
   WALLS = def.walls;
   PLATFORMS = def.platforms;
   RAMPS = def.ramps;

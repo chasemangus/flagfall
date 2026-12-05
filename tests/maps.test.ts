@@ -175,6 +175,17 @@ for (const id of MAP_IDS) {
           assert.ok(!(Math.abs(c.x - r.x) <= r.hw + 3.5 && Math.abs(c.z - r.z) <= r.hd + 3.5), `flag spot "${c.name}" at ${c.x},${c.z} is by a street`);
     });
 
+  if (def.zombieBase)
+    test('Zombie Survival base: open ground, clear of jump pads, used only in zombies', () => {
+      const zb = def.zombieBase!;
+      assert.ok(groundClear(zb.x, zb.z, 3), `zombie base at ${zb.x},${zb.z} is blocked`);
+      for (const p of JUMP_PADS) assert.ok(Math.hypot(zb.x - p.x, zb.z - p.z) > 5, `zombie base too close to jump pad ${p.id}`);
+      useMap(id, 'zombies');
+      assert.deepEqual(BASE_POS.red, zb);
+      useMap(id, 'ctf');
+      assert.notDeepEqual(BASE_POS.red, zb);
+    });
+
   if (id === 'metro')
     test('Metro City: every tree stands on a lawn', () => {
       for (const t of METRO_TREES)
