@@ -4310,3 +4310,49 @@ h3 {
 .mode-fold {
   margin-bottom: 6px;
 }
+
+/* Zombie Survival: the base's health, a slim bar in the middle counter */
+.hud-zombies .zw-hp {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  padding: 2px 4px;
+  border-radius: 6px;
+  transition: box-shadow 0.2s;
+}
+.hud-zombies .zw-hp span {
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #ffd86a;
+}
+.hud-zombies .zw-hp i {
+  flex: 1;
+  min-width: 56px;
+  height: 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+.hud-zombies .zw-hp em {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #ffb02e, #ffe07a);
+  transition: width 0.3s;
+}
+.hud-zombies .zw-hp.low em {
+  background: linear-gradient(90deg, #ff3b3b, #ff8a4d);
+}
+.hud-zombies .zw-hp.low {
+  animation: base-low 0.8s ease-in-out infinite alternate;
+}
+.hud-zombies .zw-hp.hit {
+  box-shadow: 0 0 0 1px #ff5a3c, 0 0 10px rgba(255, 90, 60, 0.7);
+}
+@keyframes base-low {
+  to {
+    box-shadow: 0 0 0 1px #ff3b3b, 0 0 12px rgba(255, 59, 59, 0.6);
+  }
+}

@@ -96,6 +96,9 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
   /** Gun pitch from the camera tilt (radians, + = up). */
   const aimRef = useRef(0);
   const turnAxis = useRef(0);
+  /** When the base was last hit (for the HUD flash) and last announced (so the alarm isn't spammy). */
+  const baseHitAt = useRef(0);
+  const baseAlertAt = useRef(0);
 
   const pushToast = useCallback((text: string, color = '#fff') => {
     const id = ++toastId;
@@ -312,8 +315,18 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
             break;
           case 'waveClear':
             play('capture');
-            pushBanner('WAVE CLEARED', '#ffd23f', 'Next wave in 8 seconds — regroup!', 2000);
+            pushBanner('WAVE CLEARED', '#ffd23f', e.heal ? `Base repaired +${Math.round(e.heal)} · next wave in 8 seconds` : 'Next wave in 8 seconds — regroup!', 2000);
             break;
+          case 'baseHit': {
+            baseHitAt.current = performance.now();
+            if (performance.now() - baseAlertAt.current > 7000) {
+              baseAlertAt.current = performance.now();
+              play('alarm');
+              buzz(40);
+              pushToast(e.hp <= 30 ? 'The base is about to fall!' : 'Zombies are attacking the base!', '#ff7a4d');
+            }
+            break;
+          }
           case 'zombieHit':
             if (e.by === myId) play('zap');
             break;
@@ -614,7 +627,9 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
     v?.phase !== 'ended'
       ? ''
       : v.mode === 'zombies'
-        ? `OVERRUN AT WAVE ${v.zombies?.wave ?? 1}`
+        ? v.zombies?.lost === 'base'
+          ? `BASE DESTROYED AT WAVE ${v.zombies?.wave ?? 1}`
+          : `OVERRUN AT WAVE ${v.zombies?.wave ?? 1}`
         : v.winner
           ? `${TEAM_NAME[v.winner]} TEAM WINS!`
           : 'DRAW!';
@@ -640,6 +655,17 @@ export default function GameScreen({ driver, onExit, exitLabel = 'Leave', render
                   ? Math.max(0, Math.ceil((Number.isFinite(v.zombies.nextAt) ? v.zombies.nextAt : v.time + 3) - v.time))
                   : v.zombies.alive + v.zombies.toSpawn}
             </div>
+            {v.zombies.baseMax > 0 && (
+              <div
+                className={`zw-hp ${v.zombies.baseHp / v.zombies.baseMax <= 0.3 ? 'low' : ''} ${baseHitAt.current > performance.now() - 600 ? 'hit' : ''}`}
+                aria-label={`Base health ${Math.ceil((v.zombies.baseHp / v.zombies.baseMax) * 100)} percent`}
+              >
+                <span>BASE</span>
+                <i>
+                  <em style={{ width: `${(v.zombies.baseHp / v.zombies.baseMax) * 100}%` }} />
+                </i>
+              </div>
+            )}
           </div>
           <div className="zw-wave kills">
             <span>KILLS</span>

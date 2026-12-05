@@ -3825,6 +3825,15 @@ export class Renderer {
         const lift = m ? Math.max(0, Math.min(1.1, m.y - e.y0)) : 0.3;
         this.addBeam(m?.x ?? e.x0, m?.y ?? e.y0 + lift, m?.z ?? e.z0, e.x1, e.y1 + lift, e.z1, w.color ?? TEAM_COLORS[e.team].glowHex);
       }
+      if (e.t === 'baseHit') {
+        // a zombie smashing the command post: it swings, splinters and sparks fly off the crates
+        this.avatars.get(e.by)?.av.punch();
+        const d = this.defend;
+        const bx = d ? d.x + (e.x - d.x) * 0.55 : e.x;
+        const bz = d ? d.z + (e.z - d.z) * 0.55 : e.z;
+        this.burst(bx, 1.1, bz, 0x8a6a3a, 8, 3, 9);
+        this.burst(bx, 1.2, bz, 0xffc060, 5, 4, 6);
+      }
       if (e.t === 'explosion') {
         const c = weaponOf('nova').color ?? 0xc04dff;
         this.burst(e.x, e.y, e.z, c, 46, 7, 4);
@@ -4137,6 +4146,12 @@ export class Renderer {
         const k = Math.min(1, Math.max(0.2, (block - 1.2) / 1.3));
         d.post.opacity = k;
         d.post.depthWrite = k > 0.95;
+      }
+      // a damaged base smokes (more as it gets worse)
+      const zw = view.zombies;
+      if (zw && zw.baseMax > 0) {
+        const hurt = 1 - zw.baseHp / zw.baseMax;
+        if (hurt > 0.4 && Math.random() < (hurt - 0.4) * 0.5) this.burst(d.x + (Math.random() - 0.5) * 1.4, 1.8, d.z + (Math.random() - 0.5) * 1.4, 0x2e2a28, 1, 0.5, -1.5);
       }
       if (d.beacon && d.beaconLight) {
         // a rotating emergency light: two quick flashes a second

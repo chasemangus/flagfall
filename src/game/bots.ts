@@ -613,7 +613,25 @@ export class BotBrain {
       const squad = mates.length
         ? { x: mates.reduce((a, o) => a + o.x, p.x) / (mates.length + 1), z: mates.reduce((a, o) => a + o.z, p.z) / (mates.length + 1) }
         : { x: p.x, z: p.z };
-      const closest = zs.filter((e) => layerOf(yOf(e)) === layerOf(yOf(p))).sort((a, b) => near(a) - near(b))[0];
+      const sameLayer = zs.filter((e) => layerOf(yOf(e)) === layerOf(yOf(p)));
+      const closest = sameLayer.sort((a, b) => near(a) - near(b))[0];
+      // zombies at the base come first (unless one is already in our face)
+      const base = BASE_POS[p.team];
+      const raider = sameLayer
+        .filter((e) => Math.hypot(e.x - base.x, e.z - base.z) < 12)
+        .sort((a, b) => Math.hypot(a.x - base.x, a.z - base.z) - Math.hypot(b.x - base.x, b.z - base.z))[0];
+      if (raider && (!closest || closest === raider || near(closest) > 4)) {
+        // come at it from the outside, so the base itself isn't between us and it
+        let ox = raider.x - base.x;
+        let oz = raider.z - base.z;
+        let ol = Math.hypot(ox, oz);
+        if (ol < 0.5) {
+          ox = p.x - raider.x;
+          oz = p.z - raider.z;
+          ol = Math.hypot(ox, oz) || 1;
+        }
+        return { x: raider.x + (ox / ol) * 3.2, z: raider.z + (oz / ol) * 3.2, level: raider.level };
+      }
       if (closest) {
         const d = near(closest);
         const keep = 5 + this.skill * 3; // better bots keep their distance
@@ -638,9 +656,8 @@ export class BotBrain {
           return { x: p.x + (closest.x - p.x) * k, z: p.z + (closest.z - p.z) * k, level: closest.level };
         }
       }
-      // no zombies near: regroup with the squad, near the middle of our side
-      const home = BASE_POS[p.team];
-      return { x: (squad.x + home.x) / 2, z: (squad.z + home.z) / 2, level: 0 };
+      // no zombies near: regroup with the squad, close to the base we're holding
+      return { x: (squad.x + base.x * 2) / 3, z: (squad.z + base.z * 2) / 3, level: 0 };
     }
     return null;
   }

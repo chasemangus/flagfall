@@ -1,8 +1,8 @@
 // Run: npm run test:modes   King of the Hill and Zombie Survival rules.
 import assert from 'node:assert/strict';
-import { COUNTDOWN_TIME, DT } from '../src/game/constants';
+import { BASE_POS, COUNTDOWN_TIME, DT } from '../src/game/constants';
 import { HILL_MOVE_EVERY, hillSpots } from '../src/game/modes/koth';
-import { ZOMBIE_DOWN_TIME, waveSize } from '../src/game/modes/zombies';
+import { BASE_HP, ZOMBIE_DOWN_TIME, baseReach, waveSize } from '../src/game/modes/zombies';
 import { blasterTarget, createGame, setInput, step, yOf } from '../src/game/sim';
 import { PLATFORMS } from '../src/game/constants';
 import { platLevel } from '../src/game/levels';
@@ -219,8 +219,30 @@ test('the whole squad down at once is game over', () => {
   assert.equal(s.winner, 'blue');
 });
 
+test('zombies that reach the base wreck it, and a destroyed base ends the run', () => {
+  inputs.clear();
+  const s = createGame(squad, 8, { mode: 'zombies', map: 'metro' });
+  run(s, COUNTDOWN_TIME + 4);
+  assert.equal(s.zombies!.baseHp, BASE_HP);
+  const zid = Object.keys(s.players).find((id) => s.players[id].zombie);
+  assert.ok(zid, 'a zombie is up');
+  const z = s.players[zid!];
+  z.zombie!.base = true;
+  z.zombie!.kind = 'brute';
+  z.x = BASE_POS.red.x + baseReach() - 0.4;
+  z.z = BASE_POS.red.z;
+  z.level = 0;
+  for (const p of Object.values(s.players)) if (!p.zombie) p.x = BASE_POS.red.x - 4; // out of bite range
+  run(s, 2);
+  assert.ok(s.zombies!.baseHp < BASE_HP, 'the base took damage');
+  s.zombies!.baseHp = 1;
+  run(s, 2);
+  assert.equal(s.phase, 'ended');
+  assert.equal(s.zombies!.lost, 'base');
+});
+
 test('four bots survive several waves on every map without zombies getting stuck forever', () => {
-  for (const map of ['neon', 'desert', 'volcano', 'sky']) {
+  for (const map of ['neon', 'desert', 'volcano', 'sky', 'metro']) {
     inputs.clear();
     const setups: PlayerSetup[] = (['scout', 'engineer', 'guardian', 'shadow'] as const).map((cls, i) => ({
       id: `bot${i}`,
@@ -236,7 +258,7 @@ test('four bots survive several waves on every map without zombies getting stuck
       for (const id of ids) if (s.players[id]) setInput(s, id, brain.think(s, id));
       step(s);
     }
-    console.log(`    ${map}: reached wave ${s.zombies!.wave}, ${s.zombies!.kills} kills`);
+    console.log(`    ${map}: reached wave ${s.zombies!.wave}, ${s.zombies!.kills} kills, base ${s.zombies!.baseHp}/${s.zombies!.baseMax}`);
     assert.ok(s.zombies!.wave >= 3, `${map} gets to wave 3`);
   }
 });

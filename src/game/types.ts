@@ -75,6 +75,11 @@ export interface ZombieWaves {
   kills: number;
   /** Zombies alive right now. */
   alive: number;
+  /** The squad base's health (zombies attack it; at 0 the run is over). */
+  baseHp: number;
+  baseMax: number;
+  /** How the run ended. */
+  lost?: 'squad' | 'base';
 }
 
 export interface Player {
@@ -123,7 +128,7 @@ export interface Player {
   /** No Cryo freezes until this time. */
   freezeImmuneUntil?: number;
   /** Zombie Survival: set on the undead (AI-driven, never respawn). */
-  zombie?: { kind: ZombieKind; hp: number; maxHp: number; biteAt: number; removeAt?: number; px?: number; pz?: number; pt?: number };
+  zombie?: { kind: ZombieKind; hp: number; maxHp: number; biteAt: number; /** heading for the base rather than hunting survivors */ base?: boolean; removeAt?: number; px?: number; pz?: number; pt?: number };
   lastAbN: number;
   lastAb2N: number;
   lastUseN: number;
@@ -272,7 +277,8 @@ export type GameEvent =
   | { t: 'hillMoved'; x: number; z: number; level: Level }
   | { t: 'hillOwner'; team: Team | null; contested: boolean }
   | { t: 'wave'; wave: number; count: number }
-  | { t: 'waveClear'; wave: number }
+  | { t: 'waveClear'; wave: number; heal?: number }
+  | { t: 'baseHit'; by: string; x: number; z: number; hp: number }
   | { t: 'zombieHit'; by: string; victim: string; hp: number }
   | { t: 'explosion'; by: string; team: Team; x: number; y: number; z: number; r: number }
   | { t: 'beam'; by: string; team: Team; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
