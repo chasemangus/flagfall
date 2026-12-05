@@ -444,52 +444,52 @@ h3 {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 36px; /* big touch target; the visible track is drawn below */
-  margin: 4px 0 0;
+  height: 30px; /* big touch target; the visible track is drawn below */
+  margin: 2px 0 0;
   background: transparent;
   cursor: pointer;
   touch-action: pan-y;
 }
 .size-slider input[type='range']::-webkit-slider-runnable-track {
-  height: 10px;
-  border-radius: 6px;
+  height: 4px;
+  border-radius: 3px;
   background:
     var(--grad, linear-gradient(90deg, var(--red), #a04ad8 50%, var(--blue))) 0 0 / var(--p) 100% no-repeat,
     rgba(255, 255, 255, 0.1);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .size-slider input[type='range']::-moz-range-track {
-  height: 10px;
-  border-radius: 6px;
+  height: 4px;
+  border-radius: 3px;
   background: rgba(255, 255, 255, 0.1);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .size-slider input[type='range']::-moz-range-progress {
-  height: 10px;
-  border-radius: 6px;
+  height: 4px;
+  border-radius: 3px;
   background: var(--grad, linear-gradient(90deg, var(--red), #a04ad8 50%, var(--blue)));
 }
 .size-slider input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 30px;
-  height: 30px;
-  margin-top: -10px;
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
   border-radius: 50%;
-  border: 3px solid #fff;
+  border: 2px solid #fff;
   background: radial-gradient(circle at 35% 35%, #fff6c0, #ffb21a 60%, #e07800);
   box-shadow:
-    0 0 0 4px rgba(255, 178, 26, 0.25),
-    0 3px 10px rgba(0, 0, 0, 0.6);
+    0 0 0 3px rgba(255, 178, 26, 0.22),
+    0 2px 6px rgba(0, 0, 0, 0.6);
 }
 .size-slider input[type='range']::-moz-range-thumb {
-  width: 24px;
-  height: 24px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  border: 3px solid #fff;
+  border: 2px solid #fff;
   background: radial-gradient(circle at 35% 35%, #fff6c0, #ffb21a 60%, #e07800);
   box-shadow:
-    0 0 0 4px rgba(255, 178, 26, 0.25),
-    0 3px 10px rgba(0, 0, 0, 0.6);
+    0 0 0 3px rgba(255, 178, 26, 0.22),
+    0 2px 6px rgba(0, 0, 0, 0.6);
 }
 .size-slider input[type='range']:focus-visible {
   outline: none;
@@ -4109,4 +4109,85 @@ h3 {
 }
 .map-swipe .cs-arrow.r {
   right: 2px;
+}
+
+/* Game mode: poster cards with painted key art */
+.mode-poster {
+  position: relative;
+  scroll-snap-align: center;
+  display: block;
+  aspect-ratio: 3 / 4;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  cursor: pointer;
+  color: #fff;
+  background: #070b20;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 6px 16px rgba(0, 0, 0, 0.5);
+  transition: transform 0.18s, box-shadow 0.18s, filter 0.18s;
+  filter: saturate(0.75) brightness(0.8);
+}
+.mode-poster.sel {
+  filter: none;
+  transform: translateY(-4px);
+  box-shadow: 0 0 0 3px var(--c), 0 0 24px color-mix(in srgb, var(--c) 55%, transparent), 0 10px 22px rgba(0, 0, 0, 0.6);
+}
+.mode-poster:active {
+  transform: scale(0.97);
+}
+.mp-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.mp-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 40%, rgba(4, 6, 20, 0.65) 68%, rgba(4, 6, 20, 0.95));
+}
+.mp-text {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  gap: 2px;
+  padding: 0 10px 10px;
+  text-align: left;
+}
+.mp-text b {
+  font-family: var(--font-hero), var(--display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 1rem;
+  line-height: 1.05;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+.mp-sub {
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--c);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+}
+.mp-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--c);
+  color: #0a0f2a;
+  font-weight: 900;
+  font-size: 0.85rem;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--c) 70%, transparent);
 }
