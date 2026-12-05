@@ -148,15 +148,15 @@ export const METRO: MapDef = {
   gates: [],
   warps: [],
   powerups,
+  // flag spawns: all well off the streets (parks, lawns, the corner plazas); blue's are these turned 180°
   coreSpots: [
     { x: -75, z: 49, level: 0, name: 'base' },
-    { x: -52, z: 0, level: 0, name: 'west cross street' },
-    { x: -40, z: 0, level: 0, name: 'cross street' },
-    { x: -62, z: -20, level: 0, name: 'north avenue' },
-    { x: -22, z: -8, level: 0, name: 'park ring' },
-    { x: -12, z: 0, level: 0, name: 'fountain plaza' },
-    { x: -42, z: -36, level: 0, name: 'north street' },
-    { x: -30, z: -12, level: 0, name: 'gazebo lawn' },
+    { x: -78, z: 40, level: 0, name: 'corner plaza' },
+    { x: -36, z: -12, level: 0, name: 'gazebo lawn' },
+    { x: -34, z: 14, level: 0, name: 'apartment lawn' },
+    { x: -10, z: -4, level: 0, name: 'fountain park' },
+    { x: -12, z: 4, level: 0, name: 'south park lawn' },
+    { x: -8, z: 24, level: 0, name: 'pond park' },
   ],
   turrets: [],
   // traffic loops (road-centre corners; cars keep to the right-hand lane) and cars per loop
