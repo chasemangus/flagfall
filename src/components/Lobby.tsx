@@ -87,24 +87,61 @@ export default function Lobby({
     ...(isHostEarly && room.map ? (["map"] as const) : []),
     ...(me ? (["runner", "gun"] as const) : []),
   ];
-  const [open, setOpen] = useState<PickId | null>(() => {
+  const [open, setOpen] = useState<PickId | null>(null);
+  // The first step opens by itself when you enter the room (host: game mode, then the map; everyone
+  // else: runner). Waits until your player is in the room list, so it never misses.
+  const autoOpened = useRef(false);
+  const autoScroll = useRef(true);
+  useEffect(() => {
+    if (autoOpened.current || !steps.length) return;
+    autoOpened.current = true;
     try {
       const k = `ff_lobby_seen_${room.code}`;
-      if (sessionStorage.getItem(k)) return null;
+      if (sessionStorage.getItem(k)) return;
       sessionStorage.setItem(k, "1");
     } catch {
       /* private mode */
     }
-    return steps[0] ?? null; // the first step opens by itself when you enter the room
+    autoScroll.current = false; // keep the room code and teams in view for this first one
+    setOpen(steps[0]);
+  }, [steps.length]); // eslint-disable-line
+  // Steps you've finished; Start / Ready only shows once every one is done.
+  const doneKey = `ff_lobby_done_${room.code}`;
+  const [done, setDone] = useState<PickId[]>(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(doneKey) ?? "[]");
+    } catch {
+      return [];
+    }
   });
+  const markDone = (id: PickId) =>
+    setDone((d) => {
+      if (d.includes(id)) return d;
+      const n = [...d, id];
+      try {
+        sessionStorage.setItem(doneKey, JSON.stringify(n));
+      } catch {
+        /* private mode */
+      }
+      return n;
+    });
+  const allDone = steps.length > 0 && steps.every((s) => done.includes(s));
   const toggle = (id: PickId) => setOpen((o) => (o === id ? null : id));
-  /** Close a step and open the one after it (the last one just closes). */
-  const advance = (id: PickId) => setOpen(steps[steps.indexOf(id) + 1] ?? null);
+  /** Finish a step: close it and open the next one you haven't done (the last one just closes). */
+  const advance = (id: PickId) => {
+    markDone(id);
+    const rest = steps.slice(steps.indexOf(id) + 1);
+    setOpen(rest.find((s) => !done.includes(s)) ?? null);
+  };
   // bring a picker you just opened into view (it can open below the fold)
   const opened = useRef(false);
   useEffect(() => {
     if (!opened.current) {
       opened.current = true;
+      return;
+    }
+    if (!autoScroll.current) {
+      autoScroll.current = true;
       return;
     }
     if (open)
@@ -466,11 +503,6 @@ export default function Lobby({
       {open === "mode" && isHost && room.mode && (
         <section className="panel pick-big">
           <h3>Game mode</h3>
-          <ModePicker
-            value={mode}
-            onChange={(m) => m !== mode && onMode(m)}
-            disabled={busy}
-          />
           {withBots && (
             <div className="mode-options">
               <StepSlider
@@ -509,17 +541,17 @@ export default function Lobby({
               </div>
             </div>
           )}
-          <button
-            type="button"
-            className="btn primary"
-            onClick={() => advance("mode")}
-          >
-            Next:{" "}
-            {steps[steps.indexOf("mode") + 1] === "map"
-              ? "pick the map"
-              : "your runner"}{" "}
-            ›
-          </button>
+          <ModePicker
+            value={mode}
+            onChange={(m) => {
+              if (m !== mode) onMode(m);
+              advance("mode");
+            }}
+            disabled={busy}
+          />
+          <div className="muted small center">
+            Tap a mode to pick it and go on to the map.
+          </div>
         </section>
       )}
 
@@ -592,37 +624,39 @@ export default function Lobby({
         </section>
       )}
 
-      <div className="sticky-cta lobby-cta">
-        {isHost ? (
-          <>
-            <button
-              type="button"
-              className="btn primary big"
-              disabled={!!startProblem || busy}
-              onClick={onStart}
-            >
-              ▶ Start Match
-            </button>
-            {startProblem && (
-              <div className="muted small center">{startProblem}</div>
-            )}
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              className={`btn big ${me?.ready ? "ghost" : "primary"}`}
-              disabled={busy}
-              onClick={() => onReady(!me?.ready)}
-            >
-              {me?.ready ? "✓ Ready — tap to cancel" : "I’m Ready"}
-            </button>
-            <div className="muted small center">
-              The host starts the match when everyone is ready.
-            </div>
-          </>
-        )}
-      </div>
+      {allDone && (
+        <div className="sticky-cta lobby-cta">
+          {isHost ? (
+            <>
+              <button
+                type="button"
+                className="btn primary big"
+                disabled={!!startProblem || busy}
+                onClick={onStart}
+              >
+                ▶ Start Match
+              </button>
+              {startProblem && (
+                <div className="muted small center">{startProblem}</div>
+              )}
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className={`btn big ${me?.ready ? "ghost" : "primary"}`}
+                disabled={busy}
+                onClick={() => onReady(!me?.ready)}
+              >
+                {me?.ready ? "✓ Ready — tap to cancel" : "I’m Ready"}
+              </button>
+              <div className="muted small center">
+                The host starts the match when everyone is ready.
+              </div>
+            </>
+          )}
+        </div>
+      )}
     </main>
   );
 }
