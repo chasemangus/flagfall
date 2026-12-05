@@ -159,12 +159,12 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   vanguard: {
     id: 'vanguard',
     name: 'Vanguard',
-    tagline: 'Jet-pack trooper. Slams the ground to stun.',
+    tagline: 'Jet-pack trooper. Slams the ground to wipe out anyone close.',
     speed: 8.6,
     ability: {
       key: 'slam',
       name: 'Shockwave',
-      desc: 'Slam the ground: enemies within 5m are stunned for 1.3s, knocked back and drop the flag.',
+      desc: 'Slam the ground: every enemy within 8m on your floor is taken out instantly (a shield still blocks it).',
       cooldown: 14,
       duration: 1.3,
     },
@@ -180,9 +180,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
 };
 
 export const CLASS_IDS: ClassId[] = ['scout', 'engineer', 'guardian', 'shadow', 'vanguard'];
-/** Vanguard's Shockwave: reach (m), knockback (m). */
-export const SLAM_RADIUS = 5;
-export const SLAM_PUSH = 2.2;
+/** Vanguard's Shockwave: reach (m). */
+export const SLAM_RADIUS = 8;
 /** Jet Pack: height above where you took off (m), climb time (s), landing time (s), speed vs running. */
 export const JET_RISE = 8;
 export const JET_CLIMB = 0.8;

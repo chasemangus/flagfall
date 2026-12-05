@@ -1385,28 +1385,32 @@ test('bots are fooled by holograms (they tag the decoy)', () => {
   assert.ok(popped, 'the bot chased and tagged the hologram');
 });
 
-test("Vanguard's Shockwave stuns, shoves and disarms nearby enemies (not teammates or far ones)", () => {
+test("Vanguard's Shockwave takes out every enemy within 8m (not teammates, not far ones, not shields)", () => {
   inputs.clear();
   const s = createGame([
     { id: 'v', name: 'V', team: 'red', cls: 'vanguard' },
     { id: 'm', name: 'M', team: 'red', cls: 'scout' },
     { id: 'e1', name: 'E1', team: 'blue', cls: 'scout' },
     { id: 'e2', name: 'E2', team: 'blue', cls: 'scout' },
+    { id: 'e3', name: 'E3', team: 'blue', cls: 'scout' },
+    { id: 'e4', name: 'E4', team: 'blue', cls: 'scout' },
   ]);
   run(s, COUNTDOWN_TIME + 0.1);
-  teleport(s, 'v', -20, -4);
-  teleport(s, 'm', -24, -4);
-  teleport(s, 'e1', -17, -4);
-  teleport(s, 'e2', -8, -4); // out of reach
+  teleport(s, 'v', 20, -4); // on the enemy half: it works anywhere
+  teleport(s, 'm', 24, -4);
+  teleport(s, 'e1', 17.5, -4);
+  teleport(s, 'e2', 27.5, -4); // 7.5m: still in reach
+  teleport(s, 'e3', 30, -4); // 10m: out of reach
+  teleport(s, 'e4', 20, 1); // shielded
   for (const p of Object.values(s.players)) p.invulnUntil = 0; // no spawn protection
-  const x0 = s.players.e1.x;
+  s.players.e4.shieldUntil = s.time + 5;
   press(s, 'v', { abN: 1 });
   const ev = step(s);
-  assert.ok(ev.some((e) => e.t === 'slam' && e.hits === 1), 'one enemy hit: ' + JSON.stringify(ev));
-  assert.ok(s.players.e1.stunUntil > s.time, 'close enemy stunned');
-  assert.ok(s.players.e1.x > x0 + 0.5, 'and shoved away');
-  assert.ok(!(s.players.m.stunUntil > s.time), 'teammate untouched');
-  assert.ok(!(s.players.e2.stunUntil > s.time), 'far enemy untouched');
+  const tagged = ev.filter((e) => e.t === 'tag').map((e) => (e as { victim: string }).victim).sort();
+  assert.deepEqual(tagged, ['e1', 'e2'], 'both close enemies taken out: ' + JSON.stringify(ev));
+  assert.ok(ev.some((e) => e.t === 'shieldBlock' && e.victim === 'e4'), 'a shield blocks it');
+  assert.ok(s.players.e3.alive, 'far enemy untouched');
+  assert.ok(s.players.m.alive, 'teammate untouched');
   assert.ok(s.players.v.abReadyAt > s.time, 'on cooldown');
 });
 

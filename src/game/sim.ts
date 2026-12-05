@@ -86,7 +86,6 @@ import {
   JET_RISE,
   JET_SPEED_MULT,
   TOWERS,
-  SLAM_PUSH,
   SLAM_RADIUS,
   DECOY_SPEED,
   UPPER_SPEED_MULT,
@@ -1239,15 +1238,13 @@ function useAbility(s: GameState, p: Player, secondary: boolean) {
       return;
     }
     case 'slam': {
-      // Vanguard's Shockwave: everyone close on the same floor is stunned, shoved back and loses the flag
+      // Vanguard's Shockwave: every enemy close by on the same floor is taken out on the spot
+      // (anywhere on the map; spawn protection, Force Field and a shield still save you)
       const y = yOf(p);
       let hits = 0;
       for (const v of Object.values(s.players)) {
         if (v.team === p.team || !v.alive || v.flight || Math.abs(yOf(v) - y) > 1.6) continue;
-        const dx = v.x - p.x;
-        const dz = v.z - p.z;
-        const d = Math.hypot(dx, dz);
-        if (d > SLAM_RADIUS || isInvuln(s, v)) continue;
+        if (Math.hypot(v.x - p.x, v.z - p.z) > SLAM_RADIUS || isInvuln(s, v)) continue;
         if (v.shieldUntil > s.time) {
           v.shieldUntil = s.time;
           v.invulnUntil = s.time + SHIELD_BREAK_INVULN;
@@ -1255,18 +1252,7 @@ function useAbility(s: GameState, p: Player, secondary: boolean) {
           continue;
         }
         hits++;
-        v.stunUntil = Math.max(v.stunUntil, s.time + ab.duration);
-        v.cloakUntil = 0;
-        dropCore(s, v);
-        leaveTurret(s, v);
-        const ux = d > 0.05 ? dx / d : p.fx;
-        const uz = d > 0.05 ? dz / d : p.fz;
-        const push = SLAM_PUSH * (1 - (d / SLAM_RADIUS) * 0.5);
-        const r = settle({ x: v.x + ux * push, z: v.z + uz * push, level: v.level }, obstaclesOf(s));
-        if (v.level === 0 ? onGround(r.x, r.z, 0.3) && !inLava(r.x, r.z) : onUpper(r.x, r.z, v.level)) {
-          v.x = r.x;
-          v.z = r.z;
-        }
+        hitPlayer(s, p, v, false, v.zombie ? v.zombie.hp : 1);
       }
       emit(s, { t: 'slam', by: p.id, x: p.x, z: p.z, y, hits });
       commit();
