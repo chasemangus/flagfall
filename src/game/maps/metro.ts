@@ -36,33 +36,49 @@ export const METRO_BUILDINGS: (Rect & { kind: 'office' | 'apartment' | 'shop' | 
 ];
 
 // ---- parking lots (the renderer paints bays; parked cars are the cover below)
-export const METRO_LOTS: Rect[] = [...lr({ x: -33.5, z: -24, hw: 6.5, hd: 7 }), ...lr({ x: -38, z: 28, hw: 9, hd: 4 }), ...lr({ x: 11, z: 27, hw: 5.5, hd: 6 })];
+export const METRO_LOTS: Rect[] = [...lr({ x: -33.5, z: -24, hw: 6.5, hd: 7 }), ...lr({ x: -38, z: 28, hw: 9, hd: 4 }), ...lr({ x: -7, z: 27, hw: 2.4, hd: 6 })];
 
 /** Parked cars (low cover): each is a wall the size of a car, nose along `axis`. */
 export const METRO_PARKED: (Rect & { axis: 'x' | 'z' })[] = [
   ...[-37.5, -34.5, -29.5].flatMap((x) => lr({ x, z: -29, hw: 1, hd: 2.2, axis: 'z' as const })),
   ...[-36, -31.5].flatMap((x) => lr({ x, z: -19, hw: 1, hd: 2.2, axis: 'z' as const })),
   ...[-44, -40.5, -34].flatMap((x) => lr({ x, z: 28, hw: 1, hd: 2.2, axis: 'z' as const })),
-  ...[22, 31].flatMap((z) => lr({ x: 8.5, z, hw: 2.2, hd: 1, axis: 'x' as const })),
+  ...[23.5, 30.5].flatMap((z) => lr({ x: -7, z, hw: 1, hd: 2.2, axis: 'z' as const })),
 ];
 
 /** Street trees and park trees (round obstacles). */
+/** Lawns (park grass). Trees only ever stand on these. */
+export const METRO_LAWNS: Rect[] = [
+  // the park round the fountain plaza
+  ...lr({ x: -11.5, z: -8, hw: 6.5, hd: 8.5 }),
+  ...lr({ x: -11, z: 6.5, hw: 7, hd: 3.5 }),
+  // block lawns
+  ...lr({ x: -33, z: -9, hw: 7, hd: 5 }),
+  ...lr({ x: -32, z: 13, hw: 6, hd: 8 }),
+  ...lr({ x: -14, z: 26.5, hw: 4.8, hd: 6.5 }),
+  ...lr({ x: -22.2, z: 26.5, hw: 3.4, hd: 6.5 }),
+  ...lr({ x: -55, z: 26, hw: 3, hd: 6 }),
+];
+
+/** Park trees (round obstacles), all on the lawns. */
 const TREES: Circle[] = [
   // park round the plaza
-  ...[-14, 14].flatMap((x) => [-15, -9, 3, 8].map((z) => ({ x, z, r: 0.55 }))),
-  ...[-8, 8].flatMap((x) => [8].map((z) => ({ x, z, r: 0.55 }))),
+  ...[-14, 14].flatMap((x) => [-15, -9, 4.5, 8].map((z) => ({ x, z, r: 0.55 }))),
+  ...lr({ x: -8, z: 8, r: 0.55 }),
   // blocks
-  ...lr({ x: -41, z: -5.5, r: 0.55 }),
+  ...lr({ x: -38, z: -5.5, r: 0.55 }),
   ...lr({ x: -28, z: -6, r: 0.55 }),
-  ...lr({ x: -55, z: 24, r: 0.55 }),
-  ...lr({ x: -28, z: 7, r: 0.55 }),
-  ...lr({ x: -16, z: 31, r: 0.55 }),
-  ...lr({ x: -18, z: 19.5, r: 0.55 }),
+  ...lr({ x: -55, z: 22, r: 0.55 }),
+  ...lr({ x: -55, z: 30, r: 0.55 }),
+  ...lr({ x: -27, z: 19, r: 0.55 }),
+  ...lr({ x: -17.5, z: 22, r: 0.55 }),
+  ...lr({ x: -17.5, z: 31, r: 0.55 }),
+  ...lr({ x: -22.5, z: 26.5, r: 0.55 }),
 ];
 
 export const METRO_FOUNTAIN: Circle = { x: 0, z: -3, r: 4.2 };
 export const METRO_GAZEBOS: Circle[] = [...lr({ x: -33, z: -9, r: 1.8 })];
-/** The pond in the south-west park (the east one mirrors it: a fenced fountain pool by the court). */
+/** The ponds in the two small parks either side of the south avenue. */
 export const METRO_POND: Rect = { x: -13, z: 26, hw: 3.5, hd: 3 };
 export const METRO_TREES = TREES;
 

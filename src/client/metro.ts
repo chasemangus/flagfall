@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { loadProp, type PropModel } from './models';
 import { tex } from './themes';
 import { HALF_D, HALF_W } from '../game/constants';
-import { METRO_BUILDINGS, METRO_FOUNTAIN, METRO_GAZEBOS, METRO_LOTS, METRO_PARKED, METRO_POND, METRO_ROADS, METRO_TREES } from '../game/maps/metro';
+import { METRO_BUILDINGS, METRO_FOUNTAIN, METRO_GAZEBOS, METRO_LAWNS, METRO_LOTS, METRO_PARKED, METRO_POND, METRO_ROADS, METRO_TREES } from '../game/maps/metro';
 import type { GameView, Rect } from '../game/types';
 
 type PhotoFn = (url: string, rx: number, ry: number) => THREE.Texture;
@@ -15,23 +15,6 @@ const ROAD_Y = 0.02;
 const MARK_Y = 0.035;
 const LANE_OFF = 1.75; // lane centre from the road's centre line
 
-/** Lawns (park areas) and plaza paving, drawn over the sidewalk floor. */
-const LAWNS: Rect[] = [
-  // the park round the fountain plaza
-  { x: -11.5, z: -8, hw: 6.5, hd: 8.5 },
-  { x: 11.5, z: -8, hw: 6.5, hd: 8.5 },
-  { x: -11, z: 6.5, hw: 7, hd: 3.5 },
-  { x: 11, z: 6.5, hw: 7, hd: 3.5 },
-  // block lawns
-  { x: -33, z: -9, hw: 7, hd: 5 },
-  { x: 33, z: -9, hw: 7, hd: 5 },
-  { x: -32, z: 13, hw: 6, hd: 8 },
-  { x: 32, z: 13, hw: 6, hd: 8 },
-  { x: -12, z: 26.5, hw: 6.5, hd: 6.5 },
-  { x: 22, z: 26.5, hw: 4.5, hd: 6.5 },
-  { x: -55, z: 26, hw: 3, hd: 6 },
-  { x: 55, z: 26, hw: 3, hd: 6 },
-];
 /** The basketball court (south-east lawn) and the playground (north-east, where the west has its gazebo). */
 const COURT: Rect = { x: 32, z: 13, hw: 4.2, hd: 7 };
 
@@ -135,7 +118,7 @@ export class Metro {
         this.group.add(m);
       }
     }
-    for (const l of LAWNS) this.surface('metro-grass', l, 4, 0.03, 0xd8e8c8);
+    for (const l of METRO_LAWNS) this.surface('metro-grass', l, 4, 0.03, 0xd8e8c8);
     for (const lot of METRO_LOTS) {
       this.surface('metro-asphalt', lot, 6, ROAD_Y, 0x9a9a9a, 0.9);
       this.paintBays(lot);
@@ -359,9 +342,7 @@ export class Metro {
   }
 
   private buildTrees() {
-    const spots = [...METRO_TREES];
-    // extra street trees on the sidewalks (decor; outside the play lanes)
-    for (let x = -60; x <= 60; x += 10) for (const z of [-HALF_D + 1.2, HALF_D - 1.2]) spots.push({ x, z, r: 0.5 });
+    const spots = [...METRO_TREES]; // (only on the lawns)
     const r = rnd(3);
     const fallback = new THREE.MeshStandardMaterial({ color: 0x3f6a32, roughness: 0.9 });
     const balls: THREE.Mesh[] = [];
@@ -481,7 +462,7 @@ export class Metro {
     const s = len / (b.max.x - b.min.x || 1);
     const m = new THREE.Mesh(g, pm.material);
     m.scale.setScalar(s);
-    m.rotation.y = -Math.PI / 2; // model +x -> +z
+    m.rotation.y = Math.PI / 2; // the model's nose (-x) points along +z, the way the car drives
     m.castShadow = this.shadows;
     holder.add(m);
     return holder;

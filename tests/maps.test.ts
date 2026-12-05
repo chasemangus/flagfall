@@ -3,6 +3,7 @@
 // that start and end on real decks, clear spawns, everything reachable by bots from both bases,
 // every ramp walkable, and a bot match that plays out with captures.
 import assert from 'node:assert/strict';
+import { METRO_LAWNS, METRO_TREES } from '../src/game/maps/metro';
 import { BotBrain, findPath } from '../src/game/bots';
 import {
   BASE_POS,
@@ -164,6 +165,12 @@ for (const id of MAP_IDS) {
     }
     for (const r of groundRamps()) for (const o of groundRamps()) if (r !== o) assert.ok(!overlaps(r, o), `ramps at ${r.x},${r.z} and ${o.x},${o.z} overlap`);
   });
+
+  if (id === 'metro')
+    test('Metro City: every tree stands on a lawn', () => {
+      for (const t of METRO_TREES)
+        assert.ok(METRO_LAWNS.some((l) => Math.abs(t.x - l.x) <= l.hw - t.r && Math.abs(t.z - l.z) <= l.hd - t.r), `tree at ${t.x},${t.z} is off the grass`);
+    });
 
   test('columns hold up a walkway and never poke through one', () => {
     for (const pl of PILLARS) {
