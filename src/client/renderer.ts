@@ -3884,7 +3884,7 @@ export class Renderer {
           break;
         }
         case 'roar': {
-          // Rex's Big Roar: green sound rings rolling out
+          // Connor's Lion Roar: green sound rings rolling out
           for (const [r, d] of [[6.2, 0.5], [4.2, 0.4], [2.4, 0.3]] as const) this.ring(e.x, e.z, 0x7cff5a, r, d, e.y + 1.2);
           this.burst(e.x, e.y + 1.5, e.z, 0xb6ff9a, 22, 6, 0);
           break;

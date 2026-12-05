@@ -1,15 +1,15 @@
 // Fills empty slots in an online match with server-run bots.
 import { WEAPON_IDS } from '../src/game/weapons';
 import { BOT_NAMES } from '../src/game/bots';
-import { MAX_PER_TEAM } from '../src/game/constants';
+import { BOT_CLASSES, MAX_PER_TEAM } from '../src/game/constants';
 import type { ClassId, GameMode, PlayerSetup, Team } from '../src/game/types';
 
 /** Bot skill names the lobby offers, and the skill value the bot brain uses for each. */
 export const BOT_SKILLS = { Rookie: 0.1, Easy: 0.25, Normal: 0.55, Hard: 0.9, Expert: 1 } as const;
 export type BotSkillName = keyof typeof BOT_SKILLS;
 
-// bots spread over every runner, the kids mixed in with the others
-const CLASSES: ClassId[] = ['scout', 'rex', 'engineer', 'sky', 'guardian', 'boots', 'shadow', 'vanguard'];
+// bots spread over the runners; never the kids (Connor, Abby, Ashlynn are for people only)
+const CLASSES: ClassId[] = BOT_CLASSES;
 
 /**
  * Tops each team up to `teamSize` with bots. A team that already has more people than that keeps

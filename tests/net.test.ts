@@ -546,6 +546,13 @@ test('online bots: empty slots are filled to the chosen size, nobody is ever rem
   assert.equal(r.state.players.u1.weapon, 'lance', 'the server match uses the picked gun');
 });
 
+test('online bots are never one of the kids', () => {
+  for (const cls of ['rex', 'sky', 'boots', 'scout'] as const) {
+    const { setups, botIds } = fillWithBots([{ id: 'u1', name: 'Me', team: 'red', cls }], 8);
+    for (const id of botIds) assert.ok(!['rex', 'sky', 'boots'].includes(setups.find((p) => p.id === id)!.cls), `bot ${id} is ${setups.find((p) => p.id === id)!.cls}`);
+  }
+});
+
 test('online bots: the server runs them in a real match; people cannot drive them', () => {
   const { setups, botIds } = fillWithBots([{ id: 'u1', name: 'Me', team: 'red', cls: 'scout' }], 3);
   let result: MatchResult | null = null;

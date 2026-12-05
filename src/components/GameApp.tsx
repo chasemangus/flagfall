@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LocalDriver } from '../client/localDriver';
 import { BOT_NAMES, type BotStyle } from '../game/bots';
-import { CLASSES, CLASS_IDS, MAX_PER_TEAM, TEAM_COLORS } from '../game/constants';
+import { BOT_CLASSES, CLASSES, CLASS_IDS, MAX_PER_TEAM, TEAM_COLORS } from '../game/constants';
 import { EFFECTS, SKINS } from '../game/cosmetics';
 import {
   ACHIEVEMENTS,
@@ -100,7 +100,7 @@ function buildPlayers(cfg: MatchConfig, profile: Profile): PlayerSetup[] {
     { id: 'me', name: cleanName(profile.name) || 'You', team: cfg.team, cls: cfg.cls, skin: mine.skin, effect: mine.effect, weapon: mine.weapon },
   ];
   let n = 0;
-  const pickCls = () => CLASS_IDS[(Math.random() * CLASS_IDS.length) | 0];
+  const pickCls = () => BOT_CLASSES[(Math.random() * BOT_CLASSES.length) | 0];
   const pickSkin = () => SKINS[(Math.random() * 5) | 0].id;
   // a third of bots keep the standard Pulse Blaster, the rest carry any gun
   const pickGun = () => (Math.random() < 0.34 ? 'pulse' : WEAPON_IDS[(Math.random() * WEAPON_IDS.length) | 0]);

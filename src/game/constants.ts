@@ -75,12 +75,12 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   rex: {
     id: 'rex',
     name: 'Connor',
-    tagline: 'Loud and goofy. A roar that freezes everyone.',
+    tagline: 'Brave as a lion. His roar stops everyone in their tracks.',
     speed: 9.2,
     ability: {
       key: 'roar',
-      name: 'Big Roar',
-      desc: 'ROAR! Enemies within 6m are stunned for 1.5s and drop the flag.',
+      name: 'Lion Roar',
+      desc: 'A lion-sized ROAR! Enemies within 6m are stunned for 1.5s and drop the flag.',
       cooldown: 13,
       duration: 1.5,
     },
@@ -246,7 +246,9 @@ export const CLASS_IDS: ClassId[] = ['rex', 'sky', 'boots', 'scout', 'engineer',
 /** Characters with dance moves (the emote button, idle dances, victory dances). */
 export const DANCERS: ClassId[] = ['rex', 'sky', 'boots'];
 export const DANCE_TIME = 6;
-/** Rex's Big Roar reach (m). Sky's Take Off height (m) / speed, Tailwind reach (m). Boots' Lasso range (m) and cone. */
+/** Characters bots may play: everyone except the kids (Connor, Abby and Ashlynn are for people only). */
+export const BOT_CLASSES: ClassId[] = CLASS_IDS.filter((c) => !DANCERS.includes(c));
+/** Connor's Lion Roar reach (m). Abby's Take Off height (m) / speed, Tailwind reach (m). Ashlynn's Lasso range (m) and cone. */
 export const ROAR_RADIUS = 6;
 export const GLIDE_RISE = 6;
 export const GLIDE_SPEED_MULT = 1.5;

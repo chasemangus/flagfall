@@ -1,7 +1,7 @@
 import type { ClassId, Team } from '../game/types';
 
 export const CLASS_ICON: Record<ClassId, string> = {
-  rex: '🦖',
+  rex: '🦁',
   sky: '✈️',
   boots: '🤠',
   scout: '⚡',

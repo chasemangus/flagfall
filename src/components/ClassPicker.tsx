@@ -41,9 +41,11 @@ const Svg = ({ children, vb = '0 0 32 32' }: { children: ReactNode; vb?: string 
 const EMBLEM: Record<ClassId, ReactNode> = {
   rex: (
     <Svg>
-      <path d="M6 22c0-7 4-13 11-13 3 0 5 1 7 3l4-1-2 5c1 4-1 9-6 10H12l-3 3v-4c-2-1-3-2-3-3z" fill="#2f8a3c" stroke="#9dff7a" strokeWidth="1.4" strokeLinejoin="round" />
-      <circle cx="20" cy="14" r="1.6" fill="#e9ffe0" />
-      <path d="M12 21l1.4 2 1.4-2 1.4 2 1.4-2" fill="none" stroke="#e9ffe0" strokeWidth="1.2" />
+      <circle cx="16" cy="16" r="13" fill="#e8a23a" stroke="#9dff7a" strokeWidth="1.4" />
+      <circle cx="16" cy="17" r="8" fill="#ffd27a" />
+      <circle cx="13" cy="15" r="1.2" fill="#3a2410" />
+      <circle cx="19" cy="15" r="1.2" fill="#3a2410" />
+      <path d="M14 19.5h4l-2 2z" fill="#3a2410" />
     </Svg>
   ),
   sky: (
