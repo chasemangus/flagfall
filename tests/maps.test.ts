@@ -187,7 +187,8 @@ for (const id of MAP_IDS) {
 
   test('features: pads, warps, gates, towers, power-ups and core spots are clear and usable', () => {
     for (const j of JUMP_PADS) {
-      assert.ok(groundClear(j.x, j.z, 1.1), `jump pad ${j.id} blocked`);
+      if (j.level) assert.ok(onPlatform(j.x, j.z, j.level) && onPlatform(j.x + 1.1, j.z + 1.1, j.level) && onPlatform(j.x - 1.1, j.z - 1.1, j.level), `deck pad ${j.id} off its deck`);
+      else assert.ok(groundClear(j.x, j.z, 1.1), `jump pad ${j.id} blocked`);
       for (const r of groundRamps()) assert.ok(!inRect(j.x, j.z, grow(r, 1.6)), `jump pad ${j.id} too close to a ramp`);
       if (j.to.level === 0) assert.ok(groundClear(j.to.x, j.to.z, 0.7), `pad ${j.id} lands in something`);
       else assert.ok(onPlatform(j.to.x, j.to.z, j.to.level), `pad ${j.id} lands off its deck`);

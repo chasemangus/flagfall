@@ -1312,11 +1312,11 @@ export function step(s: GameState): GameEvent[] {
       } else p.moving = false;
     } else p.moving = false;
 
-    // Jump pads and warp portals (ground floor)
-    if (p.alive && p.level === 0 && p.turret === null && !isStunned(s, p)) {
-      const pad = JUMP_PADS.find((j) => dist2(p.x, p.z, j.x, j.z) <= JUMP_PAD_RADIUS * JUMP_PAD_RADIUS);
+    // Jump pads (on their own floor) and warp portals (ground floor)
+    if (p.alive && p.turret === null && !isStunned(s, p)) {
+      const pad = JUMP_PADS.find((j) => (j.level ?? 0) === p.level && dist2(p.x, p.z, j.x, j.z) <= JUMP_PAD_RADIUS * JUMP_PAD_RADIUS);
       if (pad) {
-        p.flight = { x0: p.x, z0: p.z, y0: 0, x1: pad.to.x, z1: pad.to.z, level1: pad.to.level, t0: s.time, dur: pad.dur, apex: pad.apex };
+        p.flight = { x0: p.x, z0: p.z, y0: yOf(p), x1: pad.to.x, z1: pad.to.z, level1: pad.to.level, t0: s.time, dur: pad.dur, apex: pad.apex };
         p.cloakUntil = Math.min(p.cloakUntil, s.time);
         p.fx = pad.to.x - p.x;
         p.fz = pad.to.z - p.z;
@@ -1326,7 +1326,7 @@ export function step(s: GameState): GameEvent[] {
         emit(s, { t: 'launch', by: p.id, pad: pad.id });
         continue;
       }
-      if (!p.carrying && s.time >= p.warpReadyAt) {
+      if (p.level === 0 && !p.carrying && s.time >= p.warpReadyAt) {
         for (const w of WARPS) {
           for (const [from, to] of [
             [w.a, w.b],

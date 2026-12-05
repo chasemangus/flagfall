@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { loadProp, type PropModel } from './models';
 import { tex } from './themes';
 import { HALF_D, HALF_W } from '../game/constants';
-import { METRO_BUILDINGS, METRO_FOUNTAIN, METRO_GAZEBOS, METRO_LAWNS, METRO_LOTS, METRO_PARKED, METRO_POND, METRO_ROADS, METRO_TREES } from '../game/maps/metro';
+import { METRO_BUILDINGS, METRO_FOUNTAIN, METRO_GAZEBOS, METRO_LAWNS, METRO_LOTS, METRO_OUTER, METRO_PARKED, METRO_POND, METRO_ROADS, METRO_TREES } from '../game/maps/metro';
 import type { GameView, Rect } from '../game/types';
 
 type PhotoFn = (url: string, rx: number, ry: number) => THREE.Texture;
@@ -307,38 +307,34 @@ export class Metro {
     }
   }
 
-  /** Blocks of buildings beyond the fence on every side, so the city goes on past the arena. */
+  /** The ring of buildings at the edge of the arena (solid, from the map), plus a sparser skyline
+   *  beyond the barrier so the city goes on. */
   private buildOuterCity() {
-    const r = rnd(7);
-    const spots: { x: number; z: number; w: number; d: number; yaw: number }[] = [];
-    const ringX = HALF_W + 9;
-    const ringZ = HALF_D + 9;
-    for (let x = -HALF_W - 6; x <= HALF_W + 6; x += 15) {
-      spots.push({ x, z: -ringZ, w: 13, d: 11, yaw: 0 });
-      spots.push({ x, z: ringZ, w: 13, d: 11, yaw: Math.PI });
-    }
-    for (let z = -HALF_D + 4; z <= HALF_D - 4; z += 15) {
-      spots.push({ x: -ringX, z, w: 11, d: 13, yaw: Math.PI / 2 });
-      spots.push({ x: ringX, z, w: 11, d: 13, yaw: -Math.PI / 2 });
-    }
-    const kinds = ['city-office', 'city-apartment', 'city-shop'];
-    const heights = [26, 20, 9];
-    const fallback = new THREE.MeshStandardMaterial({ color: 0x8a8a90, roughness: 0.9 });
-    for (const s of spots) {
-      const k = Math.floor(r() * 3);
-      const h = heights[k] * (0.8 + r() * 0.5);
-      const box = new THREE.Mesh(new THREE.BoxGeometry(s.w, h, s.d), fallback);
-      box.position.set(s.x, h / 2, s.z);
+    const fallback = new THREE.MeshStandardMaterial({ map: this.photo(tex('metro-concrete'), 4, 6), color: 0xb8b4ac, roughness: 0.9 });
+    const put = (s: { x: number; z: number; w: number; d: number; h: number; yaw: number; kind: string }, cast: boolean) => {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(s.w, s.h, s.d), fallback);
+      box.position.set(s.x, s.h / 2, s.z);
       this.group.add(box);
-      this.load(kinds[k], (pm) => {
+      this.load(`city-${s.kind}`, (pm) => {
         box.visible = false;
-        const turned = Math.abs(Math.sin(s.yaw)) > 0.7;
-        this.place(pm, s.x, s.z, turned ? s.d : s.w, turned ? s.w : s.d, h, s.yaw, 0, false);
+        this.place(pm, s.x, s.z, s.w, s.d, s.h, s.yaw, 0, cast);
       });
-    }
-    // the streets out there
-    const outer = new THREE.MeshStandardMaterial({ map: this.photo(tex('metro-asphalt'), 60, 4), color: 0x9a9a9a, roughness: 0.9 });
-    for (const z of [-HALF_D - 2.2, HALF_D + 2.2]) this.flat({ x: 0, z, hw: HALF_W + 20, hd: 2 }, outer, -0.4);
+    };
+    // footprints are in world axes; place() turns the model and fits it to them
+    for (const b of METRO_OUTER) put({ x: b.x, z: b.z, w: b.hw * 2, d: b.hd * 2, h: b.h, yaw: b.yaw, kind: b.kind }, true);
+    const r = rnd(7);
+    const kinds = ['office', 'apartment', 'shop'];
+    const heights = [30, 22, 10];
+    for (let x = -HALF_W - 8; x <= HALF_W + 8; x += 18)
+      for (const sz of [-1, 1]) {
+        const k = Math.floor(r() * 3);
+        put({ x, z: sz * (HALF_D + 9), w: 15, d: 13, h: heights[k] * (0.8 + r() * 0.5), yaw: sz < 0 ? 0 : Math.PI, kind: kinds[k] }, false);
+      }
+    for (let z = -HALF_D + 6; z <= HALF_D - 6; z += 18)
+      for (const sx of [-1, 1]) {
+        const k = Math.floor(r() * 3);
+        put({ x: sx * (HALF_W + 9), z, w: 13, d: 15, h: heights[k] * (0.8 + r() * 0.5), yaw: sx < 0 ? Math.PI / 2 : -Math.PI / 2, kind: kinds[k] }, false);
+      }
   }
 
   private buildTrees() {
@@ -408,17 +404,6 @@ export class Metro {
         const s = g.x < 0 ? g.r * 2.4 : g.r * 3;
         this.place(pm, g.x, g.z, s, s, g.x < 0 ? 3.6 : 3, g.x < 0 ? 0 : Math.PI / 2);
       });
-    }
-    // the grand stair: step edges across the ramp up to City Hall
-    const stepMat = new THREE.MeshStandardMaterial({ color: 0x8a8478, roughness: 0.9 });
-    const lowZ = -17;
-    const highZ = -28.5;
-    for (let k = 1; k < 24; k++) {
-      const t = k / 24;
-      const step = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.05, 0.12), stepMat);
-      step.position.set(0, 6 * t + 0.16, lowZ + (highZ - lowZ) * t);
-      step.rotation.x = Math.atan2(6, lowZ - highZ);
-      this.group.add(step);
     }
     // helipad marking on the City Hall roof
     const hall = METRO_BUILDINGS.find((b) => b.kind === 'cityhall')!;

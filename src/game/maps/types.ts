@@ -32,6 +32,8 @@ export interface JumpPad {
   id: number;
   x: number;
   z: number;
+  /** The floor the pad sits on (default the ground): a deck pad launches you off that deck. */
+  level?: Level;
   to: { x: number; z: number; level: Level };
   dur: number;
   /** Arc height override (default grows with distance; see jumpApex). */

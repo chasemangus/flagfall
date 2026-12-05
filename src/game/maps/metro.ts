@@ -1,4 +1,4 @@
-// METRO CITY: a downtown grid seen from the air. City Hall (helipad on the roof, a grand stair up
+// METRO CITY: a downtown grid seen from the air. City Hall (helipad on the roof, jump pads up
 // from the plaza) heads a central park with a big fountain; four city blocks of offices,
 // apartments and parking lots sit round it, ringed by streets with crosswalks and traffic.
 // Red holds the west end of the cross street, blue the east.
@@ -33,6 +33,23 @@ export const METRO_BUILDINGS: (Rect & { kind: 'office' | 'apartment' | 'shop' | 
   ...lr({ x: -50, z: -9, hw: 6, hd: 3.2, kind: 'shop' as const, top: 1 as Level }),
   ...lr({ x: -49, z: 13.5, hw: 7, hd: 6, kind: 'apartment' as const, top: 2 as Level }),
   { x: 0, z: -34.5, hw: 15, hd: 6.5, kind: 'cityhall', top: 1 },
+];
+
+// ---- the ring of buildings round the edge (inside the arena now: the barrier runs behind them).
+// Gaps between them lead to the alleys behind; mirrored left/right like everything else.
+const OUTER_KINDS = ['office', 'apartment', 'shop', 'apartment', 'office'] as const;
+const OUTER_H = [24, 19, 9, 21, 27];
+export const METRO_OUTER: (Rect & { kind: 'office' | 'apartment' | 'shop'; h: number; yaw: number })[] = [
+  // north and south rows (fronts face the city)
+  ...[7.5, 22.5, 37.5, 52.5, 67.5].flatMap((ax, i) =>
+    [-1, 1].flatMap((sx) =>
+      [-1, 1].map((sz) => ({ x: ax * sx, z: 51 * sz, hw: 6.5, hd: 5.5, kind: OUTER_KINDS[(i + (sz > 0 ? 2 : 0)) % 5], h: OUTER_H[(i + (sz > 0 ? 2 : 0)) % 5], yaw: sz < 0 ? 0 : Math.PI })),
+    ),
+  ),
+  // west and east columns
+  ...[-37.5, -22.5, -7.5, 7.5, 22.5, 37.5].flatMap((z, i) =>
+    [-1, 1].map((sx) => ({ x: 77 * sx, z, hw: 5.5, hd: 6.5, kind: OUTER_KINDS[(i + 1) % 5], h: OUTER_H[(i + 1) % 5], yaw: sx < 0 ? Math.PI / 2 : -Math.PI / 2 })),
+  ),
 ];
 
 // ---- parking lots (the renderer paints bays; parked cars are the cover below)
@@ -97,24 +114,28 @@ export const METRO: MapDef = {
   blurb: 'Downtown streets, City Hall helipad, a fountain plaza and live traffic.',
   size: 'Huge',
   theme: 'metro',
-  halfW: 68,
-  halfD: 42,
+  // the barrier runs just behind the outer ring of buildings
+  halfW: 84.5,
+  halfD: 58,
   base: { red: { x: -52, z: 0 }, blue: { x: 52, z: 0 } },
   lanes: [],
   // parked cars + the pond (its stone rim keeps you out; you can shoot across)
   walls: [...METRO_PARKED.map(({ x, z, hw, hd }) => ({ x, z, hw, hd })), ...lr(METRO_POND)],
   platforms: [{ x: 0, z: -34.5, hw: 15, hd: 6.5 }], // City Hall roof (helipad)
-  ramps: [{ x: 0, z: -22.75, hw: 4, hd: 5.75, axis: 'z', dir: 1 }], // the grand stair, up from the plaza
+  ramps: [], // (the roof is reached by the jump pads)
   // buildings are solid blocks; only City Hall holds up a deck (its roof)
-  // (City Hall's block stops half a metre short of the grand stair, which runs up onto its roof)
-  pillars: METRO_BUILDINGS.map(({ x, z, hw, hd, top, kind }) =>
-    kind === 'cityhall' ? { x, z: z - 0.25, hw, hd: hd - 0.25, top } : { x, z, hw, hd, top, building: true },
-  ),
+  pillars: [
+    ...METRO_BUILDINGS.map(({ x, z, hw, hd, top, kind }) => (kind === 'cityhall' ? { x, z, hw, hd, top } : { x, z, hw, hd, top, building: true })),
+    ...METRO_OUTER.map(({ x, z, hw, hd }) => ({ x, z, hw, hd, top: 2 as Level, building: true })),
+  ],
   towers: [METRO_FOUNTAIN, ...METRO_GAZEBOS, ...TREES],
   jumpPads: [
     // plaza corners up onto the City Hall roof
     { id: 1, x: -12, z: -19, to: { x: -10, z: -34, level: 1 }, dur: 1.2 },
     { id: 2, x: 12, z: -19, to: { x: 10, z: -34, level: 1 }, dur: 1.2 },
+    // and back down from the roof to the park
+    { id: 3, x: -5, z: -31, level: 1, to: { x: -6.5, z: -13, level: 0 }, dur: 1.1 },
+    { id: 4, x: 5, z: -31, level: 1, to: { x: 6.5, z: -13, level: 0 }, dur: 1.1 },
   ],
   gates: [],
   warps: [],

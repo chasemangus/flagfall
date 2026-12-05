@@ -104,7 +104,7 @@ function buildNav(): Nav {
       RAMPS.some((r) => rampLow(r) === 0 && circleRectOverlap(x, z, PLAYER_RADIUS + 0.1, r)) ||
       TOWERS.some((t) => Math.hypot(x - t.x, z - t.z) < t.r + PLAYER_RADIUS + 0.35) ||
       // keep normal paths off jump pads and warp portals (pads are used deliberately via links)
-      JUMP_PADS.some((j) => Math.hypot(x - j.x, z - j.z) < JUMP_PAD_RADIUS + 0.7) ||
+      JUMP_PADS.some((j) => (j.level ?? 0) === 0 && Math.hypot(x - j.x, z - j.z) < JUMP_PAD_RADIUS + 0.7) ||
       WARPS.some((w) => [w.a, w.b].some((e) => Math.hypot(x - e.x, z - e.z) < WARP_RADIUS + 0.9))
         ? 1
         : 0;
@@ -160,14 +160,15 @@ function buildNav(): Nav {
     const dz = j.to.z - j.z;
     const d = Math.hypot(dx, dz) || 1;
     const approach = { x: j.x - (dx / d) * 2.1, z: j.z - (dz / d) * 2.1 };
-    const a = toCell(approach.x, approach.z);
+    const from = (j.level ?? 0) as Level;
+    const a = from * N + toCell(approach.x, approach.z);
     const land = j.to.level * N + toCell(j.to.x, j.to.z);
     blocked[a] = 0;
     blocked[land] = 0;
     anchor.set(a, approach);
     anchor.set(land, { x: j.to.x, z: j.to.z });
     add(a, land, 6);
-    portals.push({ from: 0, to: j.to.level, ax: approach.x, az: approach.z, bx: j.to.x, bz: j.to.z, cost: 6 });
+    portals.push({ from, to: j.to.level, ax: approach.x, az: approach.z, bx: j.to.x, bz: j.to.z, cost: 6 });
   }
   nav = { blocked, links, anchor, deck, portals };
   if (ISLANDS.length) nav.landmarks = buildLandmarks(nav);

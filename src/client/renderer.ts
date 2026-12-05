@@ -2754,7 +2754,7 @@ export class Renderer {
     // Jump pads
     for (const j of JUMP_PADS) {
       const g = new THREE.Group();
-      g.position.set(j.x, 0.02, j.z);
+      g.position.set(j.x, FLOOR_Y[j.level ?? 0] + 0.02, j.z);
       const base = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.4, 0.18, 32), T.id === 'neon' ? std(0x1b2246, { metalness: 0.8, roughness: 0.3 }) : std(T.pillar.color, { metalness: 0.1, roughness: 0.7 }));
       base.position.y = 0.07;
       const ringMat = new THREE.MeshBasicMaterial({ color: T.pad, transparent: true });
