@@ -88,11 +88,22 @@ async function claimRooms() {
     const { data: modeRow } = await sb.from('rooms').select('mode').eq('id', claimed.id).maybeSingle();
     const raw = (modeRow as { mode?: string } | null)?.mode;
     const mode: GameMode = raw === 'koth' || raw === 'zombies' ? raw : 'ctf';
-    await startMatch(claimed.id, claimed.code, claimed.match_seq, c.match_map ?? undefined, c.team_size ?? 0, c.bot_skill ?? 'Normal', mode);
+    // match rules (migration 0013); without the column the defaults apply
+    const { data: rulesRow } = await sb.from('rooms').select('rules').eq('id', claimed.id).maybeSingle();
+    const rules = ((rulesRow as { rules?: RoomRules } | null)?.rules ?? {}) as RoomRules;
+    await startMatch(claimed.id, claimed.code, claimed.match_seq, c.match_map ?? undefined, c.team_size ?? 0, c.bot_skill ?? 'Normal', mode, rules);
   }
 }
 
-async function startMatch(roomId: string, code: string, seq: number, map?: string, teamSize = 0, botSkill = 'Normal', mode: GameMode = 'ctf') {
+interface RoomRules {
+  winScore?: number;
+  matchTime?: number;
+  hillTarget?: number;
+  botStyle?: string;
+  coreSpawn?: string;
+}
+
+async function startMatch(roomId: string, code: string, seq: number, map?: string, teamSize = 0, botSkill = 'Normal', mode: GameMode = 'ctf', rules: RoomRules = {}) {
   const { data: roster, error } = await sb
     .from('room_players')
     .select('user_id, name, team, class, skin, effect, weapon')
@@ -127,7 +138,18 @@ async function startMatch(roomId: string, code: string, seq: number, map?: strin
       },
     },
     (result) => void finishMatch(m, result),
-    { snapshotHz: SNAPSHOT_HZ, map, mode, bots: botIds.length ? { ids: botIds, skill } : undefined },
+    {
+      snapshotHz: SNAPSHOT_HZ,
+      map,
+      mode,
+      ...(typeof rules.winScore === 'number' ? { winScore: rules.winScore } : {}),
+      ...(typeof rules.matchTime === 'number' ? { matchTime: rules.matchTime } : {}),
+      ...(typeof rules.hillTarget === 'number' ? { hillTarget: rules.hillTarget } : {}),
+      ...(rules.coreSpawn === 'base' || rules.coreSpawn === 'roam' ? { coreSpawn: rules.coreSpawn } : {}),
+      bots: botIds.length
+        ? { ids: botIds, skill, ...(rules.botStyle === 'defensive' || rules.botStyle === 'balanced' || rules.botStyle === 'aggressive' ? { style: rules.botStyle } : {}) }
+        : undefined,
+    },
   );
 
   // Join every channel first, so the match clock (countdown) only starts once snapshots can flow.

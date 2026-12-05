@@ -238,7 +238,7 @@ export function createGame(setups: PlayerSetup[], seed = 1, opts: GameOptions = 
     bolts: [],
     decoys: [],
     ...(MAP_DEF.traffic ? { cars: makeTraffic(MAP_DEF) } : {}),
-    winScore: Math.max(1, Math.min(9, Math.round(opts.winScore ?? WIN_SCORE))),
+    winScore: Math.max(1, Math.min(10, Math.round(opts.winScore ?? WIN_SCORE))),
     // Zombie Survival has no clock: it lasts until the squad is overrun
     matchTime: mode === 'zombies' ? 360000 : Math.max(60, Math.min(900, opts.matchTime ?? MATCH_TIME)),
     revealUntil: { red: 0, blue: 0 },

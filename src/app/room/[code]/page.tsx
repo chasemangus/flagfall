@@ -24,6 +24,7 @@ import {
   setLoadout,
   setMap,
   setRoomOptions,
+  setRoomRules,
   setReady,
   startMatch,
   type RoomState,
@@ -380,6 +381,7 @@ export default function RoomPage() {
         onMap={(m) => void act(() => setMap(code, m))}
         onOptions={(size, skill) => void act(() => setRoomOptions(code, size, skill))}
         onMode={(m) => void act(() => setRoomOptions(code, room.team_size ?? 4, room.bot_skill ?? 'Normal', m))}
+        onRules={(r) => void act(() => setRoomRules(code, r))}
         onLeave={leave}
         onKick={(uid) =>
           void act(async () => {

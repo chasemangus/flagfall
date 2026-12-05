@@ -9,6 +9,7 @@ import GaragePreview from "./GaragePreview";
 import Swiper from "./Swiper";
 import MapPicker, { type MapChoice } from "./MapPicker";
 import StepSlider from "./StepSlider";
+import type { RoomRules } from "../lib/rooms";
 import { music } from "../client/music";
 import { GunSwipePicker, renderThumbs } from "./GunSelect";
 import { gunsReady } from "../client/models";
@@ -29,6 +30,8 @@ interface Props {
   onMap: (map: MapChoice) => void;
   onOptions: (teamSize: number, botSkill: string) => void;
   onMode: (mode: GameMode) => void;
+  /** Host: change the match rules (captures to win, length, bot style, flag spawns, hill points). */
+  onRules?: (rules: RoomRules) => void;
 }
 
 const SIZE_STOPS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -46,6 +49,7 @@ export default function Lobby({
   onKick,
   onMap,
   onOptions,
+  onRules,
   onMode,
 }: Props) {
   const [copied, setCopied] = useState(false);
@@ -79,6 +83,14 @@ export default function Lobby({
       onLoadout(me.team, pickCls, pickGun);
   };
   // Which big picker is open (one at a time). The runner opens by itself the first time you enter a room.
+  // match rules (host sets them; everyone sees the summary)
+  const [rules, setRules] = useState<RoomRules>(room.rules ?? {});
+  useEffect(() => setRules(room.rules ?? {}), [JSON.stringify(room.rules ?? {})]); // eslint-disable-line
+  const changeRules = (patch: RoomRules) => {
+    const next = { ...rules, ...patch };
+    setRules(next);
+    onRules?.(next);
+  };
   type PickId = "mode" | "map" | "runner" | "gun";
   // The steps you can change, in order: game mode → map (host only) → runner → gun.
   const isHostEarly = room.host_id === myId;
@@ -373,11 +385,9 @@ export default function Lobby({
             art={<span className="pk-emoji">{MODES[mode].icon}</span>}
             value={MODES[mode].name}
             note={
-              withBots
-                ? `${coop ? `Squad of ${teamSize}` : `${teamSize}v${teamSize}`} · ${draft.skill} bots${isHost ? "" : " · host picks"}`
-                : isHost
-                  ? undefined
-                  : "Host picks"
+              (withBots ? `${coop ? `Squad of ${teamSize}` : `${teamSize}v${teamSize}`} · ${draft.skill} bots · ` : "") +
+              rulesLine(mode, rules) +
+              (isHost ? "" : " · host picks")
             }
           />
         )}
@@ -541,6 +551,9 @@ export default function Lobby({
               </div>
             </div>
           )}
+          {onRules && mode !== "zombies" && (
+            <RulesPanel mode={mode} rules={rules} withBots={withBots} onChange={changeRules} />
+          )}
           <ModePicker
             value={mode}
             onChange={(m) => {
@@ -700,5 +713,120 @@ function PickCard({
         </span>
       )}
     </button>
+  );
+}
+
+const CAPTURE_STOPS = Array.from({ length: 10 }, (_, i) => i + 1);
+const HILL_STOPS = [50, 75, 100, 150, 200, 300];
+const LENGTH_STOPS = Array.from({ length: 14 }, (_, i) => (i + 2) * 60); // 2–15 minutes
+const STYLE_STOPS = ["defensive", "balanced", "aggressive"];
+const STYLE_NAME: Record<string, string> = { defensive: "Defensive", balanced: "Balanced", aggressive: "Aggressive" };
+/** Defaults (the same as the game's own): first to 3, 6 minutes, balanced bots, roaming flags, 100 hill points. */
+const RULE_DEFAULTS = { winScore: 3, matchTime: 360, botStyle: "balanced", coreSpawn: "roam", hillTarget: 100 } as const;
+
+/** One line for the match rules (lobby cards). */
+function rulesLine(mode: GameMode, r: RoomRules): string {
+  const len = `${(r.matchTime ?? RULE_DEFAULTS.matchTime) / 60} min`;
+  if (mode === "koth") return `${r.hillTarget ?? RULE_DEFAULTS.hillTarget} pts · ${len}`;
+  if (mode === "zombies") return "survive the waves";
+  return `first to ${r.winScore ?? RULE_DEFAULTS.winScore} · ${len}`;
+}
+
+/** The host's match rules, the same as Play vs Bots, in a fold-out panel. */
+function RulesPanel({ mode, rules, withBots, onChange }: { mode: GameMode; rules: RoomRules; withBots: boolean; onChange: (r: RoomRules) => void }) {
+  const win = rules.winScore ?? RULE_DEFAULTS.winScore;
+  const len = rules.matchTime ?? RULE_DEFAULTS.matchTime;
+  const style = rules.botStyle ?? RULE_DEFAULTS.botStyle;
+  const spawn = rules.coreSpawn ?? RULE_DEFAULTS.coreSpawn;
+  const hill = rules.hillTarget ?? RULE_DEFAULTS.hillTarget;
+  const summary = mode === "koth" ? `${hill} pts · ${len / 60} min` : `First to ${win} · ${len / 60} min${withBots ? ` · ${STYLE_NAME[style]}` : ""}`;
+  const lengthSlider = (
+    <StepSlider
+      label="Match length"
+      stops={LENGTH_STOPS}
+      value={len}
+      onChange={(v) => onChange({ matchTime: v })}
+      show={(v) => (
+        <>
+          <b className="v">{v / 60}</b>
+          <small>min</small>
+        </>
+      )}
+      tick={(v) => ((v / 60) % 3 === 0 || v === 120 ? String(v / 60) : "·")}
+      speak={(v) => `${v / 60} minutes`}
+    />
+  );
+  return (
+    <details className="rules-panel lobby-rules">
+      <summary>
+        <span>Match rules</span>
+        <small>{summary}</small>
+      </summary>
+      <div className="grid-2">
+        {mode === "koth" ? (
+          <>
+            <StepSlider
+              label="Points to win"
+              stops={HILL_STOPS}
+              value={hill}
+              onChange={(v) => onChange({ hillTarget: v })}
+              show={(v) => (
+                <>
+                  <b className="v">{v}</b>
+                  <small>points · 1 a second on the hill</small>
+                </>
+              )}
+              tick={(v) => String(v)}
+              speak={(v) => `${v} points`}
+            />
+            {lengthSlider}
+          </>
+        ) : (
+          <>
+            <StepSlider
+              label="Captures to win"
+              stops={CAPTURE_STOPS}
+              value={win}
+              onChange={(v) => onChange({ winScore: v })}
+              show={(v) => (
+                <>
+                  <b className="v">{v}</b>
+                  <small>{v === 1 ? "first capture wins" : "captures"}</small>
+                </>
+              )}
+              tick={(v) => String(v)}
+              speak={(v) => `${v} ${v === 1 ? "capture" : "captures"}`}
+            />
+            {lengthSlider}
+            {withBots && (
+              <StepSlider
+                label="Bot style"
+                stops={STYLE_STOPS}
+                value={style}
+                onChange={(v) => onChange({ botStyle: v as RoomRules["botStyle"] })}
+                show={(v) => <b className="v">{STYLE_NAME[v]}</b>}
+                tick={(v) => STYLE_NAME[v]}
+                grad="linear-gradient(90deg, #4cc9f0, #a04ad8 50%, #ff7a3d)"
+              />
+            )}
+            <div>
+              <h3>Flag spawns</h3>
+              <div className="seg">
+                {(
+                  [
+                    ["roam", "Roaming"],
+                    ["base", "At base"],
+                  ] as const
+                ).map(([v, text]) => (
+                  <button key={v} type="button" className={`seg-btn ${spawn === v ? "on" : ""}`} onClick={() => onChange({ coreSpawn: v })}>
+                    {text}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </details>
   );
 }

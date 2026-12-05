@@ -32,6 +32,10 @@ export interface MatchOptions {
   mode?: GameMode;
   /** King of the Hill points to win. */
   hillTarget?: number;
+  /** Match rules the host picked (Capture the Flag: captures to win, length, where flags spawn). */
+  winScore?: number;
+  matchTime?: number;
+  coreSpawn?: 'roam' | 'base';
   /** Server-run bots filling empty slots: which player ids they drive, and how well. */
   bots?: { ids: string[]; skill: number; style?: BotStyle };
 }
@@ -44,7 +48,7 @@ export class MatchRunner {
   private endedAt: number | null = null;
   private finished = false;
   private inputBudget = new Map<string, { windowStart: number; count: number }>();
-  private opts: Required<Omit<MatchOptions, 'map' | 'bots' | 'mode' | 'hillTarget'>>;
+  private opts: Required<Omit<MatchOptions, 'map' | 'bots' | 'mode' | 'hillTarget' | 'winScore' | 'matchTime' | 'coreSpawn'>>;
   private brain: BotBrain | null = null;
   private botIds = new Set<string>();
   rejectedInputs = 0;
@@ -62,7 +66,14 @@ export class MatchRunner {
       linger: opts.linger ?? 4,
       maxInputsPerSecond: opts.maxInputsPerSecond ?? 40,
     };
-    this.state = createGame(setups, this.opts.seed, { map: opts.map, mode: opts.mode, hillTarget: opts.hillTarget });
+    this.state = createGame(setups, this.opts.seed, {
+      map: opts.map,
+      mode: opts.mode,
+      hillTarget: opts.hillTarget,
+      winScore: opts.winScore,
+      matchTime: opts.matchTime,
+      coreSpawn: opts.coreSpawn,
+    });
     if (opts.bots?.ids.length) {
       this.botIds = new Set(opts.bots.ids.filter((id) => this.state.players[id]));
       this.brain = new BotBrain(opts.bots.skill, opts.bots.style);

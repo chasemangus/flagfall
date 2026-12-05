@@ -4235,3 +4235,70 @@ h3 {
 .teams.coop .team-head {
   grid-column: 1 / -1;
 }
+
+/* ---- action buttons, glass edition: see-through frosted discs with a coloured rim and glow ---- */
+.action-btn {
+  --c: 255, 255, 255;
+  border: 2px solid rgba(var(--c), 0.75);
+  background:
+    radial-gradient(circle at 50% 30%, rgba(255, 255, 255, 0.22), transparent 55%),
+    radial-gradient(circle at 50% 60%, rgba(var(--c), 0.28), rgba(var(--c), 0.1) 70%),
+    rgba(8, 12, 28, 0.28) !important;
+  backdrop-filter: blur(5px) saturate(1.3);
+  -webkit-backdrop-filter: blur(5px) saturate(1.3);
+  color: #fff !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75), 0 0 8px rgba(var(--c), 0.6) !important;
+  outline: none !important;
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.3),
+    0 0 14px rgba(var(--c), 0.25),
+    inset 0 0 12px rgba(var(--c), 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.action-btn.is-ready {
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.3),
+    0 0 20px rgba(var(--c), 0.45),
+    inset 0 0 14px rgba(var(--c), 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.action-btn.is-cooling {
+  filter: saturate(0.5) brightness(0.85);
+}
+.btn-tag {
+  --c: 255, 84, 104;
+}
+.btn-ab {
+  --c: 255, 205, 60;
+}
+.btn-ab2 {
+  --c: 80, 230, 160;
+}
+.btn-use {
+  --c: 110, 200, 255;
+}
+.action-btn .action-icon svg {
+  filter: drop-shadow(0 0 6px rgba(var(--c), 0.8)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+.action-btn .cd-fill {
+  stroke: rgb(var(--c));
+}
+.action-btn.is-ready .cd-fill {
+  stroke: rgba(var(--c), 0.9);
+}
+.action-btn .cd-track {
+  stroke: rgba(0, 0, 0, 0.2);
+}
+.btn-tag .action-label {
+  letter-spacing: 0.1em;
+}
+@keyframes tag-hot {
+  from {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(var(--c), 0.7), 0 0 14px rgba(var(--c), 0.35), inset 0 0 12px rgba(var(--c), 0.3);
+  }
+  to {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 9px rgba(var(--c), 0), 0 0 26px rgba(var(--c), 0.65), inset 0 0 18px rgba(var(--c), 0.45);
+  }
+}

@@ -40,6 +40,8 @@ export interface RoomState {
   bot_skill?: string;
   /** Game mode the host picked (absent before migration 0010 = Capture the Flag). */
   mode?: GameMode;
+  /** Match rules the host picked (absent before migration 0013 = defaults). */
+  rules?: RoomRules;
   players: RoomPlayer[];
 }
 
@@ -64,6 +66,14 @@ export const setLoadout = (code: string, team: Team, cls: ClassId, skin?: string
 export const setReady = (code: string, ready: boolean) => rpc<void>('ff_set_ready', { p_code: code, p_ready: ready });
 export const setRoomOptions = (code: string, teamSize: number, botSkill: string, mode?: GameMode) =>
   rpc<void>('ff_set_room_options', { p_code: code, p_team_size: teamSize, p_bot_skill: botSkill, ...(mode ? { p_mode: mode } : {}) });
+export interface RoomRules {
+  winScore?: number;
+  matchTime?: number;
+  hillTarget?: number;
+  botStyle?: 'defensive' | 'balanced' | 'aggressive';
+  coreSpawn?: 'roam' | 'base';
+}
+export const setRoomRules = (code: string, rules: RoomRules) => rpc<void>('ff_set_room_rules', { p_code: code, p_rules: rules });
 export const setMap = (code: string, map: string) => rpc<void>('ff_set_map', { p_code: code, p_map: map });
 export const startMatch = (code: string) => rpc<void>('ff_start_match', { p_code: code });
 export const cancelStart = (code: string) => rpc<void>('ff_cancel_start', { p_code: code });
