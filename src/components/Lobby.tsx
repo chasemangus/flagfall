@@ -454,7 +454,7 @@ export default function Lobby({
           <h3>Map</h3>
           <MapPicker
             value={room.map as MapChoice}
-            onChange={(m) => {
+            onChoose={(m) => {
               if (m !== room.map) onMap(m);
               advance("map");
             }}
