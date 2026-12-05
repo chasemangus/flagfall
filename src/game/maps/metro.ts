@@ -1,5 +1,5 @@
-// METRO CITY: a downtown grid seen from the air. City Hall (helipad on the roof, jump pads up
-// from the plaza) heads a central park with a big fountain; four city blocks of offices,
+// METRO CITY: a downtown grid seen from the air. City Hall (helipad on the roof, two-way jump pads
+// up from the plaza) heads a central park with a big fountain; four city blocks of offices,
 // apartments and parking lots sit round it, ringed by streets with crosswalks and traffic.
 // Red's base is in the south-west corner, blue's in the north-east.
 //
@@ -36,44 +36,12 @@ export const METRO_BUILDINGS: (Rect & { kind: 'office' | 'apartment' | 'shop'; t
 /** The team bases sit in two opposite corners of the city (red south-west, blue north-east). */
 export const METRO_BASES = { red: { x: -75, z: 49 }, blue: { x: 75, z: -49 } };
 
-// ---- City Hall: a real building you can walk into. Stone walls with doorways (three in front,
-// one at the back and one each side), two columns inside, a columned portico out front, and the
-// helipad roof (the deck) on top.
-export const METRO_HALL: Rect = { x: 0, z: -34.5, hw: 15, hd: 6.5 };
-const WT = 0.35; // half wall thickness
-const H = METRO_HALL;
-const front = H.z + H.hd - WT; // -28.35
-const back = H.z - H.hd + WT; // -40.65
-/** Wall pieces between the doorways (x ranges along the front/back, z ranges along the sides). */
-const spanX = (z: number, cuts: [number, number][]) => {
-  const out: Rect[] = [];
-  let x0 = H.x - H.hw;
-  for (const [a, b] of [...cuts, [H.x + H.hw, H.x + H.hw] as [number, number]]) {
-    if (a - x0 > 0.2) out.push({ x: (x0 + a) / 2, z, hw: (a - x0) / 2, hd: WT });
-    x0 = b;
-  }
-  return out;
-};
-const spanZ = (x: number, cuts: [number, number][]) => {
-  const out: Rect[] = [];
-  let z0 = back - WT;
-  for (const [a, b] of [...cuts, [front + WT, front + WT] as [number, number]]) {
-    if (a - z0 > 0.2) out.push({ x, z: (z0 + a) / 2, hw: WT, hd: (a - z0) / 2 });
-    z0 = b;
-  }
-  return out;
-};
-export const METRO_HALL_WALLS: Rect[] = [
-  ...spanX(front, [[-10.25, -7.75], [-2, 2], [7.75, 10.25]]), // front: grand doors in the middle, two side doors
-  ...spanX(back, [[-1.5, 1.5]]), // back door
-  ...spanZ(H.x - H.hw + WT, [[-36, -33]]), // west door
-  ...spanZ(H.x + H.hw - WT, [[-36, -33]]), // east door
-];
-/** Columns inside the hall, and the portico columns out front. */
-export const METRO_HALL_COLUMNS: Circle[] = [
-  ...lr({ x: -6, z: -34.5, r: 0.55 }),
-  ...[-6.6, -3.3, 3.3, 6.6].map((x) => ({ x, z: H.z + H.hd + 1.3, r: 0.42 })),
-];
+// ---- City Hall: the grand stone hall at the head of the park, built true to its proportions (its
+// doors and steps at full height). Solid, with the helipad on its roof (floor 2, 12 m up).
+export const METRO_HALL: Rect = { x: 0, z: -34, hw: 11.8, hd: 7 };
+/** The walkable roof: the front terrace, inside the parapet, between the corner domes and in front
+ *  of the raised rooftop block. */
+export const METRO_ROOF: Rect = { x: 0, z: -30.8, hw: 8, hd: 3 };
 
 // ---- the ring of buildings round the edge (inside the arena now: the barrier runs behind them).
 // Gaps between them lead to the alleys behind; mirrored left/right like everything else.
@@ -142,7 +110,7 @@ export const METRO_POND: Rect = { x: -13, z: 26, hw: 3.5, hd: 3 };
 export const METRO_TREES = TREES;
 
 const powerups: PowerSpawn[] = [
-  { x: 0, z: -34.5, kind: 'charge', level: 1 }, // the helipad
+  { x: 0, z: -30.8, kind: 'charge', level: 2 }, // the helipad
   { x: 0, z: 14, kind: 'speed', level: 0 },
   ...lr({ x: -42, z: -36, kind: 'speed' as const, level: 0 as Level }),
   ...lr({ x: -42, z: 37.5, kind: 'speed' as const, level: 0 as Level }),
@@ -163,19 +131,19 @@ export const METRO: MapDef = {
   lanes: [],
   // parked cars + the pond (its stone rim keeps you out; you can shoot across)
   walls: [...METRO_PARKED.map(({ x, z, hw, hd }) => ({ x, z, hw, hd })), ...lr(METRO_POND)],
-  platforms: [{ x: 0, z: -34.5, hw: 15, hd: 6.5 }], // City Hall roof (helipad)
+  platforms: [{ ...METRO_ROOF, level: 2 }], // City Hall's roof (helipad)
   ramps: [], // (the roof is reached by the jump pads)
   // buildings are solid blocks; only City Hall holds up a deck (its roof)
   pillars: [
     ...METRO_BUILDINGS.map(({ x, z, hw, hd, top }) => ({ x, z, hw, hd, top, building: true })),
-    ...METRO_HALL_WALLS.map((w) => ({ ...w, top: 1 as Level, building: true })), // City Hall's walls (you can walk in)
+    { ...METRO_HALL, top: 2 as Level, building: true }, // City Hall (its roof terrace is the deck)
     ...METRO_OUTER.map(({ x, z, hw, hd }) => ({ x, z, hw, hd, top: 2 as Level, building: true })),
   ],
-  towers: [METRO_FOUNTAIN, ...METRO_GAZEBOS, ...TREES, ...METRO_HALL_COLUMNS],
+  towers: [METRO_FOUNTAIN, ...METRO_GAZEBOS, ...TREES],
   jumpPads: [
     // two-way pads: plaza corners <-> the City Hall roof (you land just past the pad at the other end)
-    { id: 1, x: -12, z: -19, to: { x: -10, z: -33, level: 1 }, dur: 1.2, both: true },
-    { id: 2, x: 12, z: -19, to: { x: 10, z: -33, level: 1 }, dur: 1.2, both: true },
+    { id: 1, x: -13, z: -21, to: { x: -5.5, z: -30.8, level: 2 }, dur: 1.4, apex: 7, both: true },
+    { id: 2, x: 13, z: -21, to: { x: 5.5, z: -30.8, level: 2 }, dur: 1.4, apex: 7, both: true },
   ],
   gates: [],
   warps: [],
@@ -183,7 +151,6 @@ export const METRO: MapDef = {
   coreSpots: [
     { x: -75, z: 49, level: 0, name: 'base' },
     { x: -52, z: 0, level: 0, name: 'west cross street' },
-    { x: -8, z: -34.5, level: 0, name: 'City Hall lobby' },
     { x: -40, z: 0, level: 0, name: 'cross street' },
     { x: -62, z: -20, level: 0, name: 'north avenue' },
     { x: -22, z: -8, level: 0, name: 'park ring' },

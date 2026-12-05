@@ -84,7 +84,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     wall: { style: 'sandstone', color: 0x9a9a98, hi: '#aaaaaa', lo: '#8a8a8a', seam: '#5a5a5a', edge: 0x5a5a5a, edgeOpacity: 0.25, trim: null },
     rimSlab: { color: 0x7a7a7a, strip: 0xffd090 },
     fence: 'rgba(255,220,170,',
-    deck: { color: 0x8a8e96, emissive: 0x1a1c22, emissiveIntensity: 0.1, opacity: 1, edge: 0x5a5e66, topEdge: 0xffd36e, rail: 0xd8dde6, roughness: 0.8 },
+    deck: { color: 0x8a8e96, emissive: 0x1a1c22, emissiveIntensity: 0.1, opacity: 1, edge: 0x5a5e66, topEdge: 0x6a6e76, rail: 0xd8dde6, roughness: 0.8 },
     ramp: { color: 0xc8c2b6, emissive: 0x1a1810 },
     pillar: { color: 0x9a9a98, emissive: 0x111111, ring: 0x5a5a5a },
     boost: 'rgba(255,240,170,0.9)',
