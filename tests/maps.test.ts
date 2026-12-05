@@ -13,6 +13,7 @@ import {
   HALF_D,
   HALF_W,
   JUMP_PADS,
+  padLaunches,
   LASER_GATES,
   LAVA,
   ISLANDS,
@@ -186,7 +187,7 @@ for (const id of MAP_IDS) {
   });
 
   test('features: pads, warps, gates, towers, power-ups and core spots are clear and usable', () => {
-    for (const j of JUMP_PADS) {
+    for (const j of padLaunches()) {
       if (j.level) assert.ok(onPlatform(j.x, j.z, j.level) && onPlatform(j.x + 1.1, j.z + 1.1, j.level) && onPlatform(j.x - 1.1, j.z - 1.1, j.level), `deck pad ${j.id} off its deck`);
       else assert.ok(groundClear(j.x, j.z, 1.1), `jump pad ${j.id} blocked`);
       for (const r of groundRamps()) assert.ok(!inRect(j.x, j.z, grow(r, 1.6)), `jump pad ${j.id} too close to a ramp`);

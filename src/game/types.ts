@@ -293,6 +293,8 @@ export type GameEvent =
   | { t: 'win'; team: Team | null };
 
 export interface GameState {
+  /** Street traffic (maps with traffic only). */
+  cars?: import('./traffic').CarState[];
   time: number;
   tick: number;
   phase: Phase;
@@ -391,6 +393,8 @@ export interface GameView {
   bolts: Bolt[];
   /** Holograms, rendered like players. */
   decoys: PlayerView[];
+  /** Street traffic: loop, distance along it, speed (clients run the cars on between updates). */
+  cars?: { r: number; d: number; v: number }[];
   winScore: number;
   coreSpawn: 'roam' | 'base';
   /** The map this match is played on. */

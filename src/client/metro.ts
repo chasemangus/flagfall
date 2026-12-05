@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { loadProp, type PropModel } from './models';
 import { tex } from './themes';
-import { HALF_D, HALF_W } from '../game/constants';
+import { HALF_D, HALF_W, MAP_DEF } from '../game/constants';
+import { carPose, routesOf } from '../game/traffic';
 import { METRO_BUILDINGS, METRO_FOUNTAIN, METRO_GAZEBOS, METRO_LAWNS, METRO_LOTS, METRO_OUTER, METRO_PARKED, METRO_POND, METRO_ROADS, METRO_TREES } from '../game/maps/metro';
 import type { GameView, Rect } from '../game/types';
 
@@ -13,7 +14,6 @@ type PhotoFn = (url: string, rx: number, ry: number) => THREE.Texture;
 
 const ROAD_Y = 0.02;
 const MARK_Y = 0.035;
-const LANE_OFF = 1.75; // lane centre from the road's centre line
 
 /** The basketball court (south-east lawn) and the playground (north-east, where the west has its gazebo). */
 const COURT: Rect = { x: 32, z: 13, hw: 4.2, hd: 7 };
@@ -25,12 +25,10 @@ const rnd = (seed: number) => {
 
 interface Car {
   obj: THREE.Object3D;
-  route: THREE.Vector3[];
-  len: number[];
-  total: number;
+  r: number;
   d: number;
-  v: number;
-  vmax: number;
+  yaw: number;
+  first: boolean;
 }
 
 export class Metro {
@@ -60,7 +58,6 @@ export class Metro {
     this.buildFeatures();
     this.buildParked();
     this.buildLights();
-    this.buildTraffic();
   }
 
   dispose() {
@@ -513,132 +510,26 @@ export class Metro {
   }
 
   // ------------------------------------------------------------- traffic
+  // The game simulates the cars (they're solid); here they're drawn where it says, run on
+  // smoothly between updates.
 
-  /** A closed loop of road-centre corners -> a smooth lane path (drives on the right). */
-  private lanePath(corners: [number, number][]): THREE.Vector3[] {
-    const n = corners.length;
-    const pts: THREE.Vector3[] = [];
-    // offset each segment to its right-hand lane
-    const seg = corners.map((c, i) => {
-      const d = corners[(i + 1) % n];
-      const dx = d[0] - c[0];
-      const dz = d[1] - c[1];
-      const l = Math.hypot(dx, dz) || 1;
-      const ux = dx / l;
-      const uz = dz / l;
-      // right of travel (x right, z down): (-uz, ux)
-      const ox = -uz * LANE_OFF;
-      const oz = ux * LANE_OFF;
-      return { a: { x: c[0] + ox, y: c[1] + oz }, b: { x: d[0] + ox, y: d[1] + oz }, u: { x: ux, y: uz } };
-    });
-    const R = 3.2;
-    const add = (p: { x: number; y: number }, u: { x: number; y: number }, k: number) => ({ x: p.x + u.x * k, y: p.y + u.y * k });
-    for (let i = 0; i < n; i++) {
-      const s = seg[i];
-      const nx = seg[(i + 1) % n];
-      // straight part, trimmed for the rounded corners
-      const a = add(s.a, s.u, R);
-      const b = add(s.b, s.u, -R);
-      pts.push(new THREE.Vector3(a.x, 0, a.y), new THREE.Vector3(b.x, 0, b.y));
-      // corner: a quadratic curve from the end of this segment to the start of the next
-      const corner = { x: (s.b.x + nx.a.x) / 2, y: (s.b.y + nx.a.y) / 2 };
-      const p0 = b;
-      const p2 = add(nx.a, nx.u, R);
-      for (let k = 1; k < 6; k++) {
-        const t = k / 6;
-        const x = (1 - t) * (1 - t) * p0.x + 2 * (1 - t) * t * corner.x + t * t * p2.x;
-        const z = (1 - t) * (1 - t) * p0.y + 2 * (1 - t) * t * corner.y + t * t * p2.y;
-        pts.push(new THREE.Vector3(x, 0, z));
+  private ensureCars(view: GameView) {
+    if (!view.cars || this.cars.length || !this.carModels.length) return;
+    view.cars.forEach((vc, i) => {
+      const obj = this.carMesh(vc.r * 5 + i);
+      // headlights / tail lights for the evening
+      const head = new THREE.MeshBasicMaterial({ color: 0xfff2d0 });
+      const tail = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+      for (const s of [-0.65, 0.65]) {
+        const h = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 5), head);
+        h.position.set(s, 0.72, 2.2);
+        const t = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 5), tail);
+        t.position.set(s, 0.8, -2.2);
+        obj.add(h, t);
       }
-    }
-    return pts;
-  }
-
-  private buildTraffic() {
-    const loops: [number, number][][] = [
-      // the big loop: outer streets, round the park, both avenues
-      [
-        [-62, -36],
-        [-22, -36],
-        [-22, 14],
-        [22, 14],
-        [22, -36],
-        [62, -36],
-        [62, 37.5],
-        [-62, 37.5],
-      ],
-      // the cross street and its blocks, each side (one clockwise, one the other way)
-      [
-        [-62, 0],
-        [-62, -36],
-        [-22, -36],
-        [-22, 0],
-      ],
-      [
-        [62, 0],
-        [62, 37.5],
-        [0, 37.5],
-        [0, 14],
-        [22, 14],
-        [22, 0],
-      ],
-      [
-        [-62, 37.5],
-        [-62, 0],
-        [-22, 0],
-        [-22, 14],
-        [0, 14],
-        [0, 37.5],
-      ],
-      [
-        [62, -36],
-        [62, 0],
-        [22, 0],
-        [22, -36],
-      ],
-    ];
-    const perLoop = [6, 2, 3, 3, 2];
-    const r = rnd(5);
-    this.withCars(() => {
-      loops.forEach((corners, li) => {
-        const route = this.lanePath(corners);
-        const len: number[] = [0];
-        for (let i = 1; i <= route.length; i++) len.push(len[i - 1] + route[i - 1].distanceTo(route[i % route.length]));
-        const total = len[len.length - 1];
-        for (let k = 0; k < perLoop[li]; k++) {
-          const obj = this.carMesh(li * 5 + k);
-          // headlights / tail lights for the evening
-          const head = new THREE.MeshBasicMaterial({ color: 0xfff2d0 });
-          const tail = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
-          for (const s of [-0.65, 0.65]) {
-            const h = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 5), head);
-            h.position.set(s, 0.72, 2.2);
-            const t = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 5), tail);
-            t.position.set(s, 0.8, -2.2);
-            obj.add(h, t);
-          }
-          this.group.add(obj);
-          const vmax = 7 + r() * 3;
-          this.cars.push({ obj, route, len, total, d: (total * k) / perLoop[li] + r() * 4, v: vmax, vmax });
-        }
-      });
+      this.group.add(obj);
+      this.cars.push({ obj, r: vc.r, d: vc.d, yaw: 0, first: true });
     });
-  }
-
-  private at(c: Car, d: number, out: THREE.Vector3, dir: THREE.Vector3) {
-    d = ((d % c.total) + c.total) % c.total;
-    let lo = 0;
-    let hi = c.len.length - 1;
-    while (hi - lo > 1) {
-      const mid = (lo + hi) >> 1;
-      if (c.len[mid] <= d) lo = mid;
-      else hi = mid;
-    }
-    const a = c.route[lo];
-    const b = c.route[(lo + 1) % c.route.length];
-    const seg = c.len[lo + 1] - c.len[lo] || 1;
-    out.lerpVectors(a, b, (d - c.len[lo]) / seg);
-    dir.subVectors(b, a).normalize();
   }
 
   update(dt: number, view: GameView) {
@@ -665,34 +556,26 @@ export class Metro {
       }
       pos.needsUpdate = true;
     }
-    // traffic: keep a gap to the car ahead on the same loop; stop for anyone in the road
-    const p = new THREE.Vector3();
-    const dir = new THREE.Vector3();
-    const people = view.players.filter((o) => o.alive && !o.hidden && o.level === 0 && !o.airborne);
-    for (const c of this.cars) {
-      let want = c.vmax;
-      for (const o of this.cars) {
-        if (o === c || o.route !== c.route) continue;
-        const gap = (((o.d - c.d) % c.total) + c.total) % c.total;
-        if (gap < 9) want = Math.min(want, Math.max(0, (gap - 6) * 2));
-      }
-      this.at(c, c.d, p, dir);
-      for (const o of people) {
-        const dx = o.x - p.x;
-        const dz = o.z - p.z;
-        const ahead = dx * dir.x + dz * dir.z;
-        const side = Math.abs(dx * dir.z - dz * dir.x);
-        if (ahead > -1.5 && ahead < 9 && side < 1.9) want = Math.min(want, Math.max(0, (ahead - 3) * 1.5));
-      }
-      c.v += Math.max(-14 * dt, Math.min(5 * dt, want - c.v));
-      c.d += c.v * dt;
-      this.at(c, c.d, p, dir);
+    // traffic: follow the game's cars, running them on between updates and easing out any error
+    this.ensureCars(view);
+    const routes = routesOf(MAP_DEF);
+    view.cars?.forEach((vc, i) => {
+      const c = this.cars[i];
+      const route = routes[vc.r];
+      if (!c || !route) return;
+      c.d += vc.v * dt;
+      let err = vc.d - c.d;
+      err = ((((err + route.total / 2) % route.total) + route.total) % route.total) - route.total / 2;
+      c.d += Math.abs(err) > 8 || c.first ? err : err * Math.min(1, dt * 4);
+      const p = carPose(route, c.d);
       c.obj.position.set(p.x, ROAD_Y, p.z);
-      const yaw = Math.atan2(dir.x, dir.z);
-      let dy = yaw - c.obj.rotation.y;
+      const yaw = Math.atan2(p.dx, p.dz);
+      let dy = yaw - c.yaw;
       while (dy > Math.PI) dy -= Math.PI * 2;
       while (dy < -Math.PI) dy += Math.PI * 2;
-      c.obj.rotation.y += dy * Math.min(1, dt * 10);
-    }
+      c.yaw = c.first ? yaw : c.yaw + dy * Math.min(1, dt * 10);
+      c.first = false;
+      c.obj.rotation.y = c.yaw;
+    });
   }
 }

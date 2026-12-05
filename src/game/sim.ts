@@ -5,6 +5,7 @@
 import { HILL_TARGET_DEFAULT, hillTick, makeHill } from './modes/koth';
 import { ZOMBIE_DOWN_TIME, ZOMBIE_NAME, ZOMBIE_SPEED, makeWaves, zombiesPost, zombiesPre, type ZombieApi } from './modes/zombies';
 import { AIM_VERT_ASSIST, clampAim, throughDeck } from './aim';
+import { carRects, makeTraffic, stepTraffic } from './traffic';
 import { DEFAULT_WEAPON, FREEZE_IMMUNE, isWeaponId, weaponOf, type WeaponDef } from './weapons';
 import {
   AEGIS_RADIUS,
@@ -83,7 +84,7 @@ import {
   WIN_SCORE,
 } from './constants';
 import { activeGates, columnHeight, heightAt, layerOf, moveBody, onDeck, onGround, onPlatform, onUpper, pushOut, rampAt, resolveGround, settle, inBounds, inLava } from './levels';
-import { FALL_RESPAWN, ISLANDS, jumpApex, JUMP_PADS, JUMP_PAD_RADIUS, PILLARS, WALLS, WARPS, WARP_COOLDOWN, WARP_RADIUS } from './constants';
+import { MAP_DEF, padLaunches, FALL_RESPAWN, ISLANDS, jumpApex, JUMP_PAD_RADIUS, PILLARS, WALLS, WARPS, WARP_COOLDOWN, WARP_RADIUS } from './constants';
 import type {
   Bolt,
   Core,
@@ -236,6 +237,7 @@ export function createGame(setups: PlayerSetup[], seed = 1, opts: GameOptions = 
     })),
     bolts: [],
     decoys: [],
+    ...(MAP_DEF.traffic ? { cars: makeTraffic(MAP_DEF) } : {}),
     winScore: Math.max(1, Math.min(9, Math.round(opts.winScore ?? WIN_SCORE))),
     // Zombie Survival has no clock: it lasts until the squad is overrun
     matchTime: mode === 'zombies' ? 360000 : Math.max(60, Math.min(900, opts.matchTime ?? MATCH_TIME)),
@@ -774,9 +776,11 @@ export function canTag(s: GameState, a: Player, v: Player) {
 }
 
 /** Barriers plus any laser gates that are switched on right now. */
-export function obstaclesOf(s: { barriers: Barrier[]; time: number }) {
+export function obstaclesOf(s: { barriers: Barrier[]; time: number; cars?: GameState['cars'] }) {
   const g = activeGates(s.time);
-  return g.length ? (s.barriers as (Rect & { level?: Level })[]).concat(g) : s.barriers;
+  let out = g.length ? (s.barriers as (Rect & { level?: Level })[]).concat(g) : (s.barriers as (Rect & { level?: Level })[]);
+  if (s.cars?.length) out = out.concat(carRects(MAP_DEF, s.cars)); // traffic is solid
+  return out;
 }
 
 /** Where a jump-pad flight is at time t (parabolic arc). */
@@ -1208,6 +1212,8 @@ export function step(s: GameState): GameEvent[] {
   }
 
   const live = s.phase === 'playing' || s.phase === 'overtime';
+  // traffic drives all match long (and brakes for anyone in the road)
+  if (s.cars) stepTraffic(MAP_DEF, s.cars, Object.values(s.players).filter((p) => p.alive && p.level === 0 && !p.flight));
   const zapi = s.mode === 'zombies' ? zombieApi(s) : null;
   if (live && zapi) zombiesPre(s, zapi); // waves, spawns, and where every zombie walks
   // Who acts first in a tick rotates, so nobody always wins a simultaneous tag by list order.
@@ -1314,7 +1320,7 @@ export function step(s: GameState): GameEvent[] {
 
     // Jump pads (on their own floor) and warp portals (ground floor)
     if (p.alive && p.turret === null && !isStunned(s, p)) {
-      const pad = JUMP_PADS.find((j) => (j.level ?? 0) === p.level && dist2(p.x, p.z, j.x, j.z) <= JUMP_PAD_RADIUS * JUMP_PAD_RADIUS);
+      const pad = padLaunches().find((j) => j.level === p.level && dist2(p.x, p.z, j.x, j.z) <= JUMP_PAD_RADIUS * JUMP_PAD_RADIUS);
       if (pad) {
         p.flight = { x0: p.x, z0: p.z, y0: yOf(p), x1: pad.to.x, z1: pad.to.z, level1: pad.to.level, t0: s.time, dur: pad.dur, apex: pad.apex };
         p.cloakUntil = Math.min(p.cloakUntil, s.time);
@@ -1673,6 +1679,7 @@ export function toView(s: GameState, viewer: Team, events: GameEvent[] = s.event
     turrets: s.turrets.map((t) => ({ ...t })),
     bolts: s.bolts.map((b) => ({ ...b, x: round2(b.x), y: round2(b.y), z: round2(b.z) })),
     decoys: s.decoys.map((d) => decoyView(s, d, viewer)),
+    ...(s.cars ? { cars: s.cars.map((c) => ({ r: c.r, d: round2(c.d), v: round2(c.v) })) } : {}),
     winScore: s.winScore,
     coreSpawn: s.coreSpawn,
     mapId: s.mapId,

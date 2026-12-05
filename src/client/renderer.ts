@@ -29,6 +29,7 @@ import {
   CLIFF_H,
   jumpApex,
   MAP_DEF,
+  padLaunches,
 } from '../game/constants';
 import { THEMES, type Theme } from './themes';
 import { muzzleOf } from '../game/sim';
@@ -48,6 +49,9 @@ const PARTICLES = 1800;
 function std(color: number, opts: Partial<THREE.MeshStandardMaterialParameters> = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.2, ...opts });
 }
+
+/** The laser line from the gun to the aim point (off: just the landing ring and lock brackets). */
+const SHOW_SIGHT_LINE = false;
 
 export class Renderer {
   private renderer: THREE.WebGLRenderer;
@@ -2751,10 +2755,10 @@ export class Renderer {
     const T = this.T;
     if (this.T.id !== 'metro') for (const t of TOWERS) this.buildTower(t); // Metro City: trees, fountain, gazebos are its own models
 
-    // Jump pads
-    for (const j of JUMP_PADS) {
+    // Jump pads (a two-way pad gets one at each end)
+    for (const j of padLaunches()) {
       const g = new THREE.Group();
-      g.position.set(j.x, FLOOR_Y[j.level ?? 0] + 0.02, j.z);
+      g.position.set(j.x, FLOOR_Y[j.level] + 0.02, j.z);
       const base = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.4, 0.18, 32), T.id === 'neon' ? std(0x1b2246, { metalness: 0.8, roughness: 0.3 }) : std(T.pillar.color, { metalness: 0.1, roughness: 0.7 }));
       base.position.y = 0.07;
       const ringMat = new THREE.MeshBasicMaterial({ color: T.pad, transparent: true });
@@ -3639,10 +3643,13 @@ export class Renderer {
           break;
         }
         case 'launch': {
-          const j = JUMP_PADS.find((x) => x.id === e.pad);
+          // at whichever end they launched from (two-way pads have two)
+          const pv = view.players.find((x) => x.id === e.by);
+          const j = pv ?? JUMP_PADS.find((x) => x.id === e.pad);
           if (j) {
-            this.ring(j.x, j.z, this.T.pad, 4, 0.5);
-            this.burst(j.x, 0.5, j.z, this.T.pad, 40, 8, 6);
+            const y = pv ? pv.y : 0;
+            this.ring(j.x, j.z, this.T.pad, 4, 0.5, y);
+            this.burst(j.x, y + 0.5, j.z, this.T.pad, 40, 8, 6);
           }
           break;
         }
@@ -3876,7 +3883,7 @@ export class Renderer {
       fx.dotMat.opacity = e.hit ? 1 : 0.7;
     }
     const len = from.distanceTo(to);
-    if (len > 0.3) {
+    if (len > 0.3 && SHOW_SIGHT_LINE) {
       fx.beam.visible = true;
       fx.beam.position.copy(from);
       fx.beam.lookAt(to);

@@ -53,14 +53,13 @@ export const METRO_OUTER: (Rect & { kind: 'office' | 'apartment' | 'shop'; h: nu
 ];
 
 // ---- parking lots (the renderer paints bays; parked cars are the cover below)
-export const METRO_LOTS: Rect[] = [...lr({ x: -33.5, z: -24, hw: 6.5, hd: 7 }), ...lr({ x: -38, z: 28, hw: 9, hd: 4 }), ...lr({ x: -7, z: 27, hw: 2.4, hd: 6 })];
+export const METRO_LOTS: Rect[] = [...lr({ x: -33.5, z: -24, hw: 6.5, hd: 7 }), ...lr({ x: -38, z: 28, hw: 9, hd: 4 })];
 
 /** Parked cars (low cover): each is a wall the size of a car, nose along `axis`. */
 export const METRO_PARKED: (Rect & { axis: 'x' | 'z' })[] = [
   ...[-37.5, -34.5, -29.5].flatMap((x) => lr({ x, z: -29, hw: 1, hd: 2.2, axis: 'z' as const })),
   ...[-36, -31.5].flatMap((x) => lr({ x, z: -19, hw: 1, hd: 2.2, axis: 'z' as const })),
   ...[-44, -40.5, -34].flatMap((x) => lr({ x, z: 28, hw: 1, hd: 2.2, axis: 'z' as const })),
-  ...[23.5, 30.5].flatMap((z) => lr({ x: -7, z, hw: 1, hd: 2.2, axis: 'z' as const })),
 ];
 
 /** Street trees and park trees (round obstacles). */
@@ -72,7 +71,7 @@ export const METRO_LAWNS: Rect[] = [
   // block lawns
   ...lr({ x: -33, z: -9, hw: 7, hd: 5 }),
   ...lr({ x: -32, z: 13, hw: 6, hd: 8 }),
-  ...lr({ x: -14, z: 26.5, hw: 4.8, hd: 6.5 }),
+  ...lr({ x: -11.75, z: 26.5, hw: 7.15, hd: 6.5 }),
   ...lr({ x: -22.2, z: 26.5, hw: 3.4, hd: 6.5 }),
   ...lr({ x: -55, z: 26, hw: 3, hd: 6 }),
 ];
@@ -130,12 +129,9 @@ export const METRO: MapDef = {
   ],
   towers: [METRO_FOUNTAIN, ...METRO_GAZEBOS, ...TREES],
   jumpPads: [
-    // plaza corners up onto the City Hall roof
-    { id: 1, x: -12, z: -19, to: { x: -10, z: -34, level: 1 }, dur: 1.2 },
-    { id: 2, x: 12, z: -19, to: { x: 10, z: -34, level: 1 }, dur: 1.2 },
-    // and back down from the roof to the park
-    { id: 3, x: -5, z: -31, level: 1, to: { x: -6.5, z: -13, level: 0 }, dur: 1.1 },
-    { id: 4, x: 5, z: -31, level: 1, to: { x: 6.5, z: -13, level: 0 }, dur: 1.1 },
+    // two-way pads: plaza corners <-> the City Hall roof (you land just past the pad at the other end)
+    { id: 1, x: -12, z: -19, to: { x: -10, z: -33, level: 1 }, dur: 1.2, both: true },
+    { id: 2, x: 12, z: -19, to: { x: 10, z: -33, level: 1 }, dur: 1.2, both: true },
   ],
   gates: [],
   warps: [],
@@ -150,6 +146,19 @@ export const METRO: MapDef = {
     { x: -30, z: -12, level: 0, name: 'gazebo lawn' },
   ],
   turrets: [],
+  // traffic loops (road-centre corners; cars keep to the right-hand lane) and cars per loop
+  traffic: {
+    loops: [
+      // the big loop: outer streets, round the park, both avenues
+      [[-62, -36], [-22, -36], [-22, 14], [22, 14], [22, -36], [62, -36], [62, 37.5], [-62, 37.5]],
+      // the blocks either side of the cross street
+      [[-62, 0], [-62, -36], [-22, -36], [-22, 0]],
+      [[62, 0], [62, 37.5], [0, 37.5], [0, 14], [22, 14], [22, 0]],
+      [[-62, 37.5], [-62, 0], [-22, 0], [-22, 14], [0, 14], [0, 37.5]],
+      [[62, -36], [62, 0], [22, 0], [22, -36]],
+    ],
+    cars: [6, 2, 3, 3, 2],
+  },
   symmetry: 'mirror',
   viewDist: 220,
 };

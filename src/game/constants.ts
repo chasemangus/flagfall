@@ -258,6 +258,39 @@ export const TURRET_MUZZLE_FWD = 1.2;
 
 
 export const JUMP_PAD_RADIUS = 1.1;
+
+/** Where you can launch from (a two-way pad has two) and where each launch lands. */
+export interface PadLaunch {
+  id: number;
+  x: number;
+  z: number;
+  level: Level;
+  to: { x: number; z: number; level: Level };
+  dur: number;
+  apex?: number;
+}
+/** How far past the far pad a two-way flight sets you down. */
+export const PAD_OVERSHOOT = 2.4;
+let launchCache: { of: JumpPad[]; list: PadLaunch[] } | null = null;
+export function padLaunches(): PadLaunch[] {
+  if (launchCache?.of === JUMP_PADS) return launchCache.list;
+  const list: PadLaunch[] = [];
+  for (const j of JUMP_PADS) {
+    const from = { x: j.x, z: j.z, level: (j.level ?? 0) as Level };
+    if (!j.both) {
+      list.push({ id: j.id, ...from, to: j.to, dur: j.dur, apex: j.apex });
+      continue;
+    }
+    const dx = j.to.x - j.x;
+    const dz = j.to.z - j.z;
+    const l = Math.hypot(dx, dz) || 1;
+    const k = PAD_OVERSHOOT / l;
+    list.push({ id: j.id, ...from, to: { x: j.to.x + dx * k, z: j.to.z + dz * k, level: j.to.level }, dur: j.dur, apex: j.apex });
+    list.push({ id: j.id, x: j.to.x, z: j.to.z, level: j.to.level, to: { x: j.x - dx * k, z: j.z - dz * k, level: from.level }, dur: j.dur, apex: j.apex });
+  }
+  launchCache = { of: JUMP_PADS, list };
+  return list;
+}
 export const JUMP_APEX = 5;
 /** Arc height of a jump-pad flight: long flight routes over the void arc higher. */
 export const jumpApex = (dist: number) => Math.max(JUMP_APEX, dist * 0.17);

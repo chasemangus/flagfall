@@ -5,7 +5,7 @@ import {
   BASE_POS,
   BOLT_RANGE,
   CLASSES,
-  JUMP_PADS,
+  padLaunches,
   JUMP_PAD_RADIUS,
   TOWERS,
   WARPS,
@@ -104,7 +104,7 @@ function buildNav(): Nav {
       RAMPS.some((r) => rampLow(r) === 0 && circleRectOverlap(x, z, PLAYER_RADIUS + 0.1, r)) ||
       TOWERS.some((t) => Math.hypot(x - t.x, z - t.z) < t.r + PLAYER_RADIUS + 0.35) ||
       // keep normal paths off jump pads and warp portals (pads are used deliberately via links)
-      JUMP_PADS.some((j) => (j.level ?? 0) === 0 && Math.hypot(x - j.x, z - j.z) < JUMP_PAD_RADIUS + 0.7) ||
+      padLaunches().some((j) => j.level === 0 && Math.hypot(x - j.x, z - j.z) < JUMP_PAD_RADIUS + 0.7) ||
       WARPS.some((w) => [w.a, w.b].some((e) => Math.hypot(x - e.x, z - e.z) < WARP_RADIUS + 0.9))
         ? 1
         : 0;
@@ -155,12 +155,12 @@ function buildNav(): Nav {
     portals.push({ from: rampHigh(r), to: rampLow(r), ax: top.x, az: top.z, bx: outer.x, bz: outer.z, cost: run + 1.3 });
   }
   // Jump pads: from a spot just before the pad, "fly" to the landing point.
-  for (const j of JUMP_PADS) {
+  for (const j of padLaunches()) {
     const dx = j.to.x - j.x;
     const dz = j.to.z - j.z;
     const d = Math.hypot(dx, dz) || 1;
     const approach = { x: j.x - (dx / d) * 2.1, z: j.z - (dz / d) * 2.1 };
-    const from = (j.level ?? 0) as Level;
+    const from = j.level;
     const a = from * N + toCell(approach.x, approach.z);
     const land = j.to.level * N + toCell(j.to.x, j.to.z);
     blocked[a] = 0;

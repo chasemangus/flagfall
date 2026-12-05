@@ -36,6 +36,9 @@ export interface JumpPad {
   level?: Level;
   to: { x: number; z: number; level: Level };
   dur: number;
+  /** Two-way: there's a pad at `to` as well, and each end launches you to the other (you land a
+   *  couple of metres past the far pad, never on it). */
+  both?: boolean;
   /** Arc height override (default grows with distance; see jumpApex). */
   apex?: number;
 }
@@ -103,6 +106,8 @@ export interface MapDef {
   turrets: TurretDef[];
   /** Ground lanes the renderer paints (z positions), purely visual. */
   lanes: number[];
+  /** Street traffic: closed loops of road-centre corners and how many cars drive each. */
+  traffic?: { loops: [number, number][][]; cars: number[] };
   /** How the two halves match: 'rotate' (default, 180° about the centre) or 'mirror' (across x = 0). */
   symmetry?: 'rotate' | 'mirror';
   /** Camera far plane / fog distance hint for the renderer. */
