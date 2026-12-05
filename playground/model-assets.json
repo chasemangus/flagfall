@@ -1,8 +1,8 @@
 {
-  "scout.glb": "/_blob/fdb8c3162877439ddc1b007aea225112",
-  "engineer.glb": "/_blob/854ee9f863996c641f5cb7ad5e300d23",
-  "guardian.glb": "/_blob/984300356132e4d9dbe19d66ff48e240",
-  "shadow.glb": "/_blob/642cc4913538cf84c326cd9f128beed9",
+  "scout.glb": "/_blob/f7257c63decfc18f428c8c558cd33169",
+  "engineer.glb": "/_blob/f9a704aae26ca9a156089abe2c4d76e4",
+  "guardian.glb": "/_blob/9be259425fc37ee9aed919adbe41501a",
+  "shadow.glb": "/_blob/09dfbb7d6374569d9bada71d24517afb",
   "zombie.glb": "/_blob/7f1ed6457886ea7a5daabc49541ae2d2",
   "guns/pulse.glb": "/_blob/2c0bb43c5f751c0e0fb3da022ab44168",
   "guns/twin.glb": "/_blob/767796f236e5e0bf7660fb37c5b54013",
@@ -46,11 +46,11 @@
   "props/zbase-sandbags.glb": "/_blob/dbfa8b777952ed36ccb2b854a986cca1",
   "props/zbase-command.glb": "/_blob/ecca69e4f9d9198c896d5724564ab6ac",
   "props/zbase-floodlight.glb": "/_blob/14d7418661a110cb61e76bd7903de5e9",
-  "vanguard.glb": "/_blob/77e9484e8b3b9c8a3881fde5fbe449bf",
-  "rex.glb": "/_blob/f1bdaefab80227ebc6a42d9d25acb02e",
-  "sky.glb": "/_blob/8ede2e5b799ffd606adf7a61a4602085",
-  "boots.glb": "/_blob/403ba80cf0695d787c0bbfc0b7393a04",
-  "anna.glb": "/_blob/153537c0a7a54b645cbeeb40378facd2",
-  "mom.glb": "/_blob/4f70385cdeb04bcaa240c3684f30ac9c",
-  "dad.glb": "/_blob/a5414e859c75f22d4ae4b61817cdccdd"
+  "vanguard.glb": "/_blob/f918380e28d7e9821e1f6148c8e643b9",
+  "rex.glb": "/_blob/d71029914ecffd73b3ed9c46363dedf2",
+  "sky.glb": "/_blob/56523a3c98d08bba6ea95eb6a0a9592b",
+  "boots.glb": "/_blob/79f6aff3e69918f8b4afc8b18824882a",
+  "anna.glb": "/_blob/f6cc32fd4bca4e73d21e373dd878fafb",
+  "mom.glb": "/_blob/06c0244a1a5f12ae62891b005040b481",
+  "dad.glb": "/_blob/58017174334397cba0bec06c324ea08f"
 }

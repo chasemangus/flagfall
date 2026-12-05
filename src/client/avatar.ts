@@ -487,6 +487,18 @@ export class Avatar {
         } else tw[stance] = 1;
       }
     }
+    // an ability move overrides: whole body standing, arms only (over the legs of the run) while moving
+    if (this.acting && (this.animT > this.acting.until || !p.alive || Z)) this.acting = null;
+    if (this.acting) {
+      const n = this.acting.name;
+      for (const key of Object.keys(tw)) tw[key] = 0;
+      if (moving && A[`${n}Upper`]) {
+        const legs = p.carrying ? 'walk' : A.gunrun ? 'gunrun' : 'run';
+        tw[A[`${legs}Lower`] ? `${legs}Lower` : legs] = 1;
+        rate[`${legs}Lower`] = rate[legs] ?? 1.05;
+        tw[`${n}Upper`] = 1;
+      } else tw[n] = 1;
+    }
     const k = Math.min(1, dt * 9);
     for (const [name, act] of Object.entries(A)) {
       const w = (this.clipW[name] ?? 0) + ((tw[name] ?? 0) - (this.clipW[name] ?? 0)) * k;
@@ -679,6 +691,22 @@ export class Avatar {
   cast(color: number) {
     this.castT = 0;
     this.castColor.setHex(color);
+  }
+
+  /** Act out an ability (by its key): the move that matches it, if the model has one. */
+  private acting: { name: string; until: number } | null = null;
+  act(kind: string) {
+    const A = this.model?.actions;
+    if (!A || this.opts.zombie) return;
+    const c = CLASSES[this.opts.cls];
+    const name = c.ability.key === kind ? 'ab1' : c.ability2?.key === kind ? 'ab2' : null;
+    if (!name || !A[name]) return;
+    A[name].time = 0;
+    if (A[`${name}Upper`]) A[`${name}Upper`].time = 0;
+    this.acting = { name, until: this.animT + Math.min(2.4, A[name].getClip().duration) };
+    this.fidget = null;
+    this.idleDance = false;
+    this.dancingNow = false;
   }
 
   setLabel(text: string, color: string) {

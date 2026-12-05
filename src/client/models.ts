@@ -78,6 +78,9 @@ export function requestModel(cls: ModelKey, onReady: (m: CharacterModel) => void
         // layering for aiming while standing: the aim clip's upper body over a stance's legs
         if (clips.aimwalk) clips.aimUpper = splitClip(clips.aimwalk, 'aimUpper', false);
         for (const n of ['alert', 'idle', 'reload', 'lookaround']) if (clips[n]) clips[`${n}Lower`] = splitClip(clips[n], `${n}Lower`, true);
+        // ability moves: the whole body while standing, the arms over the run while moving
+        for (const n of ['ab1', 'ab2']) if (clips[n]) clips[`${n}Upper`] = splitClip(clips[n], `${n}Upper`, false);
+        for (const n of ['gunrun', 'run', 'walk']) if (clips[n]) clips[`${n}Lower`] = splitClip(clips[n], `${n}Lower`, true);
         const m: CharacterModel = { scene, clips, scale, lift: -box.min.y * scale };
         ready.set(cls, m);
         for (const cb of waiting.get(cls) ?? []) cb(m);

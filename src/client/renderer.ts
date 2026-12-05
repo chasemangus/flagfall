@@ -3833,7 +3833,11 @@ export class Renderer {
       if ((e.t === 'tag' || e.t === 'whiff' || e.t === 'shieldBlock') && !(e.t === 'tag' && e.turret)) {
         this.avatars.get(e.by)?.av.punch();
       }
-      if (e.t === 'ability') this.avatars.get(e.by)?.av.cast(ABILITY_COLORS[e.kind] ?? 0xffffff);
+      if (e.t === 'ability') {
+        const av = this.avatars.get(e.by)?.av;
+        av?.cast(ABILITY_COLORS[e.kind] ?? 0xffffff);
+        av?.act(e.kind);
+      }
       if (e.t === 'blast') {
         const a = this.avatars.get(e.by)?.av;
         a?.shoot();
