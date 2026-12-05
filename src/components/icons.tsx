@@ -117,6 +117,19 @@ const ICONS: Record<string, React.ReactNode> = {
       <path {...P} d="M17 6h4M18 10h3M2 21h20" />
     </>
   ),
+  flash: (
+    <>
+      <rect {...P} x="3" y="7" width="18" height="13" rx="2" />
+      <circle {...P} cx="12" cy="13.5" r="3.5" />
+      <path {...P} d="M8 7l1.5-2.5h5L16 7" />
+    </>
+  ),
+  shimmer: (
+    <>
+      <path {...P} d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
+      <path {...P} d="M18 16l.8 2.2L21 19l-2.2.8L18 22l-.8-2.2L15 19l2.2-.8z" />
+    </>
+  ),
   use: (
     <>
       <rect {...P} x="5" y="11" width="14" height="6" rx="2" />

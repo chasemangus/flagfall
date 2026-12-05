@@ -1088,6 +1088,9 @@ export class BotBrain {
         }
         case 'stampede':
           return (!!thief && near(thief) < 9) || (p.carrying && closest < 8) || (m.role === 'attack' && distToEnemyCore < 16 && distToEnemyCore > 5) || (s.mode === 'zombies' && closest < 4);
+        case 'flash':
+        case 'shimmer':
+          return false; // Anna is for people only (bots never play her)
         case 'glide':
           return !p.carrying && ((closest < 3 && s.mode !== 'zombies') || (m.role === 'attack' && distToEnemyCore > 16 && distToEnemyCore < 45) || (s.mode === 'zombies' && closest < 2));
         case 'leap':

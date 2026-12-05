@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import rexArt from '../assets/classes/rex.webp';
 import skyArt from '../assets/classes/sky.webp';
 import bootsArt from '../assets/classes/boots.webp';
+import annaArt from '../assets/classes/anna.webp';
 import scoutArt from '../assets/classes/scout.webp';
 import engineerArt from '../assets/classes/engineer.webp';
 import guardianArt from '../assets/classes/guardian.webp';
@@ -24,6 +25,7 @@ const THEME: Record<ClassId, { edge: string; glow: string; name: string; art: st
   rex: { edge: '#4fe36a', glow: 'rgba(79, 227, 106, 0.6)', name: '#9dff7a', art: src(rexArt) },
   sky: { edge: '#3fb6ff', glow: 'rgba(63, 182, 255, 0.6)', name: '#9fe2ff', art: src(skyArt) },
   boots: { edge: '#ffa83a', glow: 'rgba(255, 168, 58, 0.6)', name: '#ffd28a', art: src(bootsArt) },
+  anna: { edge: '#ff5fa2', glow: 'rgba(255, 95, 162, 0.6)', name: '#ffb3d6', art: src(annaArt) },
   scout: { edge: '#ff5a1f', glow: 'rgba(255, 90, 31, 0.6)', name: '#ffd23f', art: src(scoutArt) },
   engineer: { edge: '#2f8cff', glow: 'rgba(47, 140, 255, 0.6)', name: '#4cc9f0', art: src(engineerArt) },
   guardian: { edge: '#33e06a', glow: 'rgba(51, 224, 106, 0.6)', name: '#5cff8a', art: src(guardianArt) },
@@ -39,6 +41,13 @@ const Svg = ({ children, vb = '0 0 32 32' }: { children: ReactNode; vb?: string 
 
 /** Class emblem shown next to the name. */
 const EMBLEM: Record<ClassId, ReactNode> = {
+  anna: (
+    <Svg>
+      <rect x="9" y="3" width="14" height="26" rx="3" fill="#2a1424" stroke="#ffb3d6" strokeWidth="1.5" />
+      <circle cx="16" cy="9" r="2.4" fill="#ffb3d6" />
+      <path d="M16 15l1.4 3 3.3.4-2.4 2.2.7 3.2-3-1.7-3 1.7.7-3.2-2.4-2.2 3.3-.4z" fill="#fff" />
+    </Svg>
+  ),
   rex: (
     <Svg>
       <circle cx="16" cy="16" r="13" fill="#e8a23a" stroke="#9dff7a" strokeWidth="1.4" />
@@ -92,6 +101,18 @@ const EMBLEM: Record<ClassId, ReactNode> = {
 
 /** Ability icons, in the order of CLASSES[cls].ability / ability2. */
 const ABILITY_ICONS: Record<ClassId, [ReactNode, ReactNode]> = {
+  anna: [
+    <Svg key="flash">
+      <rect x="4" y="9" width="24" height="17" rx="3" fill="#ffb3d6" stroke="#7a1f4c" strokeWidth="1.2" />
+      <circle cx="16" cy="17.5" r="5" fill="#fff" stroke="#7a1f4c" strokeWidth="1.2" />
+      <path d="M11 9l2-3h6l2 3" fill="#ffb3d6" stroke="#7a1f4c" strokeWidth="1.2" />
+      <path d="M25 4l1 2.5L28.5 7 26 8l-1 2.5L24 8l-2.5-1L24 6z" fill="#fff" />
+    </Svg>,
+    <Svg key="shimmer">
+      <path d="M16 3l2.2 6.8L25 12l-6.8 2.2L16 21l-2.2-6.8L7 12l6.8-2.2z" fill="#ffb3d6" opacity="0.9" />
+      <path d="M24 19l1 3 3 1-3 1-1 3-1-3-3-1 3-1zM7 21l.8 2.2L10 24l-2.2.8L7 27l-.8-2.2L4 24l2.2-.8z" fill="#fff" opacity="0.8" />
+    </Svg>,
+  ],
   rex: [
     <Svg key="roar">
       <path d="M4 16c0-5 3-9 8-9 2 0 4 1 5 2l3-1-1 4c1 3-1 7-5 7H9l-2 2v-3c-2-1-3-1-3-2z" fill="#9dff7a" stroke="#1d6b2a" strokeWidth="1.2" />

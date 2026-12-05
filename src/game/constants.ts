@@ -135,6 +135,27 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     },
     color: '#ffb347',
   },
+  anna: {
+    id: 'anna',
+    name: 'Anna',
+    tagline: 'Picture perfect. One flash and you never saw her coming.',
+    speed: 9.4,
+    ability: {
+      key: 'flash',
+      name: 'Flash Selfie',
+      desc: 'Her phone flash dazzles every enemy in front of her within 9m: stunned for 1.4s and they drop the flag.',
+      cooldown: 12,
+      duration: 1.4,
+    },
+    ability2: {
+      key: 'shimmer',
+      name: 'Shimmer',
+      desc: 'Turn invisible and move 1.5× faster for 3s. Not while carrying a flag.',
+      cooldown: 13,
+      duration: 3,
+    },
+    color: '#ff5fa2',
+  },
   scout: {
     id: 'scout',
     name: 'Scout',
@@ -242,11 +263,11 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   },
 };
 
-export const CLASS_IDS: ClassId[] = ['rex', 'sky', 'boots', 'scout', 'engineer', 'guardian', 'shadow', 'vanguard'];
+export const CLASS_IDS: ClassId[] = ['rex', 'sky', 'boots', 'anna', 'scout', 'engineer', 'guardian', 'shadow', 'vanguard'];
 /** Characters with dance moves (the emote button, idle dances, victory dances). */
-export const DANCERS: ClassId[] = ['rex', 'sky', 'boots'];
+export const DANCERS: ClassId[] = ['rex', 'sky', 'boots', 'anna'];
 export const DANCE_TIME = 6;
-/** Characters bots may play: everyone except the kids (Connor, Abby and Ashlynn are for people only). */
+/** Characters bots may play: everyone except the people-only ones (Connor, Abby, Ashlynn and Anna). */
 export const BOT_CLASSES: ClassId[] = CLASS_IDS.filter((c) => !DANCERS.includes(c));
 /** Connor's Lion Roar reach (m). Abby's Take Off height (m) / speed, Tailwind reach (m). Ashlynn's Lasso range (m) and cone. */
 export const ROAR_RADIUS = 6;
@@ -256,6 +277,10 @@ export const TAILWIND_RADIUS = 7;
 export const LASSO_RANGE = 10;
 export const LASSO_CONE_DEG = 40;
 export const STAMPEDE_STUN = 1;
+/** Anna's Flash Selfie: reach (m) and cone half-angle. Shimmer speed boost. */
+export const FLASH_RANGE = 9;
+export const FLASH_CONE_DEG = 50;
+export const SHIMMER_SPEED_MULT = 1.5;
 /** Vanguard's Shockwave: reach (m). */
 export const SLAM_RADIUS = 8;
 /** Jet Pack: height above where you took off (m), climb time (s), landing time (s), speed vs running. */

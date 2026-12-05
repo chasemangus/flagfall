@@ -109,6 +109,20 @@ export class Renderer {
   private points: THREE.Points;
   private camTarget = new THREE.Vector3();
   private shake = 0;
+  /** Anna's Flash Selfie caught you: a white screen that fades out */
+  private flashT = 0;
+  private flashEl: HTMLDivElement | null = null;
+  private updateFlash(dt: number) {
+    if (this.flashT <= 0 && !this.flashEl) return;
+    if (!this.flashEl) {
+      const el = document.createElement('div');
+      el.style.cssText = 'position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 45%,#fff 0%,#fff8fc 40%,rgba(255,220,240,0.9) 100%);opacity:0;z-index:2';
+      this.renderer.domElement.parentElement?.appendChild(el);
+      this.flashEl = el;
+    }
+    this.flashT = Math.max(0, this.flashT - dt * 0.9);
+    this.flashEl.style.opacity = String(Math.min(1, this.flashT * 1.3));
+  }
   private celebrating: Team | null | undefined = undefined;
   private celebrateT = 0;
   private time = 0;
@@ -3807,6 +3821,8 @@ export class Renderer {
       tailwind: 0xbff3ff,
       lasso: 0xffb347,
       stampede: 0xffb347,
+      flash: 0xffffff,
+      shimmer: 0xff9fd0,
       leap: 0xff8c42,
     };
     for (const e of events) {
@@ -3905,6 +3921,22 @@ export class Renderer {
             this.burst(sx + (e.x1 - sx) * k, e.y + 1.2 + Math.sin(k * Math.PI) * 0.6, sz + (e.z1 - sz) * k, 0xffcf5a, 1, 0.4, 0);
           }
           this.burst(e.x2, e.y + 1, e.z2, 0xffb347, 16, 4, 4);
+          break;
+        }
+        case 'flash': {
+          // Anna's Flash Selfie: a blinding pop from her phone and a fan of sparkle in front of her
+          this.burst(e.x + e.fx * 0.6, e.y + 1.4, e.z + e.fz * 0.6, 0xffffff, 30, 9, 0);
+          for (let i = 1; i <= 9; i++) {
+            const spread = i * 0.55;
+            for (const k of [-1, 0, 1]) this.burst(e.x + e.fx * i - e.fz * spread * k * 0.8, e.y + 1.2, e.z + e.fz * i + e.fx * spread * k * 0.8, i % 2 ? 0xffd6ec : 0xffffff, 1, 1.2, 0);
+          }
+          const me = view.players.find((x) => x.id === this.myId);
+          if (me && e.by !== this.myId && Math.hypot(me.x - e.x, me.z - e.z) < 9.5) {
+            const dx = me.x - e.x;
+            const dz = me.z - e.z;
+            const d = Math.hypot(dx, dz) || 1;
+            if ((dx * e.fx + dz * e.fz) / d > 0.6) this.flashT = 1; // caught in it: the screen whites out
+          }
           break;
         }
         case 'bump': {
@@ -4174,6 +4206,7 @@ export class Renderer {
     if (this.disposed) return;
     this.time += dt;
     const t = this.time;
+    this.updateFlash(dt);
     if (this.defend) {
       const d = this.defend;
       const pulse = (t * 0.5) % 1;

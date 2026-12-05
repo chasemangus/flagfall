@@ -15,7 +15,7 @@ export interface JetFlight {
   /** flying speed vs running (default JET_SPEED_MULT) */
   mult?: number;
 }
-export type ClassId = 'rex' | 'sky' | 'boots' | 'scout' | 'engineer' | 'guardian' | 'shadow' | 'vanguard';
+export type ClassId = 'rex' | 'sky' | 'boots' | 'anna' | 'scout' | 'engineer' | 'guardian' | 'shadow' | 'vanguard';
 export type Phase = 'countdown' | 'playing' | 'overtime' | 'ended';
 export type PowerKind = 'speed' | 'shield' | 'charge';
 /** 0 = ground floor, 1 = second story (bridges, overlook and ramps). */
@@ -151,6 +151,8 @@ export interface Player {
   danceUntil?: number;
   /** Boots' Stampede: running into enemies knocks them down until this time */
   stampedeUntil?: number;
+  /** Anna's Shimmer: faster until this time */
+  shimmerUntil?: number;
   /** Id of the turret this player is operating, if any. */
   turret: number | null;
   /** In the air after a jump pad. */
@@ -286,6 +288,7 @@ export type GameEvent =
   | { t: 'tailwind'; by: string; x: number; z: number; y: number }
   | { t: 'lasso'; by: string; victim: string; x1: number; z1: number; x2: number; z2: number; y: number }
   | { t: 'bump'; by: string; victim: string }
+  | { t: 'flash'; by: string; x: number; z: number; y: number; fx: number; fz: number; hits: number }
   | { t: 'leap'; by: string; x1: number; z1: number; x2: number; z2: number; y: number }
   | { t: 'decoyPop'; id: number; by: string | null; x: number; z: number; y: number }
   | { t: 'launch'; by: string; pad: number }

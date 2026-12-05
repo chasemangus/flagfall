@@ -547,9 +547,9 @@ test('online bots: empty slots are filled to the chosen size, nobody is ever rem
 });
 
 test('online bots are never one of the kids', () => {
-  for (const cls of ['rex', 'sky', 'boots', 'scout'] as const) {
+  for (const cls of ['rex', 'sky', 'boots', 'anna', 'scout'] as const) {
     const { setups, botIds } = fillWithBots([{ id: 'u1', name: 'Me', team: 'red', cls }], 8);
-    for (const id of botIds) assert.ok(!['rex', 'sky', 'boots'].includes(setups.find((p) => p.id === id)!.cls), `bot ${id} is ${setups.find((p) => p.id === id)!.cls}`);
+    for (const id of botIds) assert.ok(!['rex', 'sky', 'boots', 'anna'].includes(setups.find((p) => p.id === id)!.cls), `bot ${id} is ${setups.find((p) => p.id === id)!.cls}`);
   }
 });
 

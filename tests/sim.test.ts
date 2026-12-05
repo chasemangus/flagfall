@@ -1557,6 +1557,39 @@ test("Ashlynn's Stampede knocks down anyone she runs into", () => {
   assert.ok(s.players.e2.stunUntil > s.time, 'e2 knocked down');
 });
 
+test("Anna's Flash Selfie stuns enemies in front of her; Shimmer hides her and speeds her up", () => {
+  inputs.clear();
+  const s = createGame([
+    { id: 'a', name: 'A', team: 'red', cls: 'anna' },
+    { id: 'm', name: 'M', team: 'red', cls: 'scout' },
+    { id: 'e1', name: 'E1', team: 'blue', cls: 'scout' },
+    { id: 'e2', name: 'E2', team: 'blue', cls: 'scout' },
+  ]);
+  run(s, COUNTDOWN_TIME + 0.1);
+  for (const p of Object.values(s.players)) p.invulnUntil = 0;
+  teleport(s, 'a', 12, -4);
+  teleport(s, 'm', -30, 10);
+  teleport(s, 'e1', 18, -4); // 6m ahead
+  teleport(s, 'e2', 8, -4); // behind her
+  s.players.a.fx = 1;
+  s.players.a.fz = 0;
+  press(s, 'a', { abN: 1 });
+  const ev = step(s);
+  assert.ok(ev.some((e) => e.t === 'flash' && e.hits === 1), 'one enemy dazzled');
+  assert.ok(s.players.e1.stunUntil > s.time, 'the one in front is stunned');
+  assert.ok(!(s.players.e2.stunUntil > s.time), 'the one behind is fine');
+  press(s, 'a', { ab2N: 1 });
+  step(s);
+  assert.ok(s.players.a.cloakUntil > s.time, 'invisible');
+  teleport(s, 'a', -20, -4); // open ground to run on
+  const x0 = s.players.a.x;
+  for (let i = 0; i < Math.round(1 / DT); i++) {
+    press(s, 'a', { mx: 0, mz: 1 });
+    step(s);
+  }
+  assert.ok(Math.hypot(s.players.a.x - x0, s.players.a.z + 4) > 9.4 * 1.3, 'faster than her normal 9.4 m/s');
+});
+
 test('the kids dance on the emote button; moving stops it; others cannot dance', () => {
   const s = kidGame('sky');
   press(s, 'k', { emoteN: 1, mx: 0, mz: 0 });

@@ -93,6 +93,9 @@ import {
   LASSO_RANGE,
   ROAR_RADIUS,
   STAMPEDE_STUN,
+  FLASH_CONE_DEG,
+  FLASH_RANGE,
+  SHIMMER_SPEED_MULT,
   TAILWIND_RADIUS,
   TOWERS,
   SLAM_RADIUS,
@@ -183,6 +186,7 @@ function makePlayer(s: PlayerSetup, index: number, count: number): Player {
     lastAb2N: 0,
     lastUseN: 0,
     lastEmoteN: 0,
+    shimmerUntil: 0,
     danceUntil: 0,
     stampedeUntil: 0,
     turret: null,
@@ -350,13 +354,15 @@ export function speedOf(
 
 function playerSpeed(state: GameState, p: Player) {
   if (p.zombie) return speedOf({ cls: 'scout', carrying: null, speedy: false, dashing: false, deck: false }) * ZOMBIE_SPEED[p.zombie.kind];
-  return speedOf({
+  const base = speedOf({
     cls: p.cls,
     carrying: p.carrying,
     speedy: p.speedUntil > state.time,
     dashing: p.dashUntil > state.time,
     deck: onDeck(p.x, p.z, p.level),
   });
+  // Anna's Shimmer: quicker while it lasts (not on top of a sprint)
+  return (p.shimmerUntil ?? 0) > state.time && !(p.dashUntil > state.time) ? base * SHIMMER_SPEED_MULT : base;
 }
 
 export { moveBody } from './levels';
@@ -1385,6 +1391,43 @@ function useAbility(s: GameState, p: Player, secondary: boolean) {
       dropCore(s, v);
       leaveTurret(s, v);
       emit(s, { t: 'lasso', by: p.id, victim: v.id, x1, z1, x2: v.x, z2: v.z, y });
+      commit();
+      return;
+    }
+    case 'flash': {
+      // Anna's Flash Selfie: everyone in front of her on this floor is dazzled
+      const cos = Math.cos((FLASH_CONE_DEG * Math.PI) / 180);
+      const y = yOf(p);
+      let hits = 0;
+      for (const v of Object.values(s.players)) {
+        if (v.team === p.team || !v.alive || v.flight || Math.abs(yOf(v) - y) > 1.6) continue;
+        const dx = v.x - p.x;
+        const dz = v.z - p.z;
+        const d = Math.hypot(dx, dz);
+        if (d > FLASH_RANGE || (d > 0.8 && (dx * p.fx + dz * p.fz) / d < cos) || isInvuln(s, v)) continue;
+        if (v.shieldUntil > s.time) {
+          v.shieldUntil = s.time;
+          v.invulnUntil = s.time + SHIELD_BREAK_INVULN;
+          emit(s, { t: 'shieldBlock', by: p.id, victim: v.id });
+          continue;
+        }
+        hits++;
+        v.stunUntil = Math.max(v.stunUntil, s.time + ab.duration);
+        v.cloakUntil = 0;
+        dropCore(s, v);
+        leaveTurret(s, v);
+      }
+      emit(s, { t: 'flash', by: p.id, x: p.x, z: p.z, y, fx: p.fx, fz: p.fz, hits });
+      commit();
+      return;
+    }
+    case 'shimmer': {
+      if (p.carrying) {
+        emit(s, { t: 'denied', by: p.id });
+        return;
+      }
+      p.cloakUntil = s.time + ab.duration;
+      p.shimmerUntil = s.time + ab.duration;
       commit();
       return;
     }
