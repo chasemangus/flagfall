@@ -10,7 +10,10 @@ import type { ClassId } from '../game/types';
 
 /** Classes that have a model so far, and its file name. */
 /** Model keys: the four classes, plus the Zombie Survival zombie (one body for walkers, runners and brutes). */
-export type ModelKey = ClassId | 'zombie';
+export type ModelKey = ClassId | 'zombie' | ZombieModel;
+/** The realistic zombies (each zombie that rises picks one of these bodies). */
+export const ZOMBIE_MODELS = ['zrunner1', 'zrunner2'] as const;
+export type ZombieModel = (typeof ZOMBIE_MODELS)[number];
 const FILES: Partial<Record<ModelKey, string>> = {
   scout: 'scout.glb',
   engineer: 'engineer.glb',
@@ -24,6 +27,8 @@ const FILES: Partial<Record<ModelKey, string>> = {
   mom: 'mom.glb',
   dad: 'dad.glb',
   zombie: 'zombie.glb',
+  zrunner1: 'zombies/zrunner1.glb',
+  zrunner2: 'zombies/zrunner2.glb',
 };
 /** Height per class (the Guardian stands a little taller, the Scout a touch leaner). */
 const HEIGHT: Partial<Record<ModelKey, number>> = { guardian: 2.02, scout: 1.88, zombie: 1.92, rex: 1.5, sky: 1.6, boots: 1.48, anna: 1.78, mom: 1.8, dad: 1.9 };

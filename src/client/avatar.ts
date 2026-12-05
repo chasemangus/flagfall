@@ -7,7 +7,7 @@ import { weaponOf, type WeaponDef } from '../game/weapons';
 import * as THREE from 'three';
 import { CLASSES, LASSO_WINDUP, TEAM_COLORS } from '../game/constants';
 import { skinById } from '../game/cosmetics';
-import { cancelGun, cancelModel, gunInstance, instantiate, requestGun, requestModel, type CharacterModel, type GunModel, type ModelInstance, type ModelKey } from './models';
+import { cancelGun, cancelModel, gunInstance, instantiate, requestGun, requestModel, ZOMBIE_MODELS, type CharacterModel, type GunModel, type ModelInstance, type ModelKey } from './models';
 import type { ClassId, PlayerView, Team } from '../game/types';
 
 export type Relation = 'me' | 'friend' | 'enemy' | 'preview';
@@ -22,6 +22,8 @@ export interface AvatarOpts {
   castShadows: boolean;
   /** Zombie Survival: draw a shambling green zombie of this kind instead of a soldier. */
   zombie?: ZombieKind;
+  /** which zombie body (a number from the zombie's id) */
+  variant?: number;
 }
 
 export const AVATAR_SCALE = 1.3;
@@ -381,7 +383,7 @@ export class Avatar {
   }
 
   private get modelKey(): ModelKey {
-    return this.opts.zombie ? 'zombie' : this.opts.cls;
+    return this.opts.zombie ? ZOMBIE_MODELS[(this.opts.variant ?? 0) % ZOMBIE_MODELS.length] : this.opts.cls;
   }
 
   /** Swap the block body for the class's realistic model (keeps rings, labels, shields and the gun). */
@@ -389,9 +391,9 @@ export class Avatar {
     if (this.model) return;
     const Z = this.opts.zombie;
     // zombies glow toxic green (brutes a hotter yellow-green, runners a paler one) instead of a team colour
-    const rimHex = Z ? (Z === 'brute' ? 0xc8ff3a : Z === 'runner' ? 0x9dffb0 : 0x5ee06a) : TEAM_COLORS[this.opts.team].hex;
+    const rimHex = Z ? 0x6a8a5a : TEAM_COLORS[this.opts.team].hex;
     const inst = instantiate(m, rimHex, this.opts.castShadows);
-    inst.rimStrength.value = Z ? 0.75 : this.opts.relation === 'enemy' ? 1.15 : this.opts.relation === 'preview' ? 0.55 : 0.85;
+    inst.rimStrength.value = Z ? 0.18 : this.opts.relation === 'enemy' ? 1.15 : this.opts.relation === 'preview' ? 0.55 : 0.85;
     // each zombie starts its loops at a different point so a horde doesn't march in step
     if (Z) for (const a of Object.values(inst.actions)) a.time = Math.random() * a.getClip().duration;
     for (const c of this.body.children) c.visible = false;
@@ -494,7 +496,7 @@ export class Avatar {
       if (A[`${n}Upper`]) A[`${n}Upper`].time = 0;
       this.acting = { name: n, until: this.animT + Math.min(1.2, A[n].getClip().duration) };
     }
-    if (this.acting && (this.animT > this.acting.until || !p.alive || Z)) this.acting = null;
+    if (this.acting && (this.animT > this.acting.until || !p.alive || (Z && this.acting.name !== 'attack'))) this.acting = null;
     if (this.acting) {
       const n = this.acting.name;
       for (const key of Object.keys(tw)) tw[key] = 0;
@@ -709,6 +711,12 @@ export class Avatar {
 
   punch() {
     this.punchT = 0;
+    // zombies lunge with their attack clip
+    const A = this.model?.actions;
+    if (this.opts.zombie && A?.attack) {
+      A.attack.time = 0;
+      this.acting = { name: 'attack', until: this.animT + Math.min(1.1, A.attack.getClip().duration) };
+    }
   }
 
   /** Blaster shot: snap the arm up to aim, kick back, glow the muzzle. */

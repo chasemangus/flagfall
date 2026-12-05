@@ -4312,7 +4312,8 @@ export class Renderer {
       let entry = this.avatars.get(p.id);
       if (!entry) {
         const relation = p.id === this.myId ? 'me' : p.team === view.viewer ? 'friend' : 'enemy';
-        const av = new Avatar({ team: p.team, cls: p.cls, skin: p.skin, weapon: p.weapon, relation, castShadows: this.shadows, zombie: p.zombie });
+        const variant = p.zombie ? [...p.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) : 0;
+        const av = new Avatar({ team: p.team, cls: p.cls, skin: p.skin, weapon: p.weapon, relation, castShadows: this.shadows, zombie: p.zombie, variant });
         this.scene.add(av.root);
         entry = { av, seen: true };
         this.avatars.set(p.id, entry);
