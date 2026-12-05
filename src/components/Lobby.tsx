@@ -505,8 +505,7 @@ export default function Lobby({
                 grad="linear-gradient(90deg, #3ddc97, #ffd23f 50%, #ff3b5c)"
               />
               <div className="muted small">
-                Empty slots are played by bots. More friends can still join
-                until the match starts.
+                Bots fill empty slots. Friends can join until the start.
               </div>
             </div>
           )}
