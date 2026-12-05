@@ -497,6 +497,26 @@ export class Metro {
         );
       }
     }
+    // only on open sidewalk: never in a road (or a crossing road), lot, building, pond, or on top of
+    // a tree, parked car, the fountain or a gazebo. The whole lamp (pole to lamp head) has to fit.
+    const inR = (x: number, z: number, r: Rect, m: number) => Math.abs(x - r.x) <= r.hw + m && Math.abs(z - r.z) <= r.hd + m;
+    const clear = (x: number, z: number) =>
+      Math.abs(x) < HALF_W - 1 &&
+      Math.abs(z) < HALF_D - 1 &&
+      !METRO_ROADS.some((r) => inR(x, z, r, 0.45)) &&
+      !METRO_LOTS.some((r) => inR(x, z, r, 0.4)) &&
+      !METRO_BUILDINGS.some((r) => inR(x, z, r, 0.6)) &&
+      !METRO_OUTER.some((r) => inR(x, z, r, 0.6)) &&
+      !METRO_PARKED.some((r) => inR(x, z, r, 0.6)) &&
+      ![-1, 1].some((sx) => inR(x, z, { ...METRO_POND, x: METRO_POND.x * sx }, 0.5)) &&
+      ![...METRO_TREES, ...METRO_GAZEBOS, METRO_FOUNTAIN].some((t) => Math.hypot(x - t.x, z - t.z) < t.r + 1);
+    const ok = spots.filter((s) => {
+      const ax = Math.cos(s.yaw);
+      const az = -Math.sin(s.yaw);
+      return clear(s.x, s.z) && clear(s.x + ax * 0.9, s.z + az * 0.9) && clear(s.x - ax * 0.9, s.z - az * 0.9);
+    });
+    spots.length = 0;
+    spots.push(...ok);
     const glowMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.85 });
     const bulb = new THREE.SphereGeometry(0.16, 8, 6);
     for (const s of spots) {

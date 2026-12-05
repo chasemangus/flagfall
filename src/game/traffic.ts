@@ -13,6 +13,8 @@ export interface CarState {
   d: number;
   v: number;
   vmax: number;
+  /** Seconds it's been held up (lets it creep through a jammed junction). */
+  wait?: number;
 }
 export interface Route {
   pts: { x: number; z: number }[];
@@ -106,18 +108,52 @@ export function carPose(route: Route, d: number) {
   return { x: a.x + dx * k, z: a.z + dz * k, dx: dx / l, dz: dz / l };
 }
 
-/** One tick: keep a gap to the car ahead; brake for anyone in the lane ahead. */
+/** One tick: brake for any car in the way (same lane or crossing at a junction) and for anyone
+ *  standing in the lane ahead. At a junction the car already in the other's path waits; if both
+ *  are in each other's way the lower-numbered one goes first, and a car that has waited a few
+ *  seconds edges on through crossing traffic so nothing jams for good. */
 export function stepTraffic(def: MapDef, cars: CarState[], people: { x: number; z: number }[]) {
   const routes = routesOf(def);
-  for (const c of cars) {
-    const route = routes[c.r];
-    let want = c.vmax;
-    for (const o of cars) {
-      if (o === c || o.r !== c.r) continue;
-      const gap = (((o.d - c.d) % route.total) + route.total) % route.total;
-      if (gap < 9) want = Math.min(want, Math.max(0, (gap - 6.2) * 2));
+  const pose = cars.map((c) => carPose(routes[c.r], c.d));
+  /** Is car j in car i's path (ahead, within the lane width), and how far ahead? */
+  const inPath = (i: number, j: number) => {
+    const p = pose[i];
+    const q = pose[j];
+    // where the other car is now and where it'll be in a moment (catches cars pulling across)
+    let best = -1;
+    for (const t of [0, 0.5, 1]) {
+      const qx = q.x + q.dx * cars[j].v * t;
+      const qz = q.z + q.dz * cars[j].v * t;
+      const dx = qx - p.x;
+      const dz = qz - p.z;
+      const ahead = dx * p.dx + dz * p.dz;
+      if (ahead < 0.3 || ahead > 10) continue;
+      // how wide the other car looks across our path depends on how it's turned
+      const across = Math.abs(dx * p.dz - dz * p.dx);
+      const cross = Math.abs(q.dx * p.dz - q.dz * p.dx); // 0 = same / opposite way, 1 = crossing
+      const halfW = CAR_W / 2 + (CAR_W / 2) * (1 - cross) + (CAR_LEN / 2) * cross;
+      if (across < halfW + 0.5 && (best < 0 || ahead < best)) best = ahead;
     }
-    const p = carPose(route, c.d);
+    return best;
+  };
+  cars.forEach((c, i) => {
+    const p = pose[i];
+    let want = c.vmax;
+    c.wait ??= 0;
+    for (let j = 0; j < cars.length; j++) {
+      if (j === i) continue;
+      const ahead = inPath(i, j);
+      if (ahead < 0) continue;
+      const q = pose[j];
+      const sameWay = q.dx * p.dx + q.dz * p.dz > 0.5;
+      if (!sameWay && ahead > 4.5) {
+        // crossing or oncoming, not yet close: who has right of way?
+        const theyWaitForUs = inPath(j, i) >= 0;
+        if (theyWaitForUs && j > i && cars[j].v > 0.5) continue; // both on course to meet: the lower number goes
+        if (c.wait > 4 && cars[j].v > 0.5) continue; // waited long enough and they're moving: creep on
+      }
+      want = Math.min(want, Math.max(0, (ahead - 6.2) * 2));
+    }
     for (const o of people) {
       const dx = o.x - p.x;
       const dz = o.z - p.z;
@@ -125,9 +161,11 @@ export function stepTraffic(def: MapDef, cars: CarState[], people: { x: number; 
       const side = Math.abs(dx * p.dz - dz * p.dx);
       if (ahead > -1 && ahead < 9 && side < 1.9) want = Math.min(want, Math.max(0, (ahead - 3.2) * 1.6));
     }
+    c.wait = want < 0.5 ? c.wait + DT : 0;
+    const route = routes[c.r];
     c.v += Math.max(-16 * DT, Math.min(5 * DT, want - c.v));
     c.d = (c.d + c.v * DT) % route.total;
-  }
+  });
 }
 
 /** Each car's footprint as a box you bump into (the box round the turned car). */
