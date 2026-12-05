@@ -1141,13 +1141,29 @@ function drawMinimap(c: HTMLCanvasElement | null, v: GameView, myId: string, rig
     g.fillStyle = TEAM_COLORS[b.team].glow;
     g.fillRect(X(b.x - b.hw), Z(b.z - b.hd), b.hw * 2 * sx, b.hd * 2 * sz);
   }
-  for (const team of ['red', 'blue'] as Team[]) {
-    g.strokeStyle = TEAM_COLORS[team].main;
-    g.lineWidth = 2 * k;
+  if (v.mode === 'zombies') {
+    // the squad base to hold: a bright gold marker
+    const bx = X(BASE_POS.red.x);
+    const bz = Z(BASE_POS.red.z);
+    g.fillStyle = 'rgba(255,200,61,0.3)';
+    g.strokeStyle = '#ffc83d';
+    g.lineWidth = 2.5 * k;
     g.beginPath();
-    g.arc(X(BASE_POS[team].x), Z(BASE_POS[team].z), 4 * sx, 0, Math.PI * 2);
+    g.arc(bx, bz, Math.max(6.5 * sx, 7 * k), 0, Math.PI * 2);
+    g.fill();
     g.stroke();
-  }
+    g.fillStyle = '#ffc83d';
+    g.font = `900 ${Math.round(9 * k)}px system-ui, sans-serif`;
+    g.textAlign = 'center';
+    g.fillText('BASE', bx, bz - Math.max(6.5 * sx, 7 * k) - 3 * k);
+  } else
+    for (const team of ['red', 'blue'] as Team[]) {
+      g.strokeStyle = TEAM_COLORS[team].main;
+      g.lineWidth = 2 * k;
+      g.beginPath();
+      g.arc(X(BASE_POS[team].x), Z(BASE_POS[team].z), 4 * sx, 0, Math.PI * 2);
+      g.stroke();
+    }
   for (const t of v.turrets) {
     const op = t.operator ? v.players.find((p) => p.id === t.operator) : undefined;
     g.fillStyle = op ? TEAM_COLORS[op.team].glow : '#ffffff';
