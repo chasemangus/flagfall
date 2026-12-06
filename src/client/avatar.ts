@@ -7,7 +7,7 @@ import { weaponOf, type WeaponDef } from '../game/weapons';
 import * as THREE from 'three';
 import { CLASSES, LASSO_WINDUP, TEAM_COLORS } from '../game/constants';
 import { skinById } from '../game/cosmetics';
-import { cancelGun, cancelModel, gunInstance, instantiate, requestGun, requestModel, ZOMBIE_MODELS, type CharacterModel, type GunModel, type ModelInstance, type ModelKey } from './models';
+import { cancelGun, cancelModel, gunInstance, instantiate, requestGun, requestModel, ZOMBIE_BRUTE, ZOMBIE_MODELS, type CharacterModel, type GunModel, type ModelInstance, type ModelKey } from './models';
 import type { ClassId, PlayerView, Team } from '../game/types';
 
 export type Relation = 'me' | 'friend' | 'enemy' | 'preview';
@@ -383,6 +383,7 @@ export class Avatar {
   }
 
   private get modelKey(): ModelKey {
+    if (this.opts.zombie === 'brute') return ZOMBIE_BRUTE;
     return this.opts.zombie ? ZOMBIE_MODELS[(this.opts.variant ?? 0) % ZOMBIE_MODELS.length] : this.opts.cls;
   }
 

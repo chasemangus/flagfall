@@ -1,0 +1,45 @@
+// Static Meshy FBX (+ its base-colour PNG) -> textured GLB in metres, feet on the ground, ready for rigging.
+import { readFileSync, writeFileSync } from 'node:fs';
+globalThis.self = globalThis; globalThis.window = globalThis;
+globalThis.FileReader = class { readAsArrayBuffer(b) { b.arrayBuffer().then((r) => { this.result = r; this.onloadend?.(); this.onload?.(); }); } };
+const THREE = await import('/tmp/three160/node_modules/three/build/three.module.js');
+THREE.TextureLoader.prototype.load = function (url) { const t = new THREE.Texture(); t.userData.url = url; return t; };
+const { FBXLoader } = await import('/tmp/three160/node_modules/three/examples/jsm/loaders/FBXLoader.js');
+const { GLTFExporter } = await import('/tmp/three160/node_modules/three/examples/jsm/exporters/GLTFExporter.js');
+const { mergeGeometries } = await import('/tmp/three160/node_modules/three/examples/jsm/utils/BufferGeometryUtils.js');
+const [inPath, pngPath, outPath] = process.argv.slice(2);
+const buf = readFileSync(inPath);
+const obj = new FBXLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
+obj.updateMatrixWorld(true);
+const geos = [];
+obj.traverse((o) => {
+  if (!o.isMesh) return;
+  const g = o.geometry.clone();
+  g.applyMatrix4(o.matrixWorld);
+  for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+  g.clearGroups();
+  geos.push(g);
+});
+const g = geos.length > 1 ? mergeGeometries(geos) : geos[0];
+const uv = g.attributes.uv;
+for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+g.computeBoundingBox();
+const h = g.boundingBox.max.y - g.boundingBox.min.y;
+const s = h > 20 ? 0.01 : 1; // centimetres -> metres
+g.scale(s, s, s);
+g.computeBoundingBox();
+const c = g.boundingBox.getCenter(new THREE.Vector3());
+g.translate(-c.x, -g.boundingBox.min.y, -c.z);
+g.computeBoundingBox();
+console.log('verts', g.attributes.position.count, 'size', g.boundingBox.getSize(new THREE.Vector3()).toArray().map((v) => v.toFixed(2)).join(' x '));
+const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 }));
+mesh.name = 'body';
+const glb = await new Promise((res, rej) => new GLTFExporter().parse(mesh, res, rej, { binary: true }));
+writeFileSync(outPath + '.raw.glb', Buffer.from(glb));
+const { NodeIO } = await import('/tmp/mt/node_modules/@gltf-transform/core/dist/index.js');
+const io = new NodeIO();
+const doc = await io.read(outPath + '.raw.glb');
+const tex = doc.createTexture('baseColor').setImage(new Uint8Array(readFileSync(pngPath))).setMimeType('image/png');
+for (const m of doc.getRoot().listMaterials()) m.setBaseColorTexture(tex).setRoughnessFactor(0.9).setMetallicFactor(0);
+await io.write(outPath, doc);
+console.log('wrote', outPath);

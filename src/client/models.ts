@@ -12,8 +12,10 @@ import type { ClassId } from '../game/types';
 /** Model keys: the four classes, plus the Zombie Survival zombie (one body for walkers, runners and brutes). */
 export type ModelKey = ClassId | 'zombie' | ZombieModel;
 /** The realistic zombies (each zombie that rises picks one of these bodies). */
-export const ZOMBIE_MODELS = ['zrunner1', 'zrunner2', 'zwanderer'] as const;
-export type ZombieModel = (typeof ZOMBIE_MODELS)[number];
+/** Bodies for walkers and runners. Brutes always use ZOMBIE_BRUTE. */
+export const ZOMBIE_MODELS = ['zrunner1', 'zrunner2', 'zwanderer', 'zglowing', 'zhungry', 'zghoul'] as const;
+export const ZOMBIE_BRUTE = 'zbrute' as const;
+export type ZombieModel = (typeof ZOMBIE_MODELS)[number] | typeof ZOMBIE_BRUTE;
 const FILES: Partial<Record<ModelKey, string>> = {
   scout: 'scout.glb',
   engineer: 'engineer.glb',
@@ -30,6 +32,10 @@ const FILES: Partial<Record<ModelKey, string>> = {
   zrunner1: 'zombies/zrunner1.glb',
   zrunner2: 'zombies/zrunner2.glb',
   zwanderer: 'zombies/zwanderer.glb', // The Decayed Wanderer, from the Meshy community
+  zglowing: 'zombies/zglowing.glb', // Glowing-Eyed Undead Survivor (community)
+  zhungry: 'zombies/zhungry.glb', // Zombie Hungry Woman (community)
+  zghoul: 'zombies/zghoul.glb', // ragged-gown ghoul (community)
+  zbrute: 'zombies/zbrute.glb', // Brute Zombie (community): the brutes' body
 };
 /** Height per class (the Guardian stands a little taller, the Scout a touch leaner). */
 const HEIGHT: Partial<Record<ModelKey, number>> = { guardian: 2.02, scout: 1.88, zombie: 1.92, rex: 1.5, sky: 1.6, boots: 1.48, anna: 1.78, mom: 1.8, dad: 1.9 };
