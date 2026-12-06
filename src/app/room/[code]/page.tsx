@@ -61,6 +61,8 @@ export default function RoomPage() {
   const [startingSince, setStartingSince] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
   const refreshing = useRef(false);
+  const lastRoomKey = useRef('');
+  const inMatchRef = useRef(false);
   const [reward, setReward] = useState<MatchReward | null>(null);
   const [profileXp, setProfileXp] = useState(() => (typeof window === 'undefined' ? null : loadProfile()));
 
@@ -98,7 +100,14 @@ export default function RoomPage() {
     if (refreshing.current) return;
     refreshing.current = true;
     try {
-      setRoom(await getRoom(code));
+      const r = await getRoom(code);
+      // The server's heartbeat touches the room every few seconds; only re-render when something changed
+      // (a re-render mid-match makes the game hitch).
+      const key = JSON.stringify(r);
+      if (key !== lastRoomKey.current) {
+        lastRoomKey.current = key;
+        setRoom(r);
+      }
     } catch (e) {
       const m = (e as Error).message;
       if (m.includes('not_member') || m.includes('room_not_found')) {
@@ -182,7 +191,13 @@ export default function RoomPage() {
           if (status === 'SUBSCRIBED') void presenceCh!.track({ at: Date.now() });
         });
     })();
-    const poll = setInterval(() => void refresh(), 4000);
+    // safety-net poll: every 4 s in the lobby, every 15 s during a match (the game has its own link)
+    let ticks = 0;
+    const poll = setInterval(() => {
+      ticks++;
+      if (inMatchRef.current && ticks % 4 !== 0) return;
+      void refresh();
+    }, 4000);
     return () => {
       cancelled = true;
       clearInterval(poll);
@@ -213,6 +228,9 @@ export default function RoomPage() {
   }, [roomStatus, activeSeq, code, refresh]);
 
   useEffect(() => setReward(null), [activeSeq]);
+  useEffect(() => {
+    inMatchRef.current = activeSeq !== null;
+  }, [activeSeq]);
 
   useEffect(() => {
     if (!startingSince) return;

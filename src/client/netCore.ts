@@ -82,6 +82,11 @@ export class NetClientCore {
     this.actionPending = true;
   }
 
+  /** Steady input rate while moving (the direct link can take more than the Supabase fallback). */
+  setInputHz(hz: number) {
+    this.inputHz = hz;
+  }
+
   /** Continue press counters after a reload so the server sees new presses. */
   resumeFrom(view: GameView) {
     const me = view.players.find((p) => p.id === this.myId);

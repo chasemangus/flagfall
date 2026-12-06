@@ -16,10 +16,15 @@ import { DT } from '../src/game/constants';
 import type { ClassId, GameMode, PlayerSetup, Team } from '../src/game/types';
 import { MatchRunner, type MatchResult } from './match';
 import { BOT_SKILLS, fillWithBots, type BotSkillName } from './roster';
+import { WsHub } from './wsHub';
 
 const URL = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SECRET_KEY;
-const SNAPSHOT_HZ = Number(process.env.SNAPSHOT_HZ) || 10;
+// Snapshots per second over the direct link. Phones still on the Supabase fallback get every other one,
+// which keeps that path at its old 10/s (it counts against the Supabase plan's message cap).
+const SNAPSHOT_HZ = Number(process.env.SNAPSHOT_HZ) || 20;
+const FALLBACK_EVERY = Math.max(1, Math.round(SNAPSHOT_HZ / 10));
+const PORT = Number(process.env.PORT) || 8080;
 const SERVER_ID = process.env.SERVER_ID || `flagfall-${Math.random().toString(36).slice(2, 8)}`;
 
 if (!URL || !KEY) {
@@ -59,9 +64,32 @@ interface LiveMatch {
   runner: MatchRunner;
   channels: RealtimeChannel[];
   teamCh: Partial<Record<Team, RealtimeChannel>>;
+  /** people on each team (bots need no link) */
+  humans: Record<Team, string[]>;
+  /** snapshots sent per team, to pace the Supabase fallback */
+  sent: Record<Team, number>;
 }
 
 const live = new Map<string, LiveMatch>();
+const byCode = (code: string) => [...live.values()].find((m) => m.code === code) ?? null;
+
+// Direct WebSocket link: match traffic goes phone <-> this server, not through Supabase.
+const hub = new WsHub({
+  port: PORT,
+  verify: async (token) => {
+    const { data, error } = await sb.auth.getUser(token);
+    return error || !data.user ? null : data.user.id;
+  },
+  findMatch: (code) => {
+    const m = byCode(code);
+    if (!m) return null;
+    return {
+      teamOf: (id) => (m.humans.red.includes(id) ? 'red' : m.humans.blue.includes(id) ? 'blue' : undefined),
+      handleInput: (id, payload) => void m.runner.handleInput(id, payload),
+    };
+  },
+  log: (...a) => console.log(new Date().toISOString(), ...a),
+});
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
 async function claimRooms() {
@@ -126,12 +154,29 @@ async function startMatch(roomId: string, code: string, seq: number, map?: strin
   const { setups, botIds } = teamSize > 0 ? fillWithBots(humans, teamSize, mode) : { setups: humans, botIds: [] as string[] };
   const skill = BOT_SKILLS[botSkill as BotSkillName] ?? BOT_SKILLS.Normal;
 
-  const m: LiveMatch = { roomId, code, seq, channels: [], teamCh: {}, runner: null as unknown as MatchRunner };
+  const humansOf = (t: Team) => humans.filter((p) => setups.some((s) => s.id === p.id && s.team === t)).map((p) => p.id);
+  const m: LiveMatch = {
+    roomId,
+    code,
+    seq,
+    channels: [],
+    teamCh: {},
+    runner: null as unknown as MatchRunner,
+    humans: { red: humansOf('red'), blue: humansOf('blue') },
+    sent: { red: 0, blue: 0 },
+  };
   log(`room ${code}: starting ${mode} on map ${map ?? 'neon'}`);
   m.runner = new MatchRunner(
     setups,
     {
       sendTeam: (team, view) => {
+        const people = m.humans[team];
+        if (!people.length) return;
+        const n = m.sent[team]++;
+        const reached = hub.sendTeam(code, team, JSON.stringify(view));
+        // Supabase fallback only for people not on the direct link (and at 10/s), and always for the final result
+        const final = view.phase === 'ended';
+        if (people.every((id) => reached.has(id)) || (n % FALLBACK_EVERY !== 0 && !final)) return;
         const ch = m.teamCh[team];
         // only over the live socket (never the slow REST fallback)
         if (ch && ch.state === 'joined') void ch.send({ type: 'broadcast', event: 's', payload: view });
@@ -190,6 +235,7 @@ async function startMatch(roomId: string, code: string, seq: number, map?: strin
 
 async function finishMatch(m: LiveMatch, r: MatchResult) {
   live.delete(m.roomId);
+  hub.closeRoom(m.code);
   for (const ch of m.channels) void sb.removeChannel(ch);
   const lastResult = { winner: r.winner, scores: r.scores, aborted: r.aborted };
   await sb
@@ -253,11 +299,12 @@ setInterval(() => void heartbeat(), 5000);
 setInterval(() => void recoverStale(), 15000);
 void recoverStale();
 
-log(`FLAGFALL game server ${SERVER_ID} online (snapshots ${SNAPSHOT_HZ}Hz)`);
+void hub.listen().then((port) => log(`FLAGFALL game server ${SERVER_ID} online (snapshots ${SNAPSHOT_HZ}Hz, direct link on :${port}/play)`));
 
 const shutdown = async () => {
   log('shutting down; aborting live matches');
   for (const m of [...live.values()]) m.runner.finish(true);
+  hub.close();
   setTimeout(() => process.exit(0), 1500);
 };
 process.on('SIGINT', shutdown);
